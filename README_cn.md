@@ -85,6 +85,20 @@ scripts/      bootstrap / run-demo / stop-demo / demo / e2e
   [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)），
   先 `make web-guidance` 接入，再用 `npm --prefix web run mwg:search -- "<用例>"` 检索
 
+## 前端渲染检查
+
+loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查器，与 modern-web-guidance 互补。
+`web/DESIGN.md` 与 `web/.impeccable/config.json` 把控制台刻意的高密度、深色、品牌青/紫设计系统
+登记为契约，使检查只报真实缺陷，而非把刻意的美学当问题。
+
+- `make impeccable` — 源码扫描（无需浏览器）
+- `make impeccable URL=http://localhost:5174` — 同时跑实时渲染扫描
+  （需 dev server 与 Chromium；自动复用 Playwright 缓存）
+- `npm --prefix web run impeccable` / `impeccable:render` — 更底层的脚本
+
+初次渲染扫描报告 50 条问题：6 处真实的 `low-contrast` 缺陷（`text-slate-500` → `text-slate-400`）
+已修复，其余 44 处由 `web/.impeccable/config.json` 中的设计系统契约认可。
+
 ## 许可证
 
 MIT © 2026 Aria Compute

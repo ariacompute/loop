@@ -113,6 +113,11 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   `npm --prefix web run mwg:search -- "<2-5 词用例>"` →
   `npm --prefix web run mwg:retrieve -- "<id>"`，再动手；改完跑
   `npm --prefix web run mwg:scan`。
+- 渲染质量与可访问性检查另由 [Impeccable](https://www.impeccable.style) 承担：
+  `make impeccable` 跑源码扫描（期望 `[]`），`make impeccable URL=<dev>` 跑渲染扫描
+  （期望 0 findings，需 dev server + Chromium）。`web/DESIGN.md` 与 `web/.impeccable/config.json`
+  是设计系统契约：loop 刻意的高密度深色仪表盘、品牌青/紫、辉光、画布网格、嵌套卡片与
+  10–11px 功能标签均登记为意图，检查只报真实缺陷，不得为消除告警而破坏设计契约。
 - 实验特性必须**能力检测 + 渐进增强 + 同步回退**，不允许「不支持就白屏」；
   需要注册的 Origin Trial token 不得进入默认演示链路。
 - e2e 选择器契约不可破坏（页面标题、`input[aria-label="意图输入"]`、按钮角色名与文案、
@@ -133,6 +138,7 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 ```bash
 make setup         # uv sync + npm install + tailcat + 白名单/PSK + A2UI 探测
 make web-guidance  # 自检并接入现代 Web 指南（需 Node >= 22，失败只降级）
+make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL 跑渲染扫描
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
 make demo          # API 级冒烟：6 项断言（真实 HTTP/SSE）
 make e2e           # 浏览器 E2E：8 项断言；无浏览器打印 SKIP
@@ -185,7 +191,7 @@ CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend
 - 安全断言失败时只能修实现，**禁止**放宽双门、scope 或 A2UI 校验。
 - 新增组件 / 属性必须同时改 `a2ui/catalog.py` 与 `web/src/a2ui/transport.ts`，
   并补 `tests/test_a2ui_schema.py`。
-- 改 `web/` 前后各跑一次 `mwg:scan`；改完必须 `make build` 与 `make test`。
+- 改 `web/` 前后各跑一次 `mwg:scan` 与 `make impeccable`（源码扫描应为 `[]`）；改完必须 `make build` 与 `make test`。
 - 不新增运行期依赖而不更新 `uv.lock` / `package-lock.json`；
   CI 使用 `--frozen` / `npm ci`，锁文件是唯一事实来源。
 - 不把密钥、`tc...` 地址、用户 PII 写进示例、测试夹具或文档。

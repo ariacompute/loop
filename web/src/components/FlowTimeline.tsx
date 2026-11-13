@@ -28,7 +28,7 @@ function icon(state: StepState) {
 const DOT_CLASS: Record<StepState, string> = {
   done: "border-state-ok/50 bg-state-ok/15 text-state-ok",
   active: "border-brand-cyan/60 bg-brand-cyan/15 text-brand-cyan animate-breathe",
-  idle: "border-white/12 bg-white/[0.03] text-slate-500",
+  idle: "border-white/12 bg-white/[0.03] text-slate-400",
   fail: "border-state-deny/50 bg-state-deny/15 text-state-deny",
 };
 
@@ -67,7 +67,7 @@ export function FlowTimeline({ status, running, messageCount, lastError }: FlowT
           <span className="h-1.5 w-1.5 rounded-full bg-brand-cyan" />
           Orchestration timeline
         </div>
-        <span className="font-mono text-[10px] text-slate-500">
+        <span className="font-mono text-[10px] text-slate-400">
           {running ? "streaming" : messageCount > 0 ? "idle" : "standby"}
         </span>
       </div>
@@ -89,7 +89,7 @@ export function FlowTimeline({ status, running, messageCount, lastError }: FlowT
             </div>
             <div className="min-w-0">
               <div className="text-[11.5px] font-medium text-slate-200">{step.title}</div>
-              <div className="truncate text-[10.5px] text-slate-500">{step.hint}</div>
+              <div className="truncate text-[10.5px] text-slate-400">{step.hint}</div>
             </div>
           </li>
         ))}

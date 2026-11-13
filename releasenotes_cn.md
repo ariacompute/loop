@@ -86,6 +86,8 @@
   主视图切换跑在 `startViewTransition` 里。
 - 长事件列表对屏幕外条目延迟渲染（`content-visibility`），意图输入走真实 `<form>`
   隐式提交，输入法合成期的回车不再误发送。
+- 可访问性：深色玻璃上的次级静音文字由 `slate-500` 提升为 `slate-400`，
+  以在 Impeccable 渲染扫描后满足 WCAG AA 4.5:1 对比度。
 
 ---
 
@@ -111,6 +113,14 @@
 本版采纳：原生 `dialog` / `popover`、同文档视图过渡、屏幕外条目 `content-visibility`
 延迟渲染、IME 安全的表单隐式提交、`scaleX` 合成层倒计时进度条（`role="progressbar"`）、
 标准滚动条属性、`text-wrap: balance/pretty`，以及 `prefers-reduced-motion` 基线。
+
+前端渲染检查另由 [Impeccable](https://www.impeccable.style)（`npx impeccable detect`）
+承担：它同时扫描源码与真实渲染页面，识别对比度、溢出、触控目标过小与品牌漂移。
+`web/DESIGN.md` 与 `web/.impeccable/config.json` 把控制台刻意的高密度深色、品牌青/紫、
+辉光、画布网格、嵌套卡片与 10–11px 功能标签登记为设计系统契约，使检查只报真实缺陷。
+运行方式：`make impeccable`（源码扫描，无需浏览器）或
+`make impeccable URL=http://localhost:5173`（渲染扫描，需 dev server + Chromium，
+自动复用 Playwright 缓存）。
 
 ---
 
@@ -170,6 +180,7 @@ docker run --rm -p 8000:8000 \
 | 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
+| 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言 |
@@ -204,3 +215,5 @@ Python 测试套件现已扩展为 **20 个文件、175 用例、语句覆盖率
   此时只受 `docs/web-guidance.md` 的书面规则约束。
 - `closedby`、无 `popover`、无 View Transitions 三条回退分支目前只在 Chrome 实测，
   WebKit / Firefox 仍需人工回归。
+- 前端渲染检查（Impeccable）的渲染扫描需要本机 Chromium；无浏览器时自动降级为仅源码扫描，
+  Playwright 缓存或系统 Chrome 会被自动探测复用。

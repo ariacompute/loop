@@ -39,7 +39,7 @@ export function StatusBadge({ label, value, tone = "idle", pulse = false, title 
           pulse && "animate-pulseDot"
         )}
       />
-      <span className="text-[11px] uppercase tracking-[0.14em] text-slate-500">{label}</span>
+      <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{label}</span>
       <span className={clsx("text-[11px] font-medium", TONE_TEXT[tone])}>{value}</span>
     </div>
   );
@@ -63,7 +63,7 @@ export function LayerLight({ name, ok, detail }: LayerLightProps) {
         />
         <span className="text-[11px] text-slate-300">{name}</span>
       </div>
-      <span className="truncate font-mono text-[10px] text-slate-500">{detail ?? (ok ? "ready" : "down")}</span>
+      <span className="truncate font-mono text-[10px] text-slate-400">{detail ?? (ok ? "ready" : "down")}</span>
     </div>
   );
 }

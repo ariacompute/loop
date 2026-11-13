@@ -56,7 +56,7 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
           <>
             <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-ink-950/50 px-3 py-2.5">
               <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">subject</div>
+                <div className="text-[10px] uppercase tracking-[0.18em] text-slate-400">subject</div>
                 <div className="truncate font-mono text-[12px] text-slate-200">{auth?.subject}</div>
               </div>
               <span className="chip border-state-ok/40 bg-state-ok/10 text-state-ok">
@@ -90,7 +90,7 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
                   style={{ transform: `scaleX(${Math.max(0.04, countdown.ratio)})` }}
                 />
               </div>
-              <div className="mt-2 truncate font-mono text-[10px] text-slate-500" title="Credentials appear on the front end only as hash prefixes">
+              <div className="mt-2 truncate font-mono text-[10px] text-slate-400" title="Credentials appear on the front end only as hash prefixes">
                 token: {auth?.token ?? "sha256:—"}
               </div>
             </div>
@@ -102,7 +102,7 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {scopes.length === 0 ? (
-                  <span className="text-[11px] text-slate-500">No scope granted</span>
+                  <span className="text-[11px] text-slate-400">No scope granted</span>
                 ) : (
                   scopes.map((scope) => (
                     <span
@@ -127,9 +127,9 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
           </>
         ) : (
           <div className="rounded-xl border border-dashed border-white/12 bg-white/[0.02] p-4 text-center">
-            <Lock className="mx-auto h-5 w-5 text-slate-500" />
+            <Lock className="mx-auto h-5 w-5 text-slate-400" />
             <p className="mt-2 text-[12px] text-slate-300">This session has no usable token</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
               The resource side requires both a tunnel identity and an authorized scope; unauthenticated requests are rejected outright by the two gates.
             </p>
             <a href="/login" className="btn-primary mt-3 w-full">
@@ -146,21 +146,21 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
         </div>
         <dl className="flex flex-col gap-2 text-[11px]">
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Mode</dt>
+            <dt className="text-slate-400">Mode</dt>
             <dd className="font-mono text-slate-200">{network?.mode ?? "—"}</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Local endpoint</dt>
+            <dt className="text-slate-400">Local endpoint</dt>
             <dd className="truncate font-mono text-slate-200" title={network?.local_endpoint}>
               {network?.local_endpoint ?? "—"}
             </dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Allow-listed peers</dt>
+            <dt className="text-slate-400">Allow-listed peers</dt>
             <dd className="font-mono text-slate-200">{network?.allowed_peers ?? 0}</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">End-to-end encryption</dt>
+            <dt className="text-slate-400">End-to-end encryption</dt>
             <dd>
               <span
                 className={clsx(
@@ -175,7 +175,7 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
             </dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="text-slate-500">Peer fingerprint</dt>
+            <dt className="text-slate-400">Peer fingerprint</dt>
             <dd className="truncate font-mono text-slate-400">{network?.peer ?? "—"}</dd>
           </div>
         </dl>

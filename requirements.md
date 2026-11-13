@@ -27,6 +27,11 @@
 - **前端指南**：以 `GoogleChrome/modern-web-guidance` 作为 `web/` 的唯一权威指南
   （遥测关闭、离线检索、`.mwgrc` 门控实验特性），并据此采用原生
   `dialog` / `popover` / View Transitions / `content-visibility` 等平台能力。
+- **前端渲染检查**：以 [Impeccable](https://www.impeccable.style)（`npx impeccable detect`）
+  作为 `web/` 的渲染质量与可访问性检查器，与 mwg 互补：扫描源码与真实渲染页面，识别对比度、
+  溢出、触控目标过小与品牌漂移；`web/DESIGN.md` 与 `web/.impeccable/config.json` 把
+  高密度深色仪表盘（品牌青/紫、辉光、画布网格、嵌套卡片、10–11px 功能标签）登记为
+  设计系统契约，使检查只报真实缺陷。
 
 ### 1.2 范围外（明确不做）
 
@@ -207,6 +212,8 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 
 CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 pytest 同路径覆盖，
 后两者分别属本地验收与 release 职责。
+前端渲染检查（`make impeccable`）目前作为本地/开发门禁，未并入 CI 四个并行 job，
+以免改动既有 CI 口径；如需纳入，应作为 `web` job 的非阻断 advisory。
 
 ## 7. 非功能约束
 
@@ -220,6 +227,9 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 - **前端指南契约**：写 `web/` 前先 `mwg:search` → `mwg:retrieve`，改完跑 `mwg:scan`
   （期望 0 findings）；实验特性（`.mwgrc` 双开）必须能力检测 + 渐进增强 + 同步回退，
   且不得让默认演示链路依赖需注册的 Origin Trial token。
+- **渲染检查契约**：`make impeccable` 跑源码扫描（期望 `[]`），`make impeccable URL=<dev>`
+  跑渲染扫描（期望 0 findings，需 dev server + Chromium）；`web/DESIGN.md` 与
+  `web/.impeccable/config.json` 为设计系统契约，新增视觉/文案改动后两者均应保持干净。
 - **可访问性与输入正确性**：原生模态不得手写 `role="dialog"` / 焦点陷阱 / `inert`；
   通知用 `popover` + `role="status"`；所有文本输入必须 IME 安全（表单隐式提交，
   禁止在 `keydown` 里直接拦截 Enter）；动效同时尊重系统 `prefers-reduced-motion`
@@ -237,6 +247,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 单元 + 集成 | `uv run pytest -q` | **175 passed（语句覆盖率 100%）**，分布于 20 个文件：app_routes 20 / verifier_extra 13 / tailcat_tunnel 12 / oauth_client 10 / verifier 9 / tailcat_binary 9 / flow 8 / config 8 / tailcat 7 / pkce 7 / mcp_server 7 / audit 6 / runtime 5 / guard 5 / address 5 / specialist 4 / guard_extra 4 / session 3 / pkce_extra 3 / errors 2 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
+| 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
 | 浏览器 E2E | `make e2e` | **8 项断言**：控制台加载、授权、流式渲染、交互回传、四象限、撤销提示、撤销后失权、`revoked=true` |
@@ -260,3 +271,5 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
   检索与回扫不可用。
 - `closedby`、`popover`、View Transitions 等新特性的回退分支目前只做过 Chrome 实测，
   WebKit / Firefox 依赖人工回归。
+- 前端渲染检查（Impeccable）的渲染扫描需要本机 Chromium；无浏览器时自动降级为仅源码扫描，
+  Playwright 缓存或系统 Chrome 会被自动探测复用。

@@ -1,0 +1,16 @@
+{
+  "detector": {
+    "designSystem": {
+      "enabled": true
+    },
+    "ignoreRules": [
+      "ai-color-palette",
+      "dark-glow",
+      "codex-grid-background",
+      "nested-cards",
+      "tiny-text",
+      "undersized-ui-text",
+      "line-length"
+    ]
+  }
+}

@@ -26,12 +26,12 @@ export function StatusBar({
 
   return (
     <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-ink-950/80 backdrop-blur-2xl">
-      <div className="mx-auto flex h-9 max-w-[1680px] items-center gap-3 px-4 text-[10.5px] text-slate-500">
+      <div className="mx-auto flex h-9 max-w-[1680px] items-center gap-3 px-4 text-[10.5px] text-slate-400">
         <span className="flex items-center gap-1.5">
           {running ? (
             <Wifi className="h-3 w-3 text-state-ok" />
           ) : (
-            <WifiOff className="h-3 w-3 text-slate-500" />
+            <WifiOff className="h-3 w-3 text-slate-400" />
           )}
           SSE {running ? "connected" : "idle"}
         </span>

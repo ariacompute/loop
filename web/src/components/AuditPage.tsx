@@ -102,7 +102,7 @@ export function AuditPage({ status, events, onRevoke, onRemovePeer, onLogout, bu
 
         <div className="grid gap-3 p-4 lg:grid-cols-2">
           <div>
-            <div className="mb-2 text-[11px] uppercase tracking-[0.16em] text-slate-500">Granted scopes</div>
+            <div className="mb-2 text-[11px] uppercase tracking-[0.16em] text-slate-400">Granted scopes</div>
             <div className="flex flex-col gap-2">
               {SCOPE_INFO.map((scope) => {
                 const granted = scopes.includes(scope.id);
@@ -119,19 +119,19 @@ export function AuditPage({ status, events, onRevoke, onRemovePeer, onLogout, bu
                           "ml-auto rounded-full border px-1.5 py-px text-[9.5px] font-mono",
                           granted
                             ? "border-state-ok/40 bg-state-ok/10 text-state-ok"
-                            : "border-white/10 bg-white/[0.04] text-slate-500"
+                            : "border-white/10 bg-white/[0.04] text-slate-400"
                         )}
                       >
                         {granted ? "Granted" : "Not granted"}
                       </span>
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">{scope.allows}</p>
-                    <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">Limit: {scope.denies}</p>
+                    <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">Limit: {scope.denies}</p>
                   </article>
                 );
               })}
             </div>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+            <p className="mt-2 text-[10.5px] leading-relaxed text-slate-400">
               The demo requests only <span className="font-mono text-slate-400">mcp:read</span> by default (least privilege);
               delegated actions are constrained by the AgentCard capability allow-list,
               <span className="font-mono text-slate-400"> a2a:invoke</span> is an explanatory entry.
@@ -141,7 +141,7 @@ export function AuditPage({ status, events, onRevoke, onRemovePeer, onLogout, bu
           </div>
 
           <div>
-            <div className="mb-2 text-[11px] uppercase tracking-[0.16em] text-slate-500">Session &amp; revocation</div>
+            <div className="mb-2 text-[11px] uppercase tracking-[0.16em] text-slate-400">Session &amp; revocation</div>
             <div className="glass-soft p-3">
               <p className="text-[11.5px] leading-relaxed text-slate-300">
                 Revocation writes the token's <span className="font-mono text-slate-100">jti</span> into the local deny list;
@@ -161,16 +161,16 @@ export function AuditPage({ status, events, onRevoke, onRemovePeer, onLogout, bu
                   End local session
                 </button>
               </div>
-              <p className="mt-3 rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2 text-[10.5px] leading-relaxed text-slate-500">
+              <p className="mt-3 rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2 text-[10.5px] leading-relaxed text-slate-400">
                 After removing the peer, the tunnel layer <span className="font-mono">--allow</span> and peer-proof both fail;
                 even with a still-valid token, the resource side rejects the request at the first of the two gates.
               </p>
             </div>
 
-            <div className="mb-2 mt-4 text-[11px] uppercase tracking-[0.16em] text-slate-500">Two-gate quadrants</div>
+            <div className="mb-2 mt-4 text-[11px] uppercase tracking-[0.16em] text-slate-400">Two-gate quadrants</div>
             <div className="overflow-hidden rounded-xl border border-white/[0.07]">
               <table className="w-full text-left text-[11px]">
-                <thead className="bg-white/[0.04] text-slate-500">
+                <thead className="bg-white/[0.04] text-slate-400">
                   <tr>
                     <th className="px-2.5 py-1.5 font-medium">Case</th>
                     <th className="px-1.5 py-1.5 text-center font-medium">token</th>

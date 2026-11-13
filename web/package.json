@@ -11,7 +11,9 @@
     "mwg:retrieve": "bash ../scripts/mwg.sh retrieve",
     "mwg:scan": "bash ../scripts/mwg.sh legacy-scan .",
     "mwg:list": "bash ../scripts/mwg.sh list",
-    "mwg:bootstrap": "bash ../scripts/mwg-bootstrap.sh"
+    "mwg:bootstrap": "bash ../scripts/mwg-bootstrap.sh",
+    "impeccable": "impeccable detect src/ --json",
+    "impeccable:render": "impeccable detect ${IMPECCABLE_URL:-http://localhost:5173} --json"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -33,6 +35,7 @@
     "modern-web-guidance": "1.0.0",
     "tailwindcss": "3.4.17",
     "typescript": "5.6.3",
-    "vite": "5.4.10"
+    "vite": "5.4.10",
+    "impeccable": "^4.9.0"
   }
 }

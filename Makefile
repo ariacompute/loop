@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
 
-.PHONY: help setup sync web-install web-guidance tailcat up demo e2e test build down clean
+.PHONY: help setup sync web-install web-guidance tailcat up demo e2e test build down clean impeccable
 
 help:
 	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
@@ -16,6 +16,7 @@ help:
 	@echo "  make build   build front-end assets"
 	@echo "  make down    stop and clean up processes/containers"
 	@echo "  make clean   stop and remove generated artifacts"
+	@echo "  make impeccable [URL]  Impeccable front-end rendering check (pass a dev URL for the render pass)"
 
 setup: sync web-install tailcat
 
@@ -51,3 +52,6 @@ down:
 
 clean: down
 	rm -rf web/dist .mwg artifacts/audit.jsonl artifacts/*.png
+
+impeccable:
+	bash scripts/impeccable.sh $(URL)

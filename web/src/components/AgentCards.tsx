@@ -62,7 +62,7 @@ export function AgentCards({ status }: AgentCardsProps) {
           AgentCard capabilities
         </div>
         {[orchestrator, specialist].filter((card): card is CardShape => Boolean(card)).length === 0 ? (
-          <p className="text-[11px] text-slate-500">No agent capability declaration discovered yet.</p>
+          <p className="text-[11px] text-slate-400">No agent capability declaration discovered yet.</p>
         ) : (
           <div className="flex flex-col gap-2.5">
             {[orchestrator, specialist].map((card, index) =>
@@ -70,7 +70,7 @@ export function AgentCards({ status }: AgentCardsProps) {
                 <div key={card.name ?? index} className="rounded-lg border border-white/[0.07] bg-ink-950/40 p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="truncate font-mono text-[11px] text-slate-200">{card.name}</span>
-                    <span className="text-[9.5px] uppercase tracking-[0.14em] text-slate-500">
+                    <span className="text-[9.5px] uppercase tracking-[0.14em] text-slate-400">
                       {index === 0 ? "orchestrator" : "specialist"}
                     </span>
                   </div>

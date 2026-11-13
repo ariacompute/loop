@@ -36,7 +36,7 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
           </span>
           <div className="leading-tight">
             <div className="text-[13px] font-semibold tracking-wide text-slate-100">LOOP</div>
-            <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">secure agent loop</div>
+            <div className="text-[10px] uppercase tracking-[0.22em] text-slate-400">secure agent loop</div>
           </div>
         </div>
 

@@ -64,6 +64,8 @@
   事件详情是原生 `<dialog>`（焦点浏览器管、`Esc`/遮罩可关），切页跑 `startViewTransition`。
 - 🚀 **屏幕外先不算**：长列表用 `content-visibility` 延迟渲染，倒计时改 `scaleX` 合成层。
 - ⌨️ **输入法友好**：意图输入走真实 `<form>`，中文选词时敲回车不会把半截话发出去。
+- ♿ **对比度达标**：深色玻璃上的次级静音文字由 `slate-500` 升到 `slate-400`，
+  过了 WCAG AA 4.5:1（Impeccable 渲染扫描前的最后一块短板）。
 
 ---
 
@@ -82,6 +84,10 @@
   绝不把 `make setup` / `make build` 带崩。
 - 🧪 **实验特性有门槛**：Baseline 优先；新 API 必须**能力检测 + 渐进增强 + 同步回退**，
   要注册 Origin Trial token 的别进默认演示链路。
+- 🔍 **渲染检查交给 Impeccable**：`npx impeccable detect` 同时扫源码和真实渲染页面，
+  查对比度、溢出、触控目标过小与品牌漂移；`web/DESIGN.md` + `web/.impeccable/config.json`
+  把高密度深色、品牌青/紫、辉光、画布网格、嵌套卡片、10–11px 标签登记成设计契约，
+  只报真问题。`make impeccable` 扫源码，`make impeccable URL=<dev>` 扫渲染（要 dev server + Chromium）🖥️
 
 ---
 
@@ -125,6 +131,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
+| 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言 |
@@ -153,3 +160,5 @@ Python 测试套件现已扩到 **20 个文件、175 用例、语句覆盖率 10
   这时就只剩 `docs/web-guidance.md` 的书面规矩在管你。
 - 🧪 `closedby`、无 `popover`、无 View Transitions 三条回退分支只在 Chrome 上试过，
   WebKit / Firefox 还得人工回归一遍。
+- 🔍 Impeccable 的渲染扫描要本机 Chromium；没有就自动降级只扫源码，
+  Playwright 缓存或系统 Chrome 会被自动认出来复用 🧩

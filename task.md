@@ -2,7 +2,7 @@
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
 > 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 175 passed（覆盖率 100%）、
-> `npm --prefix web run mwg:scan` 0 findings、`make build` 通过、`make demo` 6 项断言、
+> `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 8 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
@@ -187,6 +187,21 @@
 > 本机到 PyPI 的出网过慢（`cryptography` wheel 反复超时），完整镜像构建与冒烟由
 > CI/release 在网络通畅的 runner 上执行。
 
+## M11 — 前端渲染检查（Impeccable）
+
+67. [x] `web/package.json`：新增 `impeccable` devDependency（`^4.9.0`，`package-lock.json`
+    同步更新）+ 脚本 `impeccable`（源码扫描）、`impeccable:render`（渲染扫描，读 `IMPECCABLE_URL`）
+68. [x] `web/.impeccable/config.json`：启用 `detector.designSystem`，并把刻意的设计选择
+    （`ai-color-palette` / `dark-glow` / `codex-grid-background` / `nested-cards` /
+    `tiny-text` / `undersized-ui-text` / `line-length`）登记为忽略规则
+69. [x] `web/DESIGN.md`：loop 前端设计系统文档（token、品牌、高密度排版理由、对比度修复记录）
+70. [x] `scripts/impeccable.sh`：自动定位 Chromium（优先 Playwright 缓存 → 系统 Chrome）后
+    跑源码 / 渲染扫描；无浏览器时渲染扫描优雅跳过
+71. [x] `Makefile`：新增 `impeccable` 目标（含帮助行），复用 `scripts/impeccable.sh`
+72. [x] 对比度修复与验证：深色背景上全部 `text-slate-500`(#64748b) → `text-slate-400`(#94A3B8)，
+    覆盖 14 个文件（满足 WCAG AA 4.5:1，消除 6 处 `low-contrast` advisory）；初扫 50 条 →
+    复扫源码 `[]`、渲染 0 findings
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
@@ -203,3 +218,5 @@
       三条降级分支目前只有 Chrome 实测，需补 WebKit / Firefox 手工或矩阵化验证
 - [ ] 需要注册的 Origin Trial 特性（`.mwgrc` 已放开检索）尚未纳入默认演示链路，
       接入时须先确认无 token 也能跑通 `make demo` 与 `make e2e`
+- [ ] 将 `make impeccable` 作为非阻断 advisory 并入 `web` CI job（当前为本地/开发门禁，
+      以不改动既有四个并行 job 的 CI 口径）

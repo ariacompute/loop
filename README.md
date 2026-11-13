@@ -85,6 +85,22 @@ references are rejected with a visible reason instead of being rendered.
   [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)
   (`make web-guidance`, then `npm --prefix web run mwg:search -- "<use case>"`)
 
+## Front-end rendering checks
+
+Loop adopts [Impeccable](https://www.impeccable.style) as its front-end rendering
+checker, alongside modern-web-guidance. `web/DESIGN.md` and `web/.impeccable/config.json`
+encode the console's intentional high-density, dark, brand-cyan/violet design system,
+so the detector surfaces real defects instead of the deliberate aesthetic.
+
+- `make impeccable` — source scan (no browser needed)
+- `make impeccable URL=http://localhost:5174` — also run the live render scan
+  (needs the dev server and a Chromium; auto-detected from the Playwright cache)
+- `npm --prefix web run impeccable` / `impeccable:render` — lower-level scripts
+
+The initial render scan reported 50 issues: the 6 genuine `low-contrast` defects
+(`text-slate-500` → `text-slate-400`) were fixed, and the remaining 44 are sanctioned
+by the design-system contract in `web/.impeccable/config.json`.
+
 ## License
 
 MIT © 2026 Aria Compute

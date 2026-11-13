@@ -90,7 +90,7 @@ export function GuardMatrix({ status, rejected }: GuardMatrixProps) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] text-slate-200">{row.label}</div>
-                <div className="truncate text-[10.5px] text-slate-500">{row.detail}</div>
+                <div className="truncate text-[10.5px] text-slate-400">{row.detail}</div>
               </div>
               <span
                 className={clsx(
@@ -104,7 +104,7 @@ export function GuardMatrix({ status, rejected }: GuardMatrixProps) {
         })}
       </ul>
 
-      <p className="mt-3 rounded-lg border border-white/[0.06] bg-ink-950/40 px-3 py-2 text-[10.5px] leading-relaxed text-slate-500">
+      <p className="mt-3 rounded-lg border border-white/[0.06] bg-ink-950/40 px-3 py-2 text-[10.5px] leading-relaxed text-slate-400">
         The decision semantics are <span className="font-mono text-slate-300">peer ∧ token ∧ scope</span>.
         Any single condition failing must reject — a leaked token not on the allow-list, or a public key on the allow-list without a valid token, neither may gain access.
       </p>

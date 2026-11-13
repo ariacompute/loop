@@ -40,7 +40,7 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
           <ScrollText className="h-3.5 w-3.5 text-brand-cyan" />
           Events &amp; verification log
         </div>
-        <span className="font-mono text-[10px] text-slate-500">{events.length} entries</span>
+        <span className="font-mono text-[10px] text-slate-400">{events.length} entries</span>
       </div>
 
       <div
@@ -50,7 +50,7 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
         )}
       >
         {events.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-slate-500">
+          <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-slate-400">
             No events yet. After an authorization or orchestration, redacted audit records appear here.
           </p>
         ) : (
@@ -64,7 +64,7 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
               )}
             >
               <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] text-slate-500">{shortTime(event.ts)}</span>
+                <span className="font-mono text-[10px] text-slate-400">{shortTime(event.ts)}</span>
                 <span
                   className={clsx(
                     "rounded border px-1.5 py-px font-mono text-[9.5px] uppercase",
@@ -76,21 +76,21 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
                 <span className={clsx("text-[10px] font-medium", DECISION_CLASS[event.decision] ?? "text-slate-400")}>
                   {event.decision}
                 </span>
-                <span className="ml-auto truncate font-mono text-[9.5px] text-slate-500">
+                <span className="ml-auto truncate font-mono text-[9.5px] text-slate-400">
                   {event.reason_code}
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelected(event)}
                   aria-label={`View details for event ${event.seq}`}
-                  className="shrink-0 rounded px-1 text-[10px] text-slate-500 transition hover:bg-white/[0.08] hover:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
+                  className="shrink-0 rounded px-1 text-[10px] text-slate-400 transition hover:bg-white/[0.08] hover:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
                 >
                   Details
                 </button>
               </div>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="text-[11.5px] text-slate-200">{event.action}</span>
-                <span className="truncate font-mono text-[10px] text-slate-500" title={event.subject}>
+                <span className="truncate font-mono text-[10px] text-slate-400" title={event.subject}>
                   {event.subject}
                 </span>
               </div>

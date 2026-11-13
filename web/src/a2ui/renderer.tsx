@@ -172,7 +172,7 @@ export function A2UIRenderer({
     return (
       <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/10 text-center">
         <p className="text-[13px] text-slate-400">No UI message received yet</p>
-        <p className="text-[11px] text-slate-500">Submit an intent and the agent streams the UI down as data</p>
+        <p className="text-[11px] text-slate-400">Submit an intent and the agent streams the UI down as data</p>
       </div>
     );
   }

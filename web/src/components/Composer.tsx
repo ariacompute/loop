@@ -32,7 +32,7 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
           <Sparkles className="h-3.5 w-3.5 text-brand-violet" />
           Intent input
         </div>
-        <span className="text-[10px] text-slate-500">
+        <span className="text-[10px] text-slate-400">
           {authenticated ? "Token and peer-proof are verified together inside the tunnel" : "Available after authorization"}
         </span>
       </div>
@@ -58,7 +58,7 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
             onChange={(event) => setIntent(event.target.value)}
             disabled={!authenticated || running}
           />
-          <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-[10px] text-slate-500 sm:flex">
+          <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-[10px] text-slate-400 sm:flex">
             <CornerDownLeft className="h-3 w-3" />
             Enter
           </span>

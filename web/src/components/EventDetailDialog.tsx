@@ -79,7 +79,7 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
               <h2 id="event-detail-title" className="text-[14px] font-semibold text-slate-100">
                 Event details
               </h2>
-              <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-500">
+              <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-400">
                 seq #{record.seq} · {formatTime(record.ts)}
               </p>
             </div>
@@ -91,27 +91,27 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
           </div>
 
           <dl className="mt-3 grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[11.5px]">
-            <dt className="text-slate-500">Layer</dt>
+            <dt className="text-slate-400">Layer</dt>
             <dd className="font-mono text-slate-200">{record.layer}</dd>
-            <dt className="text-slate-500">Decision</dt>
+            <dt className="text-slate-400">Decision</dt>
             <dd className="font-mono text-slate-200">{record.decision}</dd>
-            <dt className="text-slate-500">Reason code</dt>
+            <dt className="text-slate-400">Reason code</dt>
             <dd className="font-mono text-slate-200">{record.reason_code}</dd>
-            <dt className="text-slate-500">Action</dt>
+            <dt className="text-slate-400">Action</dt>
             <dd className="break-words text-slate-200">{record.action}</dd>
-            <dt className="text-slate-500">Subject</dt>
+            <dt className="text-slate-400">Subject</dt>
             <dd className="break-all font-mono text-slate-300">{record.subject}</dd>
           </dl>
 
           <div className="mt-3 border-t border-white/[0.07] pt-3">
-            <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">detail</p>
+            <p className="text-[10px] uppercase tracking-[0.16em] text-slate-400">detail</p>
             {entries.length === 0 ? (
-              <p className="mt-1.5 text-[11px] text-slate-500">This event has no extra fields.</p>
+              <p className="mt-1.5 text-[11px] text-slate-400">This event has no extra fields.</p>
             ) : (
               <dl className="mt-1.5 flex flex-col gap-1.5">
                 {entries.map(([key, value]) => (
                   <div key={key} className="flex items-baseline gap-2 text-[11px]">
-                    <dt className="shrink-0 font-mono text-slate-500">{key}</dt>
+                    <dt className="shrink-0 font-mono text-slate-400">{key}</dt>
                     <dd className="break-all font-mono text-slate-300">{String(value)}</dd>
                   </div>
                 ))}

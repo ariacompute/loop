@@ -42,7 +42,7 @@ export function Canvas({ components, messageCount, running, onAction }: CanvasPr
         <A2UIRenderer components={components} onAction={onAction} />
       </div>
 
-      <p className="mt-2.5 text-[10.5px] leading-relaxed text-slate-500">
+      <p className="mt-2.5 text-[10.5px] leading-relaxed text-slate-400">
         The host only recognizes allow-listed components (Card / Text / Button / Input / List); messages are
         strictly validated with
         <span className="font-mono text-slate-400"> extra=forbid </span>

@@ -102,6 +102,8 @@ A dark, glassmorphic control console renders live layer state from `/api/status`
   inside `startViewTransition`.
 - Long event lists defer off-screen rows with `content-visibility`, and the composer
   submits through a real `<form>` so IME composition no longer sends half-converted text.
+- Accessibility: muted secondary text on dark glass was promoted from `slate-500` to
+  `slate-400` to meet WCAG AA 4.5:1 contrast after an Impeccable render scan.
 
 ---
 
@@ -130,6 +132,15 @@ Adopted in this release: native `dialog` / `popover` overlays, same-document vie
 transitions, `content-visibility` deferral for off-screen rows, IME-safe implicit form
 submission, a composited `scaleX` countdown bar with `role="progressbar"`, standard
 scrollbar properties, `text-wrap: balance/pretty`, and a `prefers-reduced-motion` baseline.
+
+Front-end rendering is also checked with [Impeccable](https://www.impeccable.style)
+(`npx impeccable detect`), which scans both source and a live rendered page for
+design-quality and accessibility issues (contrast, overflow, touch-target size,
+brand drift). `web/DESIGN.md` and `web/.impeccable/config.json` encode the console's
+intentional high-density, dark, brand-cyan/violet design system so the detector
+reports real defects instead of the deliberate aesthetic. Run it with
+`make impeccable` (source scan, no browser) or `make impeccable URL=http://localhost:5173`
+(render scan; needs the dev server and a Chromium, auto-detected from the Playwright cache).
 
 ---
 
@@ -196,6 +207,7 @@ docker run --rm -p 8000:8000 \
 | Tests | `uv run pytest -q` | 175 passed (100% statement coverage) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
+| Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
 | Build | `make build` | typecheck + bundle OK |
 | API smoke | `make demo` | 6 assertions |
 | Browser E2E | `make e2e` | 8 assertions |
@@ -236,3 +248,5 @@ This is a PoC, not a production deployment:
   unavailable and only the written rules in `docs/web-guidance.md` apply.
 - Fallback branches for `closedby`, missing `popover` and missing View Transitions have been
   exercised on Chrome only; WebKit and Firefox still need manual regression.
+- The Impeccable render scan needs a Chromium; it auto-detects the Playwright cache or a
+  system browser, and degrades to a source-only scan when none is available.
