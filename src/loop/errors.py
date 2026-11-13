@@ -1,6 +1,7 @@
-"""统一错误码与对外消息。
+"""Unified error codes and outward-facing messages.
 
-约束：错误消息必须 actionable，且不得包含令牌、PSK、公钥明文。
+Constraints: error messages must be actionable and must not contain plaintext tokens,
+PSKs, or public keys.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from typing import Any
 
 
 class LoopError(Exception):
-    """带结构化错误码的异常，供 HTTP 层统一转换。"""
+    """Exception carrying a structured error code, converted uniformly by the HTTP layer."""
 
     def __init__(
         self,
@@ -27,11 +28,11 @@ class LoopError(Exception):
     def to_payload(self) -> dict[str, Any]:
         return {"code": self.code, "message": self.message, "detail": self.detail}
 
-    def __str__(self) -> str:  # pragma: no cover - 便于日志
+    def __str__(self) -> str:  # pragma: no cover - convenient for logs
         return f"[{self.code}] {self.message}"
 
 
-# ---- 错误码常量（与审计 reason_code 对齐）----
+# ---- Error code constants (aligned with audit reason_code) ----
 NO_PEER = "NO_PEER"
 PEER_NOT_ALLOWED = "PEER_NOT_ALLOWED"
 NO_TOKEN = "NO_TOKEN"

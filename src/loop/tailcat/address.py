@@ -1,8 +1,9 @@
-"""tc... 隧道地址解析、带外读写与脱敏。
+"""tc... tunnel address parsing, out-of-band read/write and redaction.
 
-真实地址是 `tc` 前缀 + base64 编码的 CBOR（服务端 WireGuard 公钥、路径发现公钥、
-可选 PSK、DERP 信息）。本模块不依赖 CBOR 库，只做格式校验、指纹与带外交付，
-避免在 PoC 中复刻二进制编码细节。
+A real address is a `tc` prefix + base64-encoded CBOR (server WireGuard public key, path-
+discovery public key, optional PSK, DERP info). This module does not depend on a CBOR
+library; it only does format validation, fingerprinting and out-of-band delivery, avoiding
+reimplementing the binary encoding details in the PoC.
 """
 
 from __future__ import annotations
@@ -38,9 +39,9 @@ class AddressInfo:
 def parse(raw: str | None) -> AddressInfo:
     value = (raw or "").strip()
     if not value:
-        raise LoopError(BAD_ADDRESS, "隧道地址为空", 400)
+        raise LoopError(BAD_ADDRESS, "Tunnel address is empty", 400)
     if not ADDRESS_PATTERN.match(value):
-        raise LoopError(BAD_ADDRESS, "不是合法的 tc... 隧道地址（应为 tc 前缀 + base64）", 400)
+        raise LoopError(BAD_ADDRESS, "Not a valid tc... tunnel address (expected tc prefix + base64)", 400)
     digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
     return AddressInfo(raw=value, fingerprint=digest, length=len(value))
 
@@ -56,12 +57,12 @@ def write_address(path: str | Path, address: str) -> Path:
 def read_address(path: str | Path) -> AddressInfo:
     target = Path(path)
     if not target.exists():
-        raise LoopError(BAD_ADDRESS, f"地址文件不存在：{target}", 404)
+        raise LoopError(BAD_ADDRESS, f"Address file does not exist: {target}", 404)
     return parse(target.read_text(encoding="utf-8").strip())
 
 
 def load_allowed_peers(path: str | Path) -> tuple[str, ...]:
-    """读取 `--allow` 公钥白名单，每行一个；忽略空行与 # 注释。"""
+    """Read the `--allow` public-key allow-list, one per line; ignore blank lines and # comments."""
     target = Path(path)
     if not target.exists():
         return ()

@@ -1,4 +1,4 @@
-"""双门校验五类断言：AND 语义，单层失效不得放行。"""
+"""Two-gate verification: five assertion classes; AND semantics, a single gate failure must not pass."""
 
 from __future__ import annotations
 

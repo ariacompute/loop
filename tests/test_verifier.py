@@ -1,4 +1,4 @@
-"""令牌校验：签名、声明、scope、过期与撤销。"""
+"""Token verification: signature, claims, scope, expiry and revocation."""
 
 from __future__ import annotations
 

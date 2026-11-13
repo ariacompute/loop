@@ -1,4 +1,4 @@
-"""PKCE 与 state 正确性。"""
+"""PKCE and state correctness."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_verifier_rejects_bad_length() -> None:
 
 
 def test_s256_challenge_matches_rfc_example() -> None:
-    # RFC 7636 附录 B
+    # RFC 7636 Appendix B
     verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
     expected = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     assert challenge_for(verifier, "S256") == expected

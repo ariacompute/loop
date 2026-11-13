@@ -22,7 +22,7 @@ function shortTime(ts: string): string {
   if (Number.isNaN(date.getTime())) {
     return "--:--:--";
   }
-  return date.toLocaleTimeString("zh-CN", { hour12: false });
+  return date.toLocaleTimeString("en-GB", { hour12: false });
 }
 
 interface EventLogProps {
@@ -38,9 +38,9 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
       <div className="flex items-center justify-between">
         <div className="panel-title">
           <ScrollText className="h-3.5 w-3.5 text-brand-cyan" />
-          事件与校验日志
+          Events &amp; verification log
         </div>
-        <span className="font-mono text-[10px] text-slate-500">{events.length} 条</span>
+        <span className="font-mono text-[10px] text-slate-500">{events.length} entries</span>
       </div>
 
       <div
@@ -51,13 +51,13 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
       >
         {events.length === 0 ? (
           <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-slate-500">
-            暂无事件。完成一次授权或编排后，这里会出现脱敏审计记录。
+            No events yet. After an authorization or orchestration, redacted audit records appear here.
           </p>
         ) : (
           events.map((event, index) => (
             <article
               key={`${event.seq}-${event.action}`}
-              // 首屏可见的前 6 条不延迟渲染；其后的条目在滚动到附近时才布局/绘制
+              // The first 6 visible rows are not deferred; later rows are laid out/painted only when scrolled near
               className={clsx(
                 "animate-fadeUp rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2",
                 index >= 6 && "log-row"
@@ -82,10 +82,10 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
                 <button
                   type="button"
                   onClick={() => setSelected(event)}
-                  aria-label={`查看事件 ${event.seq} 详情`}
+                  aria-label={`View details for event ${event.seq}`}
                   className="shrink-0 rounded px-1 text-[10px] text-slate-500 transition hover:bg-white/[0.08] hover:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
                 >
-                  详情
+                  Details
                 </button>
               </div>
               <div className="mt-1 flex items-baseline gap-1.5">

@@ -1,4 +1,4 @@
-"""A2UI 强校验：额外字段、未知组件、属性白名单、序号与引用。"""
+"""A2UI strict validation: extra fields, unknown components, property allow-list, seq and references."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ def _expect(raw, code: str) -> None:
 
 def test_generator_stream_is_valid() -> None:
     generator = UiGenerator()
-    messages = [generator.thinking("采集指标")]
+    messages = [generator.thinking("Collect metrics")]
     messages.extend(
         generator.result(
-            "采集指标",
+            "Collect metrics",
             [{"name": "tunnel_rtt_ms", "value": 12.4, "unit": "ms"}],
             source="loop-specialist",
         )

@@ -1,4 +1,4 @@
-"""网络层：tailcat 二进制、tc 地址与隧道封装。"""
+"""Network layer: tailcat binary, tc address and tunnel wrapper."""
 
 from .address import AddressInfo, load_allowed_peers, parse, read_address, write_address
 from .binary import BinaryProbe, locate, probe, require

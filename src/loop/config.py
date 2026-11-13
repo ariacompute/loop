@@ -1,8 +1,10 @@
-"""集中配置。
+"""Centralized configuration.
 
-硬性约定：
-- 只从环境变量读取，启动时一次性校验，禁止运行期散落读取。
-- 凭据只以「环境变量名」出现，绝不在配置对象里保存明文。
+Hard conventions:
+- Read only from environment variables, validated once at startup; no scattered
+  runtime reads.
+- Credentials appear only as "environment variable names"; plaintext is never stored
+  in the config object.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ WRITE_SCOPE = "mcp:write"
 def _get(env: Mapping[str, str], name: str, default: str | None = None) -> str:
     value = env.get(name, default)
     if value is None or value == "":
-        raise LoopError(CONFIG_INVALID, f"缺少必需环境变量 {name}，请参考 .env.example", 500)
+        raise LoopError(CONFIG_INVALID, f"Missing required env var {name}; see .env.example", 500)
     return value
 
 
@@ -33,7 +35,7 @@ def _get_int(env: Mapping[str, str], name: str, default: int) -> int:
         return int(raw)
     except (TypeError, ValueError) as exc:
         raise LoopError(
-            CONFIG_INVALID, f"环境变量 {name} 必须是整数，当前为 {raw!r}", 500
+            CONFIG_INVALID, f"Env var {name} must be an integer, got {raw!r}", 500
         ) from exc
 
 
@@ -47,13 +49,13 @@ def _get_bool(env: Mapping[str, str], name: str, default: bool = False) -> bool:
 def _parse_scopes(raw: str) -> tuple[str, ...]:
     scopes = tuple(s for s in raw.replace(",", " ").split() if s)
     if not scopes:
-        raise LoopError(CONFIG_INVALID, "LOOP_OAUTH_SCOPES 不能为空", 500)
+        raise LoopError(CONFIG_INVALID, "LOOP_OAUTH_SCOPES must not be empty", 500)
     return scopes
 
 
 @dataclass(frozen=True)
 class Settings:
-    # 授权层
+    # Auth layer
     kc_url: str
     kc_realm: str
     oauth_client_id: str
@@ -61,7 +63,7 @@ class Settings:
     redirect_uri: str
     auth_mode: str  # keycloak | dev
 
-    # 网络层
+    # Network layer
     tailcat_bin: str
     tailcat_ref: str
     tailcat_version_prefix: str
@@ -69,8 +71,8 @@ class Settings:
     allowed_peers_file: str
     tc_port: int
 
-    # 监听地址与端口
-    # 默认仅回环：本机演示不对外暴露；容器内由 LOOP_HOST=0.0.0.0 显式放开。
+    # Listen address and ports
+    # Loopback only by default: local demo is not exposed; inside a container LOOP_HOST=0.0.0.0 opens it explicitly.
     host: str
     api_port: int
     web_port: int
@@ -79,12 +81,12 @@ class Settings:
     log_level: str
     allow_insecure_tunnel: bool
 
-    # 身份与前端来源
+    # Identity and front-end origin
     agent_peer_key: str
     web_origin: str
     tunnel_token: str | None
 
-    # ---- 派生端点 ----
+    # ---- Derived endpoints ----
     @property
     def issuer(self) -> str:
         return f"{self.kc_url.rstrip('/')}/realms/{self.kc_realm}"
@@ -123,7 +125,7 @@ class Settings:
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
-    """从环境变量构造配置；缺项或冲突直接抛出 LoopError。"""
+    """Build config from environment variables; missing or conflicting values raise LoopError."""
     if env is None:
         _load_dotenv_once()
         env = os.environ
@@ -167,10 +169,10 @@ def _validate(settings: Settings) -> None:
     seen: dict[int, str] = {}
     for name, port in ports.items():
         if not (1 <= port <= 65535):
-            raise LoopError(CONFIG_INVALID, f"{name} 端口越界：{port}", 500)
+            raise LoopError(CONFIG_INVALID, f"{name} port out of range: {port}", 500)
         if port in seen:
             raise LoopError(
-                CONFIG_INVALID, f"端口冲突：{name} 与 {seen[port]} 都使用 {port}", 500
+                CONFIG_INVALID, f"Port conflict: {name} and {seen[port]} both use {port}", 500
             )
         seen[port] = name
 
@@ -179,30 +181,30 @@ def _validate(settings: Settings) -> None:
     except ValueError as exc:
         raise LoopError(
             CONFIG_INVALID,
-            f"LOOP_HOST 必须是 IP 地址，当前为 {settings.host!r}（本机演示保持 127.0.0.1）",
+            f"LOOP_HOST must be an IP address, got {settings.host!r} (keep 127.0.0.1 for local demo)",
             500,
         ) from exc
 
     if settings.auth_mode not in {"keycloak", "dev"}:
         raise LoopError(
-            CONFIG_INVALID, f"LOOP_AUTH_MODE 只能是 keycloak 或 dev，当前 {settings.auth_mode!r}", 500
+            CONFIG_INVALID, f"LOOP_AUTH_MODE must be keycloak or dev, got {settings.auth_mode!r}", 500
         )
     if settings.tc_port == settings.mcp_port:
-        raise LoopError(CONFIG_INVALID, "tailcat 本地端口不能与 MCP 端口相同", 500)
+        raise LoopError(CONFIG_INVALID, "tailcat local port must not equal the MCP port", 500)
 
 
 _DOTENV_LOADED = False
 
 
 def _load_dotenv_once() -> None:
-    """若存在 .env 则加载；不覆盖已有环境变量。"""
+    """Load .env if present; does not override existing environment variables."""
     global _DOTENV_LOADED
     if _DOTENV_LOADED:
         return
     _DOTENV_LOADED = True
     try:
         from dotenv import load_dotenv  # type: ignore
-    except Exception:  # pragma: no cover - dotenv 可选
+    except Exception:  # pragma: no cover - dotenv is optional
         return
     for candidate in (Path.cwd() / ".env", Path(__file__).resolve().parents[2] / ".env"):
         if candidate.exists():

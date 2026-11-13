@@ -1,9 +1,10 @@
-"""最小 MCP 资源端点（JSON-RPC 2.0 over HTTP）。
+"""Minimal MCP resource endpoint (JSON-RPC 2.0 over HTTP).
 
-安全约束：
-- 必须经双门校验（Guard）后才可执行工具。
-- 可选隧道本地令牌（X-Loop-Tunnel-Token）用于单机 PoC 中区分「来自隧道网关」。
-- 工具按 scope 分级：读只读、写需 mcp:write（默认不授予）。
+Security constraints:
+- Tools may only run after passing the two-gate check (Guard).
+- An optional tunnel local token (X-Loop-Tunnel-Token) distinguishes "from the tunnel gateway"
+  in a single-machine PoC.
+- Tools are scope-graded: read is read-only, write requires mcp:write (not granted by default).
 """
 
 from __future__ import annotations
@@ -29,13 +30,13 @@ JSONRPC_GUARD_DENIED = -32001
 TOOLS: dict[str, dict[str, Any]] = {
     "loop.read_metrics": {
         "name": "loop.read_metrics",
-        "description": "读取 Loop 演示服务的内存与延迟指标（只读）",
+        "description": "Read Loop demo service memory and latency metrics (read-only)",
         "scope": "mcp:read",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     "loop.write_note": {
         "name": "loop.write_note",
-        "description": "写入一条运维备注（需要 mcp:write，默认不授予）",
+        "description": "Write an ops note (requires mcp:write, not granted by default)",
         "scope": "mcp:write",
         "inputSchema": {
             "type": "object",
@@ -90,15 +91,15 @@ def _execute(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "loop.write_note":
         note = str(arguments.get("note", "")).strip()
         if not note:
-            raise ValueError("note 不能为空")
+            raise ValueError("note must not be empty")
         if len(note) > 280:
-            raise ValueError("note 超过 280 字符")
+            raise ValueError("note exceeds 280 characters")
         with _NOTES_LOCK:
             _NOTES.append({"note": note, "at": _now()})
             total = len(_NOTES)
         return {"accepted": True, "total_notes": total}
 
-    raise ValueError(f"未知工具 {name}")
+    raise ValueError(f"Unknown tool {name}")
 
 
 def create_router(
@@ -123,19 +124,19 @@ def create_router(
         try:
             body = await request.json()
         except Exception:
-            return _error(None, JSONRPC_INVALID_REQUEST, "请求体不是合法 JSON")
+            return _error(None, JSONRPC_INVALID_REQUEST, "Request body is not valid JSON")
 
         if not isinstance(body, dict):
-            return _error(None, JSONRPC_INVALID_REQUEST, "仅支持单条 JSON-RPC 请求")
+            return _error(None, JSONRPC_INVALID_REQUEST, "Only single JSON-RPC requests are supported")
 
         req_id = body.get("id")
         method = body.get("method")
         params = body.get("params") or {}
 
         if method not in {"tools/list", "tools/call"}:
-            return _error(req_id, JSONRPC_METHOD_NOT_FOUND, f"未知方法：{method}")
+            return _error(req_id, JSONRPC_METHOD_NOT_FOUND, f"Unknown method: {method}")
 
-        # 隧道来源校验（单机 PoC 的额外网络门）
+        # Tunnel-origin check (extra network gate for single-machine PoC)
         if tunnel_token and not _same(tunnel_token, x_loop_tunnel_token):
             if audit is not None:
                 audit.record(
@@ -149,7 +150,7 @@ def create_router(
             return _error(
                 req_id,
                 JSONRPC_GUARD_DENIED,
-                "隧道来源不可信",
+                "Untrusted tunnel origin",
                 {"reason_code": "PEER_NOT_ALLOWED", "network_gate": False},
             )
 
@@ -158,23 +159,23 @@ def create_router(
 
         name = params.get("name")
         if name not in TOOLS:
-            return _error(req_id, JSONRPC_INVALID_PARAMS, f"未知工具：{name}")
+            return _error(req_id, JSONRPC_INVALID_PARAMS, f"Unknown tool: {name}")
 
         required_scope = TOOLS[name]["scope"]
         token = _extract_bearer(authorization)
         result = await guard.verify_request(x_loop_peer_key, token, required_scope)
         if not result.allowed:
-            return _error(req_id, JSONRPC_GUARD_DENIED, "双门校验未通过", result.to_dict())
+            return _error(req_id, JSONRPC_GUARD_DENIED, "Two-gate check failed", result.to_dict())
 
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
-            return _error(req_id, JSONRPC_INVALID_PARAMS, "arguments 必须是对象")
+            return _error(req_id, JSONRPC_INVALID_PARAMS, "arguments must be an object")
 
         try:
             payload = _execute(name, arguments)
         except ValueError as exc:
             return _error(req_id, JSONRPC_INVALID_PARAMS, str(exc))
-        except Exception as exc:  # pragma: no cover - 兜底
+        except Exception as exc:  # pragma: no cover - fallback
             if audit is not None:
                 audit.record(
                     layer="mcp",
@@ -184,7 +185,7 @@ def create_router(
                     reason_code="INTERNAL_ERROR",
                     detail={"tool": name, "error": exc.__class__.__name__},
                 )
-            return _error(req_id, JSONRPC_INTERNAL, "工具执行失败")
+            return _error(req_id, JSONRPC_INTERNAL, "Tool execution failed")
 
         if audit is not None:
             audit.record(

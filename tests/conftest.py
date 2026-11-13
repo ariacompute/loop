@@ -1,4 +1,4 @@
-"""测试夹具：隔离环境变量、临时审计文件与运行时。"""
+"""Test fixtures: isolated env vars, temporary audit file and runtime."""
 
 from __future__ import annotations
 

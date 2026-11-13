@@ -50,7 +50,7 @@ export interface AuditRecord {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: "include", ...init });
   if (!response.ok) {
-    throw new Error(`请求 ${path} 失败：HTTP ${response.status}`);
+    throw new Error(`Request to ${path} failed: HTTP ${response.status}`);
   }
   return (await response.json()) as T;
 }

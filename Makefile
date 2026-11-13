@@ -5,17 +5,17 @@ UV ?= uv
 .PHONY: help setup sync web-install web-guidance tailcat up demo e2e test build down clean
 
 help:
-	@echo "Loop PoC —— 通用 Agent OAuth + tailcat + A2A + A2UI"
+	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
 	@echo ""
-	@echo "  make setup    安装后端/前端依赖并构建 tailcat"
-	@echo "  make web-guidance  自检并接入现代 Web 指南（需 Node >= 22）"
-	@echo "  make up       启动 Keycloak、隧道、后端与前端"
-	@echo "  make demo     API 级冒烟：授权→编排→双门→撤销"
-	@echo "  make e2e      Playwright 浏览器端到端验证"
-	@echo "  make test     pytest 单元与集成测试"
-	@echo "  make build    构建前端产物"
-	@echo "  make down     停止并清理进程/容器"
-	@echo "  make clean    停止并清理生成物"
+	@echo "  make setup     install backend/frontend deps and build tailcat"
+	@echo "  make web-guidance  self-check and wire up modern Web guidance (needs Node >= 22)"
+	@echo "  make up       start Keycloak, tunnel, backend and frontend"
+	@echo "  make demo     API-level smoke test: auth -> orchestration -> two gates -> revocation"
+	@echo "  make e2e     Playwright browser end-to-end verification"
+	@echo "  make test    pytest unit and integration tests"
+	@echo "  make build   build front-end assets"
+	@echo "  make down    stop and clean up processes/containers"
+	@echo "  make clean   stop and remove generated artifacts"
 
 setup: sync web-install tailcat
 

@@ -1,7 +1,7 @@
-"""最小专家智能体：经隧道携令牌调用 MCP 资源。
+"""Minimal specialist agent: calls MCP resources over the tunnel with a token.
 
-它自身不决定权限——只负责带上 peer 身份与访问令牌，
-由资源侧 Guard 做双门判定。
+It does not decide authorization itself — it only carries the peer identity and access token;
+the resource-side Guard makes the two-gate decision.
 """
 
 from __future__ import annotations
@@ -59,13 +59,13 @@ class SpecialistAgent:
             arguments: dict[str, Any] = {}
         elif skill.id == "write_note":
             tool = "loop.write_note"
-            arguments = {"note": (intent or "运维备注").strip()[:280]}
+            arguments = {"note": (intent or "ops note").strip()[:280]}
         else:
             return SpecialistResult(
                 ok=False,
                 tool="-",
                 reason_code="CAPABILITY_DENIED",
-                message=f"专家未声明技能 {skill.id}",
+                message=f"Specialist has not declared skill {skill.id}",
             )
 
         body = {
@@ -84,7 +84,7 @@ class SpecialistAgent:
                 ok=False,
                 tool=tool,
                 reason_code="MCP_UNREACHABLE",
-                message=f"隧道或资源端点不可达：{exc.__class__.__name__}",
+                message=f"Tunnel or resource endpoint unreachable: {exc.__class__.__name__}",
             )
         finally:
             if owns_client:
@@ -95,14 +95,14 @@ class SpecialistAgent:
                 ok=False,
                 tool=tool,
                 reason_code="MCP_HTTP_ERROR",
-                message=f"资源端点返回 HTTP {response.status_code}",
+                message=f"Resource endpoint returned HTTP {response.status_code}",
             )
 
         try:
             data = response.json()
         except ValueError:
             return SpecialistResult(
-                ok=False, tool=tool, reason_code="MCP_BAD_RESPONSE", message="资源端点响应非 JSON"
+                ok=False, tool=tool, reason_code="MCP_BAD_RESPONSE", message="Resource endpoint response is not JSON"
             )
 
         if isinstance(data, dict) and data.get("error"):
@@ -112,7 +112,7 @@ class SpecialistAgent:
                 ok=False,
                 tool=tool,
                 reason_code=str(detail.get("reason_code", "MCP_ERROR")),
-                message=str(error.get("message", "资源访问被拒绝")),
+                message=str(error.get("message", "Resource access denied")),
             )
 
         structured = {}

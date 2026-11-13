@@ -1,6 +1,6 @@
-"""OAuth 2.0 客户端：授权跳转、code 交换、刷新与撤销。
+"""OAuth 2.0 client: authorization redirect, code exchange, refresh and revocation.
 
-公开客户端（public client）+ PKCE，因此不持有 client_secret。
+Public client + PKCE, so no client_secret is held.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class TokenSet:
     @classmethod
     def from_response(cls, payload: dict[str, Any]) -> "TokenSet":
         if "access_token" not in payload:
-            raise LoopError("INVALID_TOKEN_RESPONSE", "授权服务响应缺少 access_token", 502)
+            raise LoopError("INVALID_TOKEN_RESPONSE", "Auth service response missing access_token", 502)
         return cls(
             access_token=str(payload["access_token"]),
             token_type=str(payload.get("token_type", "Bearer")),
@@ -88,7 +88,7 @@ class OAuthClient:
             "client_id": self.settings.oauth_client_id,
             "code_verifier": code_verifier,
         }
-        payload = await self._post_form(self.settings.token_endpoint, data, "code 交换")
+        payload = await self._post_form(self.settings.token_endpoint, data, "code exchange")
         return TokenSet.from_response(payload)
 
     async def refresh(self, *, refresh_token: str) -> TokenSet:
@@ -97,7 +97,7 @@ class OAuthClient:
             "refresh_token": refresh_token,
             "client_id": self.settings.oauth_client_id,
         }
-        payload = await self._post_form(self.settings.token_endpoint, data, "刷新令牌")
+        payload = await self._post_form(self.settings.token_endpoint, data, "token refresh")
         return TokenSet.from_response(payload)
 
     async def revoke(self, *, token: str, hint: str = "access_token") -> bool:
@@ -116,7 +116,7 @@ class OAuthClient:
         finally:
             if owns:
                 await client.aclose()
-        # RFC 7009：成功或已失效均返回 200
+        # RFC 7009: both success and already-revoked return 200
         return response.status_code < 400
 
     async def _post_form(self, url: str, data: dict[str, str], action: str) -> dict[str, Any]:
@@ -127,8 +127,8 @@ class OAuthClient:
                 data=data,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
-        except httpx.HTTPError as exc:  # pragma: no cover - 网络异常
-            raise LoopError("AUTH_UPSTREAM_ERROR", f"{action}失败：授权服务不可达", 503) from exc
+        except httpx.HTTPError as exc:  # pragma: no cover - network error
+            raise LoopError("AUTH_UPSTREAM_ERROR", f"{action} failed: auth service unreachable", 503) from exc
         finally:
             if owns:
                 await client.aclose()
@@ -139,12 +139,12 @@ class OAuthClient:
                 reason = str(response.json().get("error", ""))
             except Exception:
                 reason = response.text[:80]
-            raise LoopError("AUTH_REJECTED", f"{action}被拒绝：{reason or response.status_code}", 401)
+            raise LoopError("AUTH_REJECTED", f"{action} rejected: {reason or response.status_code}", 401)
 
         try:
             return response.json()
         except ValueError as exc:
-            raise LoopError("AUTH_BAD_RESPONSE", f"{action}响应不是 JSON", 502) from exc
+            raise LoopError("AUTH_BAD_RESPONSE", f"{action} response is not JSON", 502) from exc
 
     async def close(self) -> None:
         if self._http is not None:

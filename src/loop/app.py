@@ -1,4 +1,4 @@
-"""FastAPI 组合：授权回调、SSE 流、事件回传、健康与撤销，以及独立 MCP 服务。"""
+"""FastAPI composition: auth callback, SSE stream, event feedback, health and revocation, plus a standalone MCP service."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def _session_of(runtime: Runtime, request: Request) -> SessionState | None:
 def _require_session(runtime: Runtime, request: Request) -> SessionState:
     session = _session_of(runtime, request)
     if session is None:
-        raise HTTPException(status_code=401, detail={"code": SESSION_MISSING, "message": "未登录"})
+        raise HTTPException(status_code=401, detail={"code": SESSION_MISSING, "message": "Not authenticated"})
     return session
 
 
@@ -79,8 +79,8 @@ async def _run_round(
         )
     except LoopError as exc:
         await emit("error", exc.to_payload())
-    except Exception as exc:  # pragma: no cover - 兜底
-        log.exception("编排轮次异常")
+    except Exception as exc:  # pragma: no cover - fallback
+        log.exception("Orchestration round exception")
         await emit("error", {"code": "INTERNAL", "message": exc.__class__.__name__})
     finally:
         channel.done = True
@@ -101,7 +101,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         allow_headers=["*"],
     )
 
-    # ---- 健康与状态 ----
+    # ---- health and status ----
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
         layers = runtime.layer_health()
@@ -153,7 +153,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             "peer_orchestrator": orchestrator_card().to_dict(),
         }
 
-    # ---- 授权 ----
+    # ---- auth ----
     @app.get("/login")
     async def login() -> RedirectResponse:
         if runtime.dev_provider is not None:
@@ -196,10 +196,10 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         pending = runtime.pending.pop(state)
         if pending is None or not verify_state(pending.state, state):
             raise HTTPException(
-                status_code=400, detail={"code": "STATE_MISMATCH", "message": "授权 state 校验失败"}
+                status_code=400, detail={"code": "STATE_MISMATCH", "message": "Authorization state validation failed"}
             )
         if not code:
-            raise HTTPException(status_code=400, detail={"code": "NO_CODE", "message": "缺少授权码"})
+            raise HTTPException(status_code=400, detail={"code": "NO_CODE", "message": "Missing authorization code"})
 
         client = OAuthClient(settings)
         token: TokenSet = await client.exchange_code(code=code, code_verifier=pending.verifier)
@@ -256,12 +256,12 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         runtime.sessions.drop(session.session_id if session else None)
         return {"ok": True}
 
-    # ---- 编排与流 ----
+    # ---- orchestration and streaming ----
     @app.post("/api/intent")
     async def intent(request: Request) -> dict[str, Any]:
         session = _require_session(runtime, request)
         body = await request.json()
-        text = str((body or {}).get("intent", "")).strip() or "采集一次资源指标"
+        text = str((body or {}).get("intent", "")).strip() or "Collect one resource metric"
         channel = _register_stream(app)
         asyncio.create_task(_run_round(runtime, channel, session, text))
         return {"stream_id": channel.stream_id, "stream_url": f"/api/stream/{channel.stream_id}"}
@@ -272,7 +272,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         body = await request.json()
         action = str((body or {}).get("action", "submit"))
         value = str((body or {}).get("value", "")).strip()
-        mapping = {"loop:refresh": "重新采集一次资源指标"}
+        mapping = {"loop:refresh": "Re-collect one resource metric"}
         text = value or mapping.get(action, action)
         runtime.audit.record(
             layer="a2ui", action="event_received", decision="allow",
@@ -318,7 +318,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
         )
 
-    # ---- 静态前端（可选）----
+    # ---- static front-end (optional) ----
     dist = Path(__file__).resolve().parents[2] / "web" / "dist"
     if dist.exists():
         app.mount("/", StaticFiles(directory=str(dist), html=True), name="web")
@@ -327,8 +327,8 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         async def placeholder() -> str:
             return (
                 "<html><body style='background:#0B1020;color:#F1F5F9;font-family:sans-serif;padding:40px'>"
-                "<h1>Loop PoC</h1><p>前端产物未构建。</p>"
-                "<p>开发模式请访问 <code>http://127.0.0.1:5173</code>；或执行 <code>make build</code> 后重启。</p>"
+                "<h1>Loop PoC</h1><p>Front-end assets are not built.</p>"
+                "<p>Dev mode: visit <code>http://127.0.0.1:5173</code>; or run <code>make build</code> and restart.</p>"
                 "</body></html>"
             )
 
@@ -350,7 +350,7 @@ def create_mcp_app(runtime: Runtime) -> FastAPI:
 
 
 class _QuietServer(uvicorn.Server):
-    def install_signal_handlers(self) -> None:  # pragma: no cover - 线程内运行
+    def install_signal_handlers(self) -> None:  # pragma: no cover - runs inside a thread
         return
 
 
@@ -362,7 +362,7 @@ def main() -> None:
     )
     runtime = Runtime.build(settings)
 
-    # MCP 资源服务在后台线程
+    # MCP resource service runs in a background thread
     mcp_app = create_mcp_app(runtime)
     mcp_config = uvicorn.Config(
         mcp_app, host=settings.host, port=settings.mcp_port, log_level="warning"
@@ -375,9 +375,9 @@ def main() -> None:
         time.sleep(0.05)
 
     runtime.start_tunnel()
-    log.info("MCP 资源服务：http://%s:%s/mcp", settings.host, settings.mcp_port)
-    log.info("隧道本地端点：%s（模式 %s）", runtime.tunnel.local_endpoint, runtime.tunnel.mode)
-    log.info("控制台：http://%s:%s", settings.host, settings.api_port)
+    log.info("MCP resource service: http://%s:%s/mcp", settings.host, settings.mcp_port)
+    log.info("Tunnel local endpoint: %s (mode %s)", runtime.tunnel.local_endpoint, runtime.tunnel.mode)
+    log.info("Console: http://%s:%s", settings.host, settings.api_port)
 
     api_app = create_api_app(runtime)
     try:

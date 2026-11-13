@@ -10,12 +10,12 @@ interface EventDetailDialogProps {
 function formatTime(ts: string): string {
   const date = new Date(ts);
   if (Number.isNaN(date.getTime())) return ts;
-  return date.toLocaleString("zh-CN", { hour12: false });
+  return date.toLocaleString("en-GB", { hour12: false });
 }
 
 /**
- * 原生模态：焦点限制、Esc、backdrop 与焦点回收都由浏览器提供，
- * 这里不写 role="dialog"、aria-modal、焦点陷阱或 inert 切换。
+ * Native modal: focus limiting, Esc, backdrop and focus return are all provided by the browser;
+ * we do not hand-roll role="dialog", aria-modal, focus trap or inert toggling.
  */
 export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -24,7 +24,7 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
     const dialog = ref.current;
     if (!dialog) return;
     if (record) {
-      // closedby 支持有限（Safari 缺失），缺失时下面是渐进增强的回退
+      // closedby support is limited (missing in Safari); the fallback below is progressive enhancement
       dialog.setAttribute("closedby", "any");
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
@@ -37,7 +37,7 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
     if (!dialog) return;
     if ("closedBy" in HTMLDialogElement.prototype) return;
 
-    // 遮罩关闭回退：用指针坐标判断，因为 dialog 自身也是其内边距与子元素间隙的事件目标
+    // Backdrop-close fallback: use pointer coordinates, because the dialog itself is the event target for its padding and child gaps
     const outside = (event: PointerEvent) => {
       const rect = dialog.getBoundingClientRect();
       return (
@@ -52,7 +52,7 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
       pressedOutside = outside(event);
     };
     const onPointerUp = (event: PointerEvent) => {
-      // 要求按下与松开都在遮罩之外，避免拖拽选择文本结束时误关
+      // Require both press and release outside the backdrop, to avoid accidental close when ending a text drag-selection
       if (pressedOutside && outside(event)) dialog.close();
     };
     dialog.addEventListener("pointerdown", onPointerDown);
@@ -77,36 +77,36 @@ export function EventDetailDialog({ record, onClose }: EventDetailDialogProps) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 id="event-detail-title" className="text-[14px] font-semibold text-slate-100">
-                事件详情
+                Event details
               </h2>
               <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-500">
                 seq #{record.seq} · {formatTime(record.ts)}
               </p>
             </div>
             <form method="dialog">
-              <button type="submit" className="btn-ghost" aria-label="关闭事件详情">
+              <button type="submit" className="btn-ghost" aria-label="Close event details">
                 <X className="h-3.5 w-3.5" />
               </button>
             </form>
           </div>
 
           <dl className="mt-3 grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[11.5px]">
-            <dt className="text-slate-500">层</dt>
+            <dt className="text-slate-500">Layer</dt>
             <dd className="font-mono text-slate-200">{record.layer}</dd>
-            <dt className="text-slate-500">判定</dt>
+            <dt className="text-slate-500">Decision</dt>
             <dd className="font-mono text-slate-200">{record.decision}</dd>
-            <dt className="text-slate-500">原因码</dt>
+            <dt className="text-slate-500">Reason code</dt>
             <dd className="font-mono text-slate-200">{record.reason_code}</dd>
-            <dt className="text-slate-500">动作</dt>
+            <dt className="text-slate-500">Action</dt>
             <dd className="break-words text-slate-200">{record.action}</dd>
-            <dt className="text-slate-500">主体</dt>
+            <dt className="text-slate-500">Subject</dt>
             <dd className="break-all font-mono text-slate-300">{record.subject}</dd>
           </dl>
 
           <div className="mt-3 border-t border-white/[0.07] pt-3">
             <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">detail</p>
             {entries.length === 0 ? (
-              <p className="mt-1.5 text-[11px] text-slate-500">该事件没有附加字段。</p>
+              <p className="mt-1.5 text-[11px] text-slate-500">This event has no extra fields.</p>
             ) : (
               <dl className="mt-1.5 flex flex-col gap-1.5">
                 {entries.map(([key, value]) => (

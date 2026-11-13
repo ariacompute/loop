@@ -53,7 +53,7 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
             )}
           >
             <Workflow className="h-3.5 w-3.5" />
-            链路控制台
+            Link console
           </button>
           <button
             type="button"
@@ -67,12 +67,12 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
             )}
           >
             <KeyRound className="h-3.5 w-3.5" />
-            授权与审计
+            Auth &amp; audit
           </button>
         </nav>
 
         <div className="ml-auto hidden items-center gap-1.5 lg:flex">
-          <StatusBadge label="auth" value={auth?.mode ?? "未知"} tone={tone(authenticated)} pulse={authenticated} />
+          <StatusBadge label="auth" value={auth?.mode ?? "unknown"} tone={tone(authenticated)} pulse={authenticated} />
           <StatusBadge label="tunnel" value={networkOk ? "up" : "down"} tone={tone(networkOk)} pulse={networkOk} />
           <StatusBadge
             label="orchestra"
@@ -85,22 +85,22 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
         <div className="ml-auto flex items-center gap-2 lg:ml-3">
           <span className="hidden items-center gap-1.5 rounded-full border border-state-warn/30 bg-state-warn/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-state-warn sm:flex">
             <Activity className="h-3 w-3" />
-            PoC 非生产
+            PoC, not for production
           </span>
           {authenticated ? (
             <>
               <button type="button" onClick={onRevoke} disabled={busy} className="btn-danger">
                 <ShieldOff className="h-3.5 w-3.5" />
-                撤销授权
+                Revoke authorization
               </button>
-              <button type="button" onClick={onLogout} disabled={busy} className="btn-ghost" title="结束本地会话">
+              <button type="button" onClick={onLogout} disabled={busy} className="btn-ghost" title="End local session">
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </>
           ) : (
             <a href="/login" className="btn-primary">
               <Radio className="h-3.5 w-3.5" />
-              发起授权
+              Start authorization
             </a>
           )}
         </div>

@@ -1,4 +1,4 @@
-"""授权层：PKCE、OAuth 客户端、令牌校验与开发签发器。"""
+"""Authorization layer: PKCE, OAuth client, token verification and dev issuer."""
 
 from .client import OAuthClient, TokenSet
 from .dev_provider import DevAuthProvider

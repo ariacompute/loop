@@ -66,7 +66,7 @@ export default function App() {
   const handleTab = useCallback(
     (next: ConsoleTab) => {
       if (next === tab) return;
-      // 视图过渡只在标签切换时触发；不支持或用户要求减少动效时同步切换
+      // View transitions trigger only on tab switch; fall back to a synchronous switch when unsupported or when reduced motion is requested.
       withViewTransition(() => setTab(next));
     },
     [tab]
@@ -75,7 +75,7 @@ export default function App() {
   const loadAudit = useCallback(() => {
     fetchAuditTail(120)
       .then((payload) => setHistory(payload.events))
-      .catch((reason) => console.error("读取审计事件失败", reason));
+      .catch((reason) => console.error("Failed to read audit events", reason));
   }, []);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export default function App() {
   const runIntent = useCallback(
     (intent: string) => {
       if (!authenticated) {
-        setNotice({ tone: "fail", text: "请先完成 OAuth 授权，资源侧不接受无令牌请求。" });
+        setNotice({ tone: "fail", text: "Complete OAuth authorization first; the resource side rejects token-less requests." });
         return;
       }
       start(intent);
@@ -110,7 +110,7 @@ export default function App() {
   const handleAction = useCallback(
     (action: string, value?: string) => {
       if (!authenticated) {
-        setNotice({ tone: "fail", text: "授权已失效，界面交互被拒绝。" });
+        setNotice({ tone: "fail", text: "Authorization has expired; UI interaction was denied." });
         return;
       }
       send(action, value);
@@ -123,13 +123,13 @@ export default function App() {
     revokeToken()
       .then((result) => {
         reset();
-        setNotice({ tone: "ok", text: `令牌已撤销（jti ${result.jti ?? "—"}），后续请求将被 TOKEN_REVOKED 拒绝。` });
+        setNotice({ tone: "ok", text: `Token revoked (jti ${result.jti ?? "—"}); subsequent requests will be rejected with TOKEN_REVOKED.` });
         refresh();
         loadAudit();
       })
       .catch((reason) => {
-        console.error("撤销授权失败", reason);
-        setNotice({ tone: "fail", text: "撤销失败，请查看后端日志。" });
+        console.error("Failed to revoke authorization", reason);
+        setNotice({ tone: "fail", text: "Revocation failed; check the backend logs." });
       })
       .finally(() => setBusy(false));
   }, [loadAudit, refresh, reset]);
@@ -138,13 +138,13 @@ export default function App() {
     setBusy(true);
     removePeer()
       .then((result) => {
-        setNotice({ tone: "ok", text: `已移除对端 ${result.removed}，剩余白名单 ${result.remaining} 个。` });
+        setNotice({ tone: "ok", text: `Removed peer ${result.removed}; ${result.remaining} allow-list entries remaining.` });
         refresh();
         loadAudit();
       })
       .catch((reason) => {
-        console.error("移除对端失败", reason);
-        setNotice({ tone: "fail", text: "移除白名单对端失败。" });
+        console.error("Failed to remove peer", reason);
+        setNotice({ tone: "fail", text: "Failed to remove allow-list peer." });
       })
       .finally(() => setBusy(false));
   }, [loadAudit, refresh]);
@@ -154,10 +154,10 @@ export default function App() {
     logout()
       .then(() => {
         reset();
-        setNotice({ tone: "ok", text: "本地会话已结束。" });
+        setNotice({ tone: "ok", text: "Local session ended." });
         refresh();
       })
-      .catch((reason) => console.error("结束会话失败", reason))
+      .catch((reason) => console.error("Failed to end session", reason))
       .finally(() => setBusy(false));
   }, [refresh, reset]);
 
@@ -177,9 +177,9 @@ export default function App() {
           <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-state-warn/30 bg-state-warn/[0.07] px-3.5 py-2.5">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-state-warn" />
             <p className="text-[11.5px] leading-relaxed text-slate-300">
-              当前是<strong className="font-medium text-state-warn">未授权</strong>状态。资源侧要求
+              You are currently <strong className="font-medium text-state-warn">unauthorized</strong>. The resource side requires
               <span className="font-mono text-slate-200"> peer-proof ∧ JWT ∧ scope </span>
-              同时成立，任何缺项都会被双门拒绝。点击右上角「发起授权」走完 OAuth 同意流程。
+              to all hold; any missing item is rejected by the two gates. Click "Start authorization" in the top-right to complete the OAuth consent flow.
             </p>
           </div>
         ) : null}
@@ -223,7 +223,7 @@ export default function App() {
         onToggleMotion={() => setMotionOff(!reduceMotion)}
         onReset={() => {
           reset();
-          setNotice({ tone: "ok", text: "场景已重置。" });
+          setNotice({ tone: "ok", text: "Scenario reset." });
         }}
       />
 

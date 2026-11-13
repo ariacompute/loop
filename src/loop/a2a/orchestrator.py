@@ -1,6 +1,7 @@
-"""A2A Orchestrator：接收意图 → 能力发现 → 委派 → 汇聚 → 界面消息。
+"""A2A Orchestrator: receive intent -> discover capability -> delegate -> aggregate -> UI messages.
 
-能力约束：只允许委派专家 Card 中显式声明的 skill；未声明即 CAPABILITY_DENIED。
+Capability constraint: only skills explicitly declared on the specialist Card may be delegated;
+undeclared means CAPABILITY_DENIED.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ class Orchestrator:
         if skill is None:
             await emit(
                 "a2ui.update",
-                generator.denied("CAPABILITY_DENIED", "专家未声明处理该意图的能力").model_dump(
+                generator.denied("CAPABILITY_DENIED", "Specialist has not declared a skill for this intent").model_dump(
                     mode="json"
                 ),
             )
@@ -87,7 +88,7 @@ class Orchestrator:
             await emit(
                 "a2ui.update",
                 generator.denied(
-                    result.reason_code, result.message or "资源访问失败"
+                    result.reason_code, result.message or "Resource access failed"
                 ).model_dump(mode="json"),
             )
             await emit("done", {"ok": False, "reason_code": result.reason_code})
@@ -97,7 +98,7 @@ class Orchestrator:
         note = None
         if result.tool == "loop.write_note":
             count = result.payload.get("total_notes", "?")
-            note = f"已写入备注，累计 {count} 条"
+            note = f"Note written; {count} notes in total"
 
         messages = generator.result(
             safe_intent, metrics, source=self.specialist_card.name, note=note

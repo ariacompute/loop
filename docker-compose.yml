@@ -1,5 +1,5 @@
-# Keycloak 授权服务（固定镜像 tag，供本地 PoC 使用）
-# 仅绑定回环地址，不对公网暴露。
+# Keycloak auth service (pinned image tag, for local PoC use only).
+# Bound to loopback only; not exposed to the public network.
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0

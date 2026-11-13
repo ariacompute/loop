@@ -13,9 +13,9 @@ interface ToastProps {
 }
 
 /**
- * 通知属于浮层而不是对话框，因此用原生 popover 而不是 <dialog>：
- * 它进入 top layer、不改变页面焦点，也不需要 showModal() 的模态语义。
- * 浏览器不支持 popover 时属性被忽略，退化为固定定位卡片。
+ * A notification is an overlay, not a dialog, so we use the native popover rather than <dialog>:
+ * it enters the top layer, does not change page focus, and needs none of showModal()'s modal semantics.
+ * When the browser lacks popover support the attribute is ignored and it degrades to a fixed-position card.
  */
 export function Toast({ notice }: ToastProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -31,12 +31,12 @@ export function Toast({ notice }: ToastProps) {
     if (!element) return;
 
     if (!native) {
-      // 回退分支：没有 popover 就没有「关闭后仍留在 DOM 播退场动画」这回事
+      // Fallback branch: without popover there is no "stay in DOM to play the exit animation after close"
       element.removeAttribute("popover");
       return;
     }
 
-    // 用 setAttribute 而不是 IDL 属性，避免未来的 polyfill 被既有属性绕过
+    // Use setAttribute rather than the IDL property, so a future polyfill is not bypassed by an existing attribute
     element.setAttribute("popover", "manual");
     if (notice) {
       if (typeof element.showPopover === "function" && !element.matches(":popover-open")) {

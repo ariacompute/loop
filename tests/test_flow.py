@@ -1,4 +1,4 @@
-"""端到端链路（进程内）：授权 → 编排 → 双门 → 界面消息 → 撤销。"""
+"""End-to-end chain (in-process): auth -> orchestration -> two gates -> UI message -> revocation."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ async def _run(runtime, intent: str, token: str, peer: str):
 
 async def test_full_flow_success(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
-    result, events = await _run(runtime, "采集一次资源指标", issued["access_token"], peer)
+    result, events = await _run(runtime, "Collect one resource metric", issued["access_token"], peer)
     assert result["ok"] is True
 
     names = [name for name, _ in events]
@@ -57,7 +57,7 @@ async def test_full_flow_success(runtime, issued) -> None:
 
 async def test_write_requires_scope(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
-    result, events = await _run(runtime, "写一条运维备注", issued["access_token"], peer)
+    result, events = await _run(runtime, "Write an ops note", issued["access_token"], peer)
     assert result["ok"] is False
     assert result["reason_code"] == "SCOPE_DENIED"
     messages = [data for name, data in events if name.startswith("a2ui.")]
@@ -67,7 +67,7 @@ async def test_write_requires_scope(runtime, issued) -> None:
 async def test_revoked_token_blocks_resources(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
     runtime.verifier.revoke(issued["jti"])
-    result, _ = await _run(runtime, "采集一次资源指标", issued["access_token"], peer)
+    result, _ = await _run(runtime, "Collect one resource metric", issued["access_token"], peer)
     assert result["ok"] is False
     assert result["reason_code"] == "TOKEN_REVOKED"
 
@@ -75,14 +75,14 @@ async def test_revoked_token_blocks_resources(runtime, issued) -> None:
 async def test_peer_removed_blocks_resources(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
     runtime.remove_peer(peer)
-    result, _ = await _run(runtime, "采集一次资源指标", issued["access_token"], peer)
+    result, _ = await _run(runtime, "Collect one resource metric", issued["access_token"], peer)
     assert result["ok"] is False
     assert result["reason_code"] == "PEER_NOT_ALLOWED"
 
 
 async def test_capability_must_be_declared(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
-    empty_card = AgentCard(name="empty", description="无技能", endpoint="loop://empty")
+    empty_card = AgentCard(name="empty", description="no skills", endpoint="loop://empty")
     orchestrator = Orchestrator(
         runtime.orchestrator_card, runtime.specialist, empty_card, runtime.audit
     )
@@ -92,7 +92,7 @@ async def test_capability_must_be_declared(runtime, issued) -> None:
         events.append((event, data))
 
     result = await orchestrator.handle(
-        intent="采集一次资源指标", token=issued["access_token"], peer_key=peer, emit=emit
+        intent="Collect one resource metric", token=issued["access_token"], peer_key=peer, emit=emit
     )
     assert result["ok"] is False
     assert result["reason_code"] == "CAPABILITY_DENIED"

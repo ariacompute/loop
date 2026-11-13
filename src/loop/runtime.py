@@ -1,4 +1,4 @@
-"""运行时装配：把四层组件组装成一个可启动的 Runtime。"""
+"""Runtime assembly: wire the four-layer components into a startable Runtime."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class Runtime:
     allowed_peers: list[str]
     started_at: float
 
-    # ---- 构造 ----
+    # ---- construction ----
     @classmethod
     def build(cls, settings: Settings | None = None) -> "Runtime":
         settings = settings or load_settings()
@@ -58,7 +58,7 @@ class Runtime:
                 keys_loader=dev_provider.keys,
                 revoked=revoked,
             )
-            log.info("授权模式：dev（进程内签发 + 本地验签，重启失效）")
+            log.info("Auth mode: dev (in-process signing + local verification; lost on restart)")
         else:
             verifier = TokenVerifier(
                 issuer=settings.issuer,
@@ -66,7 +66,7 @@ class Runtime:
                 jwks_uri=settings.jwks_uri,
                 revoked=revoked,
             )
-            log.info("授权模式：keycloak（%s）", settings.issuer)
+            log.info("Auth mode: keycloak (%s)", settings.issuer)
 
         guard = Guard(verifier, peers, audit=audit, required_scope=settings.required_scope)
         tunnel_token = settings.tunnel_token or new_tunnel_token()
@@ -118,14 +118,14 @@ class Runtime:
             started_at=time.time(),
         )
 
-    # ---- 生命周期 ----
+    # ---- lifecycle ----
     def start_tunnel(self) -> str:
         return self.tunnel.start()
 
     def stop_tunnel(self) -> None:
         self.tunnel.close()
 
-    # ---- 网络门白名单维护 ----
+    # ---- network-gate allow-list maintenance ----
     def set_peers(self, peers: list[str]) -> None:
         self.allowed_peers = list(peers)
         self.guard.set_allowed_peers(peers)
@@ -144,7 +144,7 @@ class Runtime:
         self.guard.set_allowed_peers(peers)
         return tuple(peers)
 
-    # ---- 观测 ----
+    # ---- observability ----
     @property
     def mcp_url(self) -> str:
         return f"http://127.0.0.1:{self.settings.tc_port}/mcp"

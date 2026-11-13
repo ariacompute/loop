@@ -59,12 +59,12 @@ export function useStream() {
         }
         const message = JSON.parse(payload) as A2UIMessage;
         if (typeof message.seq !== "number" || message.seq <= seqRef.current) {
-          setError(`消息序号回退：${String(message.seq)}`);
+          setError(`Message seq went backwards: ${String(message.seq)}`);
           return;
         }
         const result = applyMessage(stateRef.current, message);
         if (!result.ok) {
-          setError(result.reason ?? "界面消息被拒绝");
+          setError(result.reason ?? "UI message rejected");
           return;
         }
         seqRef.current = message.seq;
@@ -99,7 +99,7 @@ export function useStream() {
         const payload = (event as MessageEvent).data;
         if (typeof payload === "string") {
           const data = JSON.parse(payload) as { message?: string };
-          setError(data.message ?? "流式错误");
+          setError(data.message ?? "Stream error");
           setRunning(false);
         }
       });
@@ -123,8 +123,8 @@ export function useStream() {
         .then((response) => response.json())
         .then((payload: { stream_id: string }) => subscribe(payload.stream_id))
         .catch((reason) => {
-          console.error("提交意图失败", reason);
-          setError("提交意图失败");
+          console.error("Failed to submit intent", reason);
+          setError("Failed to submit intent");
         });
     },
     [subscribe]
@@ -141,8 +141,8 @@ export function useStream() {
         .then((response) => response.json())
         .then((payload: { stream_id: string }) => subscribe(payload.stream_id))
         .catch((reason) => {
-          console.error("回传事件失败", reason);
-          setError("回传事件失败");
+          console.error("Failed to send event", reason);
+          setError("Failed to send event");
         });
     },
     [subscribe]

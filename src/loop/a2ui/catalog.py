@@ -1,7 +1,8 @@
-"""组件白名单（Catalog）。
+"""Component allow-list (Catalog).
 
-硬约束：agent 只能使用这里声明的组件与属性；任何未声明组件/属性一律拒绝。
-渲染端同样只认识这份白名单，因此不存在「未知组件被执行」的路径。
+Hard constraint: an agent may only use the components and properties declared here; any
+undeclared component/property is rejected. The render side likewise only knows this allow-list,
+so there is no path for "an unknown component gets executed".
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ MAX_LIST_ITEM_LENGTH: Final[int] = 200
 
 
 def describe() -> list[dict[str, object]]:
-    """供前端/文档展示的目录快照。"""
+    """Catalog snapshot for front-end / documentation display."""
     return [
         {"kind": kind, "props": sorted(ALLOWED_PROPS[kind])} for kind in ALLOWED_COMPONENTS
     ]

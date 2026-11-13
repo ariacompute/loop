@@ -20,11 +20,11 @@ function readCard(raw: unknown): CardShape | null {
 }
 
 const LAYER_LABEL: Record<string, string> = {
-  auth: "授权",
-  network: "隧道",
-  orchestration: "编排",
-  a2ui: "呈现",
-  mcp: "资源",
+  auth: "Auth",
+  network: "Tunnel",
+  orchestration: "Orchestration",
+  a2ui: "Presentation",
+  mcp: "Resource",
 };
 
 interface AgentCardsProps {
@@ -42,7 +42,7 @@ export function AgentCards({ status }: AgentCardsProps) {
       <section className="glass p-4">
         <div className="panel-title mb-3">
           <Boxes className="h-3.5 w-3.5 text-brand-cyan" />
-          四层健康
+          Four-layer health
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           {Object.entries(layers).map(([key, value]) => (
@@ -59,10 +59,10 @@ export function AgentCards({ status }: AgentCardsProps) {
       <section className="glass p-4">
         <div className="panel-title mb-3">
           <Bot className="h-3.5 w-3.5 text-brand-violet" />
-          AgentCard 能力
+          AgentCard capabilities
         </div>
         {[orchestrator, specialist].filter((card): card is CardShape => Boolean(card)).length === 0 ? (
-          <p className="text-[11px] text-slate-500">尚未发现智能体能力声明。</p>
+          <p className="text-[11px] text-slate-500">No agent capability declaration discovered yet.</p>
         ) : (
           <div className="flex flex-col gap-2.5">
             {[orchestrator, specialist].map((card, index) =>
@@ -78,7 +78,7 @@ export function AgentCards({ status }: AgentCardsProps) {
                     {(card.skills ?? []).map((skill) => (
                       <span
                         key={skill.id}
-                        title={skill.required_scope ? `需要 ${skill.required_scope}` : undefined}
+                        title={skill.required_scope ? `requires ${skill.required_scope}` : undefined}
                         className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-px font-mono text-[9.5px] text-slate-400"
                       >
                         {skill.id}

@@ -1,4 +1,4 @@
-"""网络层：地址解析、白名单读取、命令构造、缺失二进制与回环代理。"""
+"""Network layer: address parsing, allow-list reading, command construction, missing binary and loopback proxy."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def test_insecure_tunnel_proxies_traffic() -> None:
     stop = threading.Event()
 
     def echo_loop() -> None:
-        # health 探测也会建立一次连接，因此需要循环 accept
+        # The health probe also opens a connection, so accept in a loop
         while not stop.is_set():
             try:
                 conn, _ = upstream.accept()

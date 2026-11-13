@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 有序停止后端、前端与容器。
+# Stop the backend, frontend and container in order.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,4 +32,4 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker compose down >/dev/null 2>&1 || true
 fi
 
-say "已停止"
+say "Stopped"

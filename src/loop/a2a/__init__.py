@@ -1,4 +1,4 @@
-"""编排层：Agent Card、专家智能体与编排器。"""
+"""Orchestration layer: Agent Card, specialist agent and orchestrator."""
 
 from .cards import AgentCard, AgentSkill, choose_skill, orchestrator_card, specialist_card
 from .orchestrator import Emit, Orchestrator

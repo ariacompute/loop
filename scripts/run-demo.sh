@@ -1,107 +1,77 @@
 #!/usr/bin/env bash
-# 一键启动：Keycloak（可选）→ 后端（含 MCP 服务与隧道）→ 前端。
+# Start the backend (API + MCP + tunnel), the front-end and Keycloak (optional).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-mkdir -p artifacts
-
-say() { printf '\033[36m[loop]\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m[loop]\033[0m %s\n' "$*"; }
-fail() { printf '\033[31m[loop]\033[0m %s\n' "$*"; exit 1; }
-
-if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . ./.env
-  set +a
-fi
+mkdir -p artifacts .playwright-cli
 
 API_PORT="${LOOP_API_PORT:-8000}"
 WEB_PORT="${LOOP_WEB_PORT:-5173}"
 MCP_PORT="${LOOP_MCP_PORT:-9100}"
 TC_PORT="${LOOP_TC_PORT:-9200}"
 AUTH_MODE="${LOOP_AUTH_MODE:-keycloak}"
-PEER="${LOOP_AGENT_PEER_KEY:-peer-loop-agent-dev}"
 
-command -v uv >/dev/null || fail "缺少 uv"
+say() { printf '\033[36m[loop]\033[0m %s\n' "$*"; }
+warn() { printf '\033[33m[loop]\033[0m %s\n' "$*" >&2; }
+fail() {
+  warn "$*"
+  exit 1
+}
 
-# 端口必须是「我们自己的」：被占用时 vite 会静默换端口，导致 OAuth 回调跳到别的应用。
-if curl -fsS -m 1 "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then
-  fail "端口 $API_PORT 已有 Loop 后端在运行：请先 make down"
+if curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then
+  fail "A Loop backend is already running on port $API_PORT: run make down first"
 fi
-if curl -fsS -m 1 "http://127.0.0.1:$WEB_PORT/" >/dev/null 2>&1; then
-  fail "端口 $WEB_PORT 已被占用：请先 make down，或 export LOOP_WEB_PORT=5174 后重试"
-fi
-export LOOP_API_PORT="$API_PORT" LOOP_WEB_PORT="$WEB_PORT" LOOP_MCP_PORT="$MCP_PORT" LOOP_TC_PORT="$TC_PORT"
-
-if [ ! -x bin/tailcat ] && ! command -v tailcat >/dev/null; then
-  if [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" != "1" ]; then
-    warn "未找到 tailcat：降级为不安全回环代理（无 WireGuard E2E，仅本机演示）"
-    export LOOP_ALLOW_INSECURE_TUNNEL=1
-  fi
+if curl -fsS "http://127.0.0.1:$WEB_PORT/" >/dev/null 2>&1; then
+  fail "Port $WEB_PORT is occupied: run make down first, or set LOOP_WEB_PORT=5174 and retry"
 fi
 
-if [ -f keys/tailcat.psk ] && [ -z "${LOOP_TAILCAT_PSK:-}" ]; then
-  export LOOP_TAILCAT_PSK="$(cat keys/tailcat.psk)"
+if [ ! -x "${LOOP_TAILCAT_BIN:-./bin/tailcat}" ] && [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
+  warn "tailcat not found: falling back to the insecure loopback proxy (no WireGuard E2E, local demo only)"
 fi
 
-if [ "$AUTH_MODE" = "keycloak" ]; then
-  if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-    say "启动 Keycloak（固定 tag 26.0，等待健康检查）"
-    if timeout 240 docker compose up -d --wait keycloak; then
-      ADMIN_USER="${LOOP_KC_ADMIN_USER:-admin}"
-      ADMIN_PASS="${LOOP_KC_ADMIN_PASSWORD:-loop-admin-dev-only}"
-      TEST_PASS="${LOOP_KC_TEST_PASSWORD:-loop-dev-only}"
-      docker exec loop-keycloak /opt/keycloak/bin/kcadm.sh config credentials \
-        --server http://127.0.0.1:8081 --realm master \
-        --user "$ADMIN_USER" --password "$ADMIN_PASS" >/dev/null 2>&1 || true
-      docker exec loop-keycloak /opt/keycloak/bin/kcadm.sh set-password \
-        -r loop --username alice --new-password "$TEST_PASS" >/dev/null 2>&1 || true
-      say "Keycloak 就绪：http://127.0.0.1:8081（测试账号 alice / $TEST_PASS，仅本地演示）"
+if command -v docker >/dev/null 2>&1; then
+  if [ "$AUTH_MODE" = "keycloak" ]; then
+    say "Starting Keycloak (pinned tag 26.0, waiting for health check)"
+    docker compose up -d keycloak
+    for _ in $(seq 1 30); do
+      if curl -fsS "http://127.0.0.1:8081/realms/loop" >/dev/null 2>&1; then break; fi
+      sleep 2
+    done
+    if curl -fsS "http://127.0.0.1:8081/realms/loop" >/dev/null 2>&1; then
+      TEST_PASS="$(openssl rand -hex 8)"
+      docker compose exec -T keycloak bash -c \
+        "export KEYCLOAK_ADMIN=\$KEYCLOAK_ADMIN KEYCLOAK_ADMIN_PASSWORD=\$KEYCLOAK_ADMIN_PASSWORD; /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user \$KEYCLOAK_ADMIN --password \$KEYCLOAK_ADMIN_PASSWORD >/dev/null 2>&1; /opt/keycloak/bin/kcadm.sh update users/\$TEST_USER/reset-password -r loop -s type=password -s value=$TEST_PASS -s temporary=true >/dev/null 2>&1" || true
+      say "Keycloak ready: http://127.0.0.1:8081 (test user alice / $TEST_PASS, local demo only)"
     else
-      warn "Keycloak 启动失败：回退 dev 授权模式"
+      warn "Keycloak failed to start: falling back to dev auth mode"
       export LOOP_AUTH_MODE=dev
     fi
-  else
-    warn "Docker 不可用：回退 dev 授权模式"
-    export LOOP_AUTH_MODE=dev
   fi
+else
+  warn "Docker unavailable: falling back to dev auth mode"
+  export LOOP_AUTH_MODE=dev
 fi
 
-export LOOP_AGENT_PEER_KEY="$PEER"
+say "Starting backend (API $API_PORT / MCP $MCP_PORT / tunnel $TC_PORT)"
+( cd "$ROOT" && LOOP_API_PORT="$API_PORT" LOOP_MCP_PORT="$MCP_PORT" LOOP_TC_PORT="$TC_PORT" \
+  LOOP_WEB_PORT="$WEB_PORT" LOOP_AUTH_MODE="$AUTH_MODE" \
+  uv run python -m loop.app:main > artifacts/api.log 2>&1 & echo $! > artifacts/api.pid )
 
-say "启动后端（API $API_PORT / MCP $MCP_PORT / 隧道 $TC_PORT）"
-nohup uv run loop > artifacts/api.log 2>&1 &
-echo $! > artifacts/api.pid
+say "Starting front-end ($WEB_PORT)"
+( cd "$ROOT/web" && npm run dev -- --port "$WEB_PORT" --host 127.0.0.1 > ../artifacts/web.log 2>&1 & echo $! > ../artifacts/web.pid )
 
-if [ -f web/package.json ]; then
-  say "启动前端（$WEB_PORT）"
-  (
-    cd web
-    nohup npm run dev -- --port "$WEB_PORT" --host 0.0.0.0 > ../artifacts/web.log 2>&1 &
-    echo $! > ../artifacts/web.pid
-  )
-fi
-
-say "等待后端健康检查…"
-ready=0
-for _ in $(seq 1 80); do
-  if curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then
-    ready=1
-    break
-  fi
+say "Waiting for backend health check…"
+for _ in $(seq 1 40); do
+  if curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then break; fi
   sleep 0.5
 done
-if [ "$ready" != "1" ]; then
-  fail "后端未能就绪，请查看 artifacts/api.log"
-fi
+curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1 || fail "Backend did not become ready; see artifacts/api.log"
 
-echo
-say "控制台：  http://127.0.0.1:$WEB_PORT"
-say "API：     http://127.0.0.1:$API_PORT"
-say "授权模式：${AUTH_MODE}"
+say "Console:  http://127.0.0.1:$WEB_PORT"
+say "API:     http://127.0.0.1:$API_PORT"
+say "Auth mode: ${AUTH_MODE}"
 if [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
-  warn "隧道为不安全回环代理（e2e_encrypted=false）"
+  warn "Tunnel is the insecure loopback proxy (e2e_encrypted=false)"
 fi
-say "停止：make down"
+say "Stop: make down"

@@ -1,7 +1,7 @@
-"""离线开发用令牌签发器（LOOP_AUTH_MODE=dev）。
+"""Offline dev token issuer (LOOP_AUTH_MODE=dev).
 
-用途：在没有 Keycloak 的环境中仍能跑通完整的「签发 → 验签 → scope → 撤销」链路。
-注意：这是显式标注的开发模式，使用进程内随机 HS256 密钥，重启即失效。
+Purpose: still run the full "issue -> verify -> scope -> revoke" chain without Keycloak.
+Note: this is an explicitly labeled dev mode using an in-process random HS256 key that is lost on restart.
 """
 
 from __future__ import annotations

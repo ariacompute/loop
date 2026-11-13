@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchStatus, StatusPayload } from "../api/client";
 
 /**
- * 轮询宿主状态（授权 / 隧道 / 四层健康）。
- * 只在页面可见时轮询，避免后台标签页持续打请求。
+ * Poll the host status (auth / tunnel / four-layer health).
+ * Only poll while the page is visible, to avoid a background tab hammering the endpoint.
  */
 export function useStatus(intervalMs = 4000) {
   const [status, setStatus] = useState<StatusPayload | null>(null);
@@ -18,8 +18,8 @@ export function useStatus(intervalMs = 4000) {
         setError(null);
       })
       .catch((reason) => {
-        console.error("读取状态失败", reason);
-        setError("无法连接宿主状态接口");
+        console.error("Failed to read status", reason);
+        setError("Cannot connect to the host status endpoint");
       })
       .finally(() => setLoading(false));
   }, []);

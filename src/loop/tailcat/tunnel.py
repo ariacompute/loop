@@ -1,10 +1,10 @@
-"""tailcat 隧道进程封装。
+"""tailcat tunnel process wrapper.
 
-- 正式模式：调用真实 tailcat 二进制转发本地端口到对端（E2E 加密）。
-- 离线回退：LOOP_ALLOW_INSECURE_TUNNEL=1 时使用进程内回环 TCP 代理，
-  明确标记为「不具备 WireGuard E2E」，仅用于本机演示与测试。
+- Normal mode: invoke the real tailcat binary to forward a local port to the peer (E2E encrypted).
+- Offline fallback: when LOOP_ALLOW_INSECURE_TUNNEL=1, use an in-process loopback TCP proxy,
+  explicitly marked as "no WireGuard E2E", for local demo and tests only.
 
-CLI 参数差异全部收敛在本文件，业务层不直接拼接命令。
+All CLI argument differences are confined to this file; the business layer does not build commands directly.
 """
 
 from __future__ import annotations
@@ -69,12 +69,12 @@ class _ProxyServer(socketserver.ThreadingTCPServer):
 
 
 class _ProxyHandler(socketserver.BaseRequestHandler):
-    def handle(self) -> None:  # pragma: no cover - 真实 socket 行为
+    def handle(self) -> None:  # pragma: no cover - real socket behavior
         upstream = self.server.upstream  # type: ignore[attr-defined]
         try:
             remote = socket.create_connection(upstream, timeout=5)
         except OSError as exc:
-            log.warning("回环代理无法连接上游 %s：%s", upstream, exc)
+            log.warning("Loopback proxy cannot connect to upstream %s: %s", upstream, exc)
             return
         try:
             peers = {self.request: remote, remote: self.request}
@@ -128,8 +128,8 @@ class TailcatTunnel:
         else:
             raise LoopError(
                 TAILCAT_MISSING,
-                "缺少 tailcat 二进制；请先 bash scripts/bootstrap.sh，"
-                "或仅在本地演示时设置 LOOP_ALLOW_INSECURE_TUNNEL=1",
+                "Missing tailcat binary; run bash scripts/bootstrap.sh first, "
+                "or set LOOP_ALLOW_INSECURE_TUNNEL=1 for local demo only",
                 503,
             )
         self._wait_ready()
@@ -147,7 +147,7 @@ class TailcatTunnel:
             env=env,
         )
         self._mode = "tailcat"
-        log.info("已启动 tailcat 隧道：本地 %s → 对端（bin=%s）", self.local_endpoint, self._binary)
+        log.info("Started tailcat tunnel: local %s -> peer (bin=%s)", self.local_endpoint, self._binary)
 
     def _start_loopback(self) -> None:
         upstream = (self.spec.upstream_host, self.spec.upstream_port)
@@ -156,7 +156,7 @@ class TailcatTunnel:
         self._thread.start()
         self._mode = "insecure-loopback"
         log.warning(
-            "已启用不安全回环代理（无 WireGuard E2E）：本地 %s → %s。仅限本机演示。",
+            "Insecure loopback proxy enabled (no WireGuard E2E): local %s -> %s. Local demo only.",
             self.local_endpoint,
             f"{upstream[0]}:{upstream[1]}",
         )
@@ -167,7 +167,7 @@ class TailcatTunnel:
             if self._process is not None and self._process.poll() is not None:
                 raise LoopError(
                     TAILCAT_MISSING,
-                    f"tailcat 进程提前退出（code={self._process.returncode}）：{self._stderr_tail()}",
+                    f"tailcat process exited early (code={self._process.returncode}): {self._stderr_tail()}",
                     503,
                 )
             if self._checker("127.0.0.1", self.spec.local_port, 0.2):
@@ -175,7 +175,7 @@ class TailcatTunnel:
             time.sleep(0.15)
         raise LoopError(
             TAILCAT_MISSING,
-            f"隧道端口 {self.local_endpoint} 在 {timeout:.0f}s 内未就绪：{self._stderr_tail()}",
+            f"Tunnel port {self.local_endpoint} was not ready within {timeout:.0f}s: {self._stderr_tail()}",
             503,
         )
 

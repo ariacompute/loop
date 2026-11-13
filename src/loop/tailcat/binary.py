@@ -1,6 +1,6 @@
-"""tailcat 二进制定位与版本断言。
+"""tailcat binary location and version assertion.
 
-硬性约定：版本不匹配或缺失时直接报错，禁止静默降级。
+Hard convention: on version mismatch or absence, raise immediately; never silently downgrade.
 """
 
 from __future__ import annotations
@@ -72,20 +72,20 @@ def probe(settings: Settings) -> BinaryProbe:
             executable=False,
             version=None,
             matches=False,
-            message="未找到 tailcat 二进制；运行 bash scripts/bootstrap.sh 或设置 LOOP_TAILCAT_BIN",
+            message="tailcat binary not found; run bash scripts/bootstrap.sh or set LOOP_TAILCAT_BIN",
         )
     if not os.access(path, os.X_OK):
-        return BinaryProbe(path, True, False, None, False, "tailcat 不可执行，请检查权限")
+        return BinaryProbe(path, True, False, None, False, "tailcat is not executable; check permissions")
 
     version = read_version(path)
     expected = settings.tailcat_version_prefix
     matches = bool(version and expected and expected in version)
-    message = "版本匹配" if matches else f"版本未匹配期望前缀 {expected!r}（实际 {version!r}）"
+    message = "Version matches" if matches else f"Version does not match expected prefix {expected!r} (actual {version!r})"
     return BinaryProbe(path, True, True, version, matches, message)
 
 
 def require(settings: Settings) -> str:
-    """返回可用二进制路径；否则抛出可修复的错误。"""
+    """Return a usable binary path, or raise a recoverable error."""
     result = probe(settings)
     if not result.found:
         raise LoopError(TAILCAT_MISSING, result.message, 503)
@@ -94,7 +94,7 @@ def require(settings: Settings) -> str:
     if not result.matches:
         raise LoopError(
             TAILCAT_VERSION_MISMATCH,
-            f"{result.message}；请按 docs/runbook.md 固定版本后重试（LOOP_TAILCAT_REF={settings.tailcat_ref}）",
+            f"{result.message}; pin the version per docs/runbook.md and retry (LOOP_TAILCAT_REF={settings.tailcat_ref})",
             503,
         )
     assert result.path is not None

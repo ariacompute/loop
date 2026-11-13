@@ -40,21 +40,21 @@ export function FlowTimeline({ status, running, messageCount, lastError }: FlowT
   const renderOk = messageCount > 0;
 
   const raw: Step[] = [
-    { key: "auth", title: "OAuth 同意", hint: authOk ? "scope 已授予" : "等待授权", state: authOk ? "done" : "fail" },
-    { key: "tunnel", title: "隧道就绪", hint: tunnelOk ? "peer 已白名单" : "隧道未通", state: tunnelOk ? "done" : "idle" },
-    { key: "delegate", title: "能力发现与委派", hint: orchestrationOk ? "AgentCard 已加载" : "未就绪", state: orchestrationOk ? "done" : "idle" },
-    { key: "guard", title: "双门校验", hint: guardOk ? "peer ∧ scope" : "条件不完整", state: guardOk ? "done" : "idle" },
-    { key: "render", title: "界面增量渲染", hint: renderOk ? `${messageCount} 条消息` : "等待结果", state: renderOk ? "done" : "idle" },
+    { key: "auth", title: "OAuth consent", hint: authOk ? "scope granted" : "waiting for auth", state: authOk ? "done" : "fail" },
+    { key: "tunnel", title: "Tunnel ready", hint: tunnelOk ? "peer allow-listed" : "tunnel down", state: tunnelOk ? "done" : "idle" },
+    { key: "delegate", title: "Capability discovery & delegation", hint: orchestrationOk ? "AgentCard loaded" : "not ready", state: orchestrationOk ? "done" : "idle" },
+    { key: "guard", title: "Two-gate check", hint: guardOk ? "peer ∧ scope" : "incomplete conditions", state: guardOk ? "done" : "idle" },
+    { key: "render", title: "Incremental UI render", hint: renderOk ? `${messageCount} messages` : "waiting for result", state: renderOk ? "done" : "idle" },
   ];
 
   const steps = raw.map((step) => {
     if (lastError && step.key === "guard") {
-      return { ...step, state: "fail" as StepState, hint: "校验拒绝" };
+      return { ...step, state: "fail" as StepState, hint: "check rejected" };
     }
     if (running && step.state === "idle") {
       const firstIdle = raw.find((item) => item.state === "idle")?.key;
       if (firstIdle === step.key) {
-        return { ...step, state: "active" as StepState, hint: "进行中…" };
+        return { ...step, state: "active" as StepState, hint: "in progress…" };
       }
     }
     return step;
@@ -65,7 +65,7 @@ export function FlowTimeline({ status, running, messageCount, lastError }: FlowT
       <div className="flex items-center justify-between">
         <div className="panel-title">
           <span className="h-1.5 w-1.5 rounded-full bg-brand-cyan" />
-          编排时间线
+          Orchestration timeline
         </div>
         <span className="font-mono text-[10px] text-slate-500">
           {running ? "streaming" : messageCount > 0 ? "idle" : "standby"}

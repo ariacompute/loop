@@ -1,7 +1,7 @@
-"""统一结构化审计。
+"""Unified structured auditing.
 
-四层共用同一事件结构，便于前端时间线与测试断言。
-所有主体（令牌 / 公钥 / PSK）只记录哈希前缀，绝不落明文。
+All four layers share one event structure, for easy front-end timelines and test assertions.
+All subjects (token / public key / PSK) are recorded only as hash prefixes; plaintext is never persisted.
 """
 
 from __future__ import annotations
@@ -21,14 +21,14 @@ def utc_now() -> str:
 
 
 def fingerprint(value: str | None) -> str:
-    """返回稳定的短哈希指纹；空值返回 none。"""
+    """Return a stable short hash fingerprint; empty value returns none."""
     if not value:
         return "none"
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
 
 
 def redact(value: str | None, prefix: str) -> str:
-    """脱敏主体表示，如 token:sha256:ab12cd34。"""
+    """Redacted subject representation, e.g. token:sha256:ab12cd34."""
     if not value:
         return f"{prefix}:none"
     return f"{prefix}:sha256:{fingerprint(value)}"
@@ -59,7 +59,7 @@ class AuditEvent:
 
 
 class AuditLog:
-    """内存环形缓冲 + 可选 JSONL 落盘；线程安全。"""
+    """In-memory ring buffer + optional JSONL persistence; thread-safe."""
 
     def __init__(self, path: str | None = None, capacity: int = 800) -> None:
         self._path = Path(path) if path else None

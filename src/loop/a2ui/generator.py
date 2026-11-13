@@ -1,7 +1,8 @@
-"""确定性界面生成器（不依赖 LLM）。
+"""Deterministic UI generator (no LLM dependency).
 
-把编排结果转成 A2UI Transport 消息流：先占位、再增量更新，seq 严格递增。
-所有组件与属性均受 catalog 白名单约束，构造后即通过 schema 强校验。
+Converts orchestration results into an A2UI Transport message stream: placeholder first, then
+incremental updates, with strictly increasing seq. All components and properties are constrained
+by the catalog allow-list, and pass schema strict validation right after construction.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ class UiGenerator:
         return self._seq
 
     def thinking(self, intent: str) -> A2UIMessage:
-        subtitle = (intent or "开始处理").strip()[:240]
+        subtitle = (intent or "Processing started").strip()[:240]
         return A2UIMessage(
             seq=self._next(),
             op="create",
@@ -35,14 +36,14 @@ class UiGenerator:
                 A2UIComponent(
                     id="root",
                     kind="Card",
-                    props={"title": "Loop 安全编排", "subtitle": subtitle, "tone": "info"},
+                    props={"title": "Loop Security Orchestration", "subtitle": subtitle, "tone": "info"},
                     children=("flow-status", "intent-input"),
                 ),
                 A2UIComponent(
                     id="flow-status",
                     kind="Text",
                     props={
-                        "text": "正在建立隧道、校验令牌并委派专家智能体…",
+                        "text": "Establishing tunnel, verifying token and delegating to specialist agent…",
                         "variant": "caption",
                         "tone": "info",
                     },
@@ -51,8 +52,8 @@ class UiGenerator:
                     id="intent-input",
                     kind="Input",
                     props={
-                        "label": "追加指令",
-                        "placeholder": "例如：再采集一次指标",
+                        "label": "Append instruction",
+                        "placeholder": "e.g. collect metrics again",
                         "name": "intent",
                         "inputType": "text",
                     },
@@ -72,11 +73,11 @@ class UiGenerator:
         if note:
             items.append(note[:200])
         if not items:
-            items = ["（无指标）"]
+            items = ["(no metrics)"]
 
         summary = (
-            f"已通过隧道与双门校验，由 {source} 返回 {len(items)} 条结果。"
-            f"意图：{intent.strip()[:80] or '未命名'}"
+            f"Passed tunnel and two-gate checks; {source} returned {len(items)} results. "
+            f"Intent: {intent.strip()[:80] or 'unnamed'}"
         )
         messages = [
             A2UIMessage(
@@ -97,7 +98,7 @@ class UiGenerator:
                     A2UIComponent(
                         id="metrics-card",
                         kind="Card",
-                        props={"title": "资源指标", "subtitle": "经 MCP 只读工具返回", "tone": "neutral"},
+                        props={"title": "Resource metrics", "subtitle": "Returned by the read-only MCP tool", "tone": "neutral"},
                         children=("metrics-list", "refresh-btn"),
                     ),
                     A2UIComponent(
@@ -108,7 +109,7 @@ class UiGenerator:
                     A2UIComponent(
                         id="refresh-btn",
                         kind="Button",
-                        props={"label": "重新采集", "action": "loop:refresh"},
+                        props={"label": "Collect again", "action": "loop:refresh"},
                     ),
                 ),
             ),
@@ -124,7 +125,7 @@ class UiGenerator:
                     id="flow-status",
                     kind="Text",
                     props={
-                        "text": f"请求被拒绝（{reason_code}）：{message}",
+                        "text": f"Request denied ({reason_code}): {message}",
                         "variant": "body",
                         "tone": "danger",
                     },

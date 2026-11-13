@@ -42,7 +42,7 @@ const INPUT_TYPE: Record<string, string> = {
 function InputNode({ component, onAction }: Omit<NodeProps, "lookup">) {
   const [value, setValue] = useState(String(component.props.value ?? ""));
   const label = String(component.props.label ?? component.props.name ?? component.id);
-  const placeholder = String(component.props.placeholder ?? "输入指令后回车");
+  const placeholder = String(component.props.placeholder ?? "Type a command and press Enter");
   const type = INPUT_TYPE[String(component.props.inputType ?? "text")] ?? "text";
 
   return (
@@ -50,7 +50,7 @@ function InputNode({ component, onAction }: Omit<NodeProps, "lookup">) {
       <label htmlFor={component.id} className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
         {label}
       </label>
-      {/* 表单隐式提交让浏览器处理 Enter：输入法合成中的回车不会触发发送 */}
+      {/* Implicit form submission lets the browser handle Enter: a Return during IME composition does not trigger send */}
       <form
         className="flex items-center gap-2"
         onSubmit={(event) => {
@@ -70,7 +70,7 @@ function InputNode({ component, onAction }: Omit<NodeProps, "lookup">) {
           onChange={(event) => setValue(event.target.value)}
         />
         <button type="submit" className="btn-primary shrink-0" disabled={!value.trim()}>
-          发送
+          Send
         </button>
       </form>
     </div>
@@ -90,7 +90,7 @@ function ComponentNode({ component, lookup, onAction }: NodeProps) {
         <header className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate text-[15px] font-semibold text-slate-100">
-              {String(component.props.title ?? "结果卡片")}
+              {String(component.props.title ?? "Result card")}
             </h3>
             {component.props.subtitle ? (
               <p className="mt-0.5 truncate text-[12px] text-slate-400">
@@ -127,7 +127,7 @@ function ComponentNode({ component, lookup, onAction }: NodeProps) {
         disabled={disabled}
         onClick={() => onAction(String(component.props.action ?? "submit"))}
       >
-        {String(component.props.label ?? "执行")}
+        {String(component.props.label ?? "Run")}
       </button>
     );
   }
@@ -171,8 +171,8 @@ export function A2UIRenderer({
   if (roots.length === 0) {
     return (
       <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/10 text-center">
-        <p className="text-[13px] text-slate-400">尚未收到界面消息</p>
-        <p className="text-[11px] text-slate-500">提交一次意图，agent 会以数据形式流式下发界面</p>
+        <p className="text-[13px] text-slate-400">No UI message received yet</p>
+        <p className="text-[11px] text-slate-500">Submit an intent and the agent streams the UI down as data</p>
       </div>
     );
   }

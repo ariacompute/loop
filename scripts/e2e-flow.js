@@ -7,44 +7,44 @@ async page => {
   };
 
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('text=链路控制台', { timeout: 20000 });
-  if ((await page.title()).indexOf('Loop') < 0) fail('页面标题不含 Loop');
-  mark('控制台加载');
+  await page.waitForSelector('text=Link console', { timeout: 20000 });
+  if ((await page.title()).indexOf('Loop') < 0) fail('page title does not contain Loop');
+  mark('console loaded');
 
-  await page.getByRole('link', { name: '发起授权' }).click();
-  await page.waitForSelector('text=已授权', { timeout: 25000 });
-  mark('OAuth 授权完成');
+  await page.getByRole('link', { name: 'Start authorization' }).click();
+  await page.waitForSelector('text=Authorized', { timeout: 25000 });
+  mark('OAuth authorization complete');
 
-  const input = page.locator('input[aria-label="意图输入"]');
-  await input.fill('采集一次内部资源指标快照');
+  const input = page.locator('input[aria-label="Intent input"]');
+  await input.fill('Collect one internal resource metrics snapshot');
   await input.press('Enter');
-  await page.waitForSelector('text=资源指标', { timeout: 25000 });
-  mark('A2UI 流式渲染资源指标');
+  await page.waitForSelector('text=Resource metrics', { timeout: 25000 });
+  mark('A2UI streamed resource metrics');
 
-  await page.getByRole('button', { name: '重新采集' }).click();
-  await page.waitForSelector('text=已通过隧道与双门校验', { timeout: 25000 });
-  mark('交互回传触发下一轮');
+  await page.getByRole('button', { name: 'Collect again' }).click();
+  await page.waitForSelector('text=Passed tunnel and two-gate checks', { timeout: 25000 });
+  mark('interaction feedback triggered next round');
 
-  await page.getByRole('button', { name: '授权与审计' }).click();
-  await page.waitForSelector('text=双校验四象限', { timeout: 15000 });
+  await page.getByRole('button', { name: 'Auth & audit' }).click();
+  await page.waitForSelector('text=Two-gate quadrants', { timeout: 15000 });
   const quadrantRows = await page.locator('table tbody tr').count();
-  if (quadrantRows !== 4) fail('四象限行数应为 4，实际 ' + quadrantRows);
-  mark('审计页四象限矩阵');
+  if (quadrantRows !== 4) fail('quadrant matrix should have 4 rows, got ' + quadrantRows);
+  mark('audit page two-gate matrix');
 
-  await page.getByRole('button', { name: '撤销令牌' }).click();
-  await page.waitForSelector('text=令牌已撤销', { timeout: 15000 });
-  mark('撤销成功提示');
+  await page.getByRole('button', { name: 'Revoke token' }).click();
+  await page.waitForSelector('text=Token revoked', { timeout: 15000 });
+  mark('revocation success toast');
 
-  await page.getByRole('button', { name: '链路控制台' }).click();
-  await page.waitForSelector('text=当前会话没有可用令牌', { timeout: 20000 });
-  mark('撤销后 UI 失去授权');
+  await page.getByRole('button', { name: 'Link console' }).click();
+  await page.waitForSelector('text=This session has no usable token', { timeout: 20000 });
+  mark('UI lost authorization after revocation');
 
   const status = await page.evaluate(async () => {
     const response = await fetch('/api/status', { credentials: 'include' });
     return response.json();
   });
-  if (!status.auth.revoked) fail('后端 status.auth.revoked 未置为 true');
-  mark('后端状态 revoked=true');
+  if (!status.auth.revoked) fail('backend status.auth.revoked was not set to true');
+  mark('backend status revoked=true');
 
-  return 'E2E_PASS ' + checks.length + ' 项：' + checks.join(' / ');
+  return 'E2E_PASS ' + checks.length + ' items: ' + checks.join(' / ');
 }

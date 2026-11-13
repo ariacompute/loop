@@ -1,6 +1,6 @@
 import { flushSync } from "react-dom";
 
-/** 只声明用到的部分，避免依赖 lib.dom 的 View Transition 类型版本。 */
+/** Declare only the parts we use, to avoid depending on lib.dom's View Transition type version. */
 interface ViewTransitionLike {
   finished: Promise<void>;
   ready: Promise<void>;
@@ -10,7 +10,7 @@ type TransitionCapableDocument = Document & {
   startViewTransition?: (callback: () => void) => ViewTransitionLike;
 };
 
-/** 系统偏好或用户手动开关任一为真时，都视为「减少动效」。 */
+/** Treat as "reduced motion" when either system preference or the user toggle is true. */
 export function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;
   if (document.documentElement.classList.contains("reduce-motion")) return true;
@@ -23,8 +23,8 @@ export function supportsViewTransitions(): boolean {
 }
 
 /**
- * 在视图过渡中执行状态更新；不支持 View Transition 或用户要求减少动效时
- * 同步执行，保证回退分支与当前行为完全一致。
+ * Run the state update inside a view transition; when View Transition is unsupported or the
+ * user requests reduced motion, run it synchronously so the fallback branch behaves identically.
  */
 export function withViewTransition(update: () => void): void {
   const start = (document as TransitionCapableDocument).startViewTransition;

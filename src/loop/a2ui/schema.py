@@ -1,10 +1,10 @@
-"""A2UI Transport 最小子集的强校验模型。
+"""Strict validation model for the minimal A2UI Transport subset.
 
-硬约束：
-- extra="forbid"：任何额外字段直接拒绝（防模型幻觉夹带）。
-- 组件/属性必须命中 catalog 白名单。
-- props 只允许标量/字符串数组，绝不承载可执行内容。
-- seq 严格递增；组件 id 全局唯一；子组件引用必须已存在。
+Hard constraints:
+- extra="forbid": any extra field is rejected outright (prevents model-hallucinated smuggling).
+- Components/properties must hit the catalog allow-list.
+- props may only carry scalars / string arrays, never executable content.
+- seq is strictly increasing; component ids are globally unique; child references must already exist.
 """
 
 from __future__ import annotations
@@ -36,15 +36,15 @@ SEQ_INVALID = "SEQ_INVALID"
 
 def _require_str(value: Any, field: str, max_len: int) -> str:
     if not isinstance(value, str):
-        raise ValueError(f"{field} 必须是字符串")
+        raise ValueError(f"{field} must be a string")
     if len(value) > max_len:
-        raise ValueError(f"{field} 超过长度上限 {max_len}")
+        raise ValueError(f"{field} exceeds the length limit {max_len}")
     return value
 
 
 def _check_enum(value: Any, allowed: frozenset[str], field: str) -> None:
     if value not in allowed:
-        raise ValueError(f"{field} 取值不合法：{value!r}，允许 {sorted(allowed)}")
+        raise ValueError(f"{field} has an invalid value: {value!r}; allowed {sorted(allowed)}")
 
 
 def _validate_props(kind: str, props: dict[str, Any]) -> None:
@@ -57,7 +57,7 @@ def _validate_props(kind: str, props: dict[str, Any]) -> None:
             _check_enum(props["tone"], TONES, "tone")
     elif kind == "Text":
         if "text" not in props:
-            raise ValueError("Text 必须提供 text")
+            raise ValueError("Text must provide text")
         _require_str(props["text"], "text", MAX_TEXT_LENGTH)
         if "variant" in props:
             _check_enum(props["variant"], TEXT_VARIANTS, "variant")
@@ -65,14 +65,14 @@ def _validate_props(kind: str, props: dict[str, Any]) -> None:
             _check_enum(props["tone"], TONES, "tone")
     elif kind == "Button":
         if "label" not in props:
-            raise ValueError("Button 必须提供 label")
+            raise ValueError("Button must provide label")
         _require_str(props["label"], "label", 60)
         if "action" in props:
             action = _require_str(props["action"], "action", 64)
             if not ACTION_PATTERN.match(action):
-                raise ValueError("action 语法不合法（仅允许小写字母/数字/:_-.）")
+                raise ValueError("action syntax is invalid (only lowercase letters/digits/:_-. allowed)")
         if "disabled" in props and not isinstance(props["disabled"], bool):
-            raise ValueError("disabled 必须是布尔值")
+            raise ValueError("disabled must be a boolean")
     elif kind == "Input":
         for key in ("label", "placeholder", "value", "name"):
             if key in props:
@@ -82,16 +82,16 @@ def _validate_props(kind: str, props: dict[str, Any]) -> None:
     elif kind == "List":
         items = props.get("items", [])
         if not isinstance(items, (list, tuple)):
-            raise ValueError("items 必须是数组")
+            raise ValueError("items must be a list")
         if len(items) > MAX_LIST_ITEMS:
-            raise ValueError(f"items 超过上限 {MAX_LIST_ITEMS}")
+            raise ValueError(f"items exceeds the limit {MAX_LIST_ITEMS}")
         for item in items:
             if not isinstance(item, str):
-                raise ValueError("items 元素只能是字符串")
+                raise ValueError("items elements must be strings")
             if len(item) > MAX_LIST_ITEM_LENGTH:
-                raise ValueError("items 元素超长")
+                raise ValueError("items element is too long")
         if "ordered" in props and not isinstance(props["ordered"], bool):
-            raise ValueError("ordered 必须是布尔值")
+            raise ValueError("ordered must be a boolean")
 
 
 class A2UIComponent(BaseModel):
@@ -106,7 +106,7 @@ class A2UIComponent(BaseModel):
     @classmethod
     def _check_id(cls, value: str) -> str:
         if not ID_PATTERN.match(value):
-            raise ValueError("组件 id 不合法（字母开头，仅字母/数字/_/-）")
+            raise ValueError("Component id is invalid (letter-first; only letters/digits/_/-)")
         return value
 
     @field_validator("children")
@@ -115,17 +115,17 @@ class A2UIComponent(BaseModel):
         if value is None:
             return None
         if len(value) > 20:
-            raise ValueError("children 超过上限 20")
+            raise ValueError("children exceeds the limit 20")
         for child in value:
             if not ID_PATTERN.match(child):
-                raise ValueError(f"子组件 id 不合法：{child}")
+                raise ValueError(f"Child component id is invalid: {child}")
         return value
 
     @model_validator(mode="after")
     def _check_props(self) -> "A2UIComponent":
         unknown = set(self.props) - ALLOWED_PROPS[self.kind]
         if unknown:
-            raise ValueError(f"{self.kind} 不允许的属性：{sorted(unknown)}")
+            raise ValueError(f"{self.kind} does not allow properties: {sorted(unknown)}")
         _validate_props(self.kind, self.props)
         return self
 
@@ -142,21 +142,21 @@ class A2UIMessage(BaseModel):
     @model_validator(mode="after")
     def _check_message(self) -> "A2UIMessage":
         if len(self.components) > MAX_COMPONENTS_PER_MESSAGE:
-            raise ValueError(f"单条消息组件数超过 {MAX_COMPONENTS_PER_MESSAGE}")
+            raise ValueError(f"Single-message component count exceeds {MAX_COMPONENTS_PER_MESSAGE}")
         if not self.components:
-            raise ValueError(f"{self.op} 操作必须包含至少一个组件")
+            raise ValueError(f"{self.op} operation must include at least one component")
         ids = [component.id for component in self.components]
         if len(ids) != len(set(ids)):
-            raise ValueError("同一消息内组件 id 必须唯一")
+            raise ValueError("Component ids must be unique within a message")
         for component in self.components:
             for child in component.children or ():
                 if child == component.id:
-                    raise ValueError("组件不能引用自身")
+                    raise ValueError("A component cannot reference itself")
         return self
 
 
 def parse_message(raw: Any) -> A2UIMessage:
-    """解析并强校验；错误映射为稳定错误码。"""
+    """Parse and strictly validate; map errors to stable error codes."""
     try:
         return A2UIMessage.model_validate(raw)
     except ValidationError as exc:
@@ -167,11 +167,11 @@ def parse_message(raw: Any) -> A2UIMessage:
             {"loc": list(err.get("loc", ())), "msg": str(err.get("msg", ""))}
             for err in errors[:6]
         ]
-        raise LoopError(code, "界面消息未通过 schema 校验", 400, {"errors": brief}) from exc
+        raise LoopError(code, "UI message failed schema validation", 400, {"errors": brief}) from exc
 
 
 class A2UIStreamState:
-    """按序应用消息，维护组件集合；拒绝乱序与悬空引用。"""
+    """Apply messages in order, maintain the component set; reject out-of-order and dangling references."""
 
     def __init__(self) -> None:
         self._seq = -1
@@ -188,7 +188,7 @@ class A2UIStreamState:
     def apply(self, message: A2UIMessage) -> A2UIMessage:
         if message.seq <= self._seq:
             raise LoopError(
-                SEQ_INVALID, f"消息序号必须递增：当前 {self._seq}，收到 {message.seq}", 400
+                SEQ_INVALID, f"Message seq must increase: current {self._seq}, received {message.seq}", 400
             )
 
         incoming = {component.id for component in message.components}
@@ -196,17 +196,17 @@ class A2UIStreamState:
         for component in message.components:
             for child in component.children or ():
                 if child not in known and child not in incoming:
-                    raise LoopError(SCHEMA_INVALID, f"引用未知子组件：{child}", 400)
+                    raise LoopError(SCHEMA_INVALID, f"Reference to unknown child component: {child}", 400)
 
         if message.op == "create":
             for component in message.components:
                 if component.id in self._components:
-                    raise LoopError(SCHEMA_INVALID, f"组件已存在：{component.id}", 400)
+                    raise LoopError(SCHEMA_INVALID, f"Component already exists: {component.id}", 400)
                 self._components[component.id] = component
         elif message.op == "update":
             for component in message.components:
                 if component.id not in self._components:
-                    raise LoopError(SCHEMA_INVALID, f"待更新组件不存在：{component.id}", 400)
+                    raise LoopError(SCHEMA_INVALID, f"Component to update does not exist: {component.id}", 400)
                 self._components[component.id] = component
         else:
             for component in message.components:

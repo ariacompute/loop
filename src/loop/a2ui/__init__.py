@@ -1,4 +1,4 @@
-"""呈现层：A2UI Transport 最小子集、组件白名单与确定性生成器。"""
+"""Presentation layer: minimal A2UI Transport subset, component allow-list and deterministic generator."""
 
 from .catalog import ALLOWED_COMPONENTS, ALLOWED_PROPS, describe
 from .generator import UiGenerator

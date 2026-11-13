@@ -1,4 +1,4 @@
-"""PKCE (RFC 7636) 与 state/nonce 工具。"""
+"""PKCE (RFC 7636) and state/nonce utilities."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ def b64url(data: bytes) -> str:
 def generate_verifier(length: int = 64) -> str:
     if not (MIN_VERIFIER_LEN <= length <= MAX_VERIFIER_LEN):
         raise ValueError(
-            f"code_verifier 长度必须在 {MIN_VERIFIER_LEN}-{MAX_VERIFIER_LEN} 之间"
+            f"code_verifier length must be between {MIN_VERIFIER_LEN}-{MAX_VERIFIER_LEN}"
         )
-    # token_bytes 保证熵足够；截断到目标长度
+    # token_bytes guarantees enough entropy; truncate to the target length
     return b64url(secrets.token_bytes(length))[:length]
 
 
@@ -28,7 +28,7 @@ def challenge_for(verifier: str, method: str = "S256") -> str:
     if method == "plain":
         return verifier
     if method != "S256":
-        raise ValueError(f"不支持的 PKCE 方法：{method}")
+        raise ValueError(f"Unsupported PKCE method: {method}")
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return b64url(digest)
 

@@ -37,7 +37,7 @@ export function StatusBar({
         </span>
         <span className="flex items-center gap-1.5">
           <Waves className={clsx("h-3 w-3", relayed ? "text-state-warn" : "text-brand-cyan")} />
-          {relayed ? "中继回环（已降级）" : "隧道直连"}
+          {relayed ? "Relay loopback (degraded)" : "Direct tunnel"}
         </span>
         <span className="font-mono">{messageCount} msg</span>
         <span className="ml-auto hidden font-mono sm:inline">{network?.local_endpoint ?? "—"}</span>
@@ -45,11 +45,11 @@ export function StatusBar({
           type="button"
           onClick={onToggleMotion}
           disabled={systemReduceMotion}
-          title={systemReduceMotion ? "系统已开启「减少动效」，此处跟随系统" : undefined}
+          title={systemReduceMotion ? "System reduced-motion is on; following the system here" : undefined}
           className="flex items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/[0.06] hover:text-slate-300 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
         >
           {reduceMotion ? <ZapOff className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-          {systemReduceMotion ? "跟随系统动效" : reduceMotion ? "已减少动效" : "动效开启"}
+          {systemReduceMotion ? "Following system motion" : reduceMotion ? "Reduced motion" : "Motion on"}
         </button>
         <button
           type="button"
@@ -57,7 +57,7 @@ export function StatusBar({
           className="flex items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/[0.06] hover:text-slate-300"
         >
           <RotateCcw className="h-3 w-3" />
-          重置场景
+          Reset scenario
         </button>
       </div>
     </footer>

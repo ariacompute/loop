@@ -1,31 +1,35 @@
 name: Release
 
-# 发布 GitHub Release 时构建并推送 loop 的容器镜像，同时写入两个 registry：
+# Build and push the loop container image when a GitHub Release is published, writing to
+# two registries:
 #
 #   DockerHub   docker.io/<DOCKERHUB_USERNAME>/loop:<version>  :latest  :sha-<commit>
 #   GHCR        ghcr.io/<owner>/<repo>:<version>              :latest  :sha-<commit>
 #
-# 顺序是刻意的：先以 linux/amd64 `load: true` 在 runner 上落地，起容器做冒烟
-# （/healthz 有 response、首页是控制台而不是占位页），通过后才推多架构镜像。
-# 一个"能构建但起不来"或"前端没进镜像"的版本不应该被发布出去。
+# The order is deliberate: first `load: true` the linux/amd64 image on the runner, start
+# a container and smoke-test it (/healthz responds, the index is the console rather than a
+# placeholder page); only after that passes do we push the multi-arch image. A version that
+# "builds but won't start" or "has no front end in the image" should never be published.
 #
-# tag 显式取自 release tag（去掉 v 前缀），不回退 Dockerfile 的 dev 哨兵：
-# 无 tag 的镜像无法追溯到具体发布，`docker pull ...:latest` 也就失去意义。
+# The tag is taken explicitly from the release tag (stripping the v prefix); we never fall
+# back to the Dockerfile's dev sentinel: an untagged image cannot be traced to a specific
+# release, and `docker pull ...:latest` loses its meaning.
 #
-# 所需仓库配置（Settings -> Secrets and variables -> Actions）：
-#   DOCKERHUB_USERNAME  DockerHub 账号 / 组织名
-#   DOCKERHUB_TOKEN     具备 write 权限的 DockerHub access token
-#   GHCR 使用内置 GITHUB_TOKEN（依赖下方 permissions.packages: write）
+# Required repo config (Settings -> Secrets and variables -> Actions):
+#   DOCKERHUB_USERNAME  DockerHub account / org name
+#   DOCKERHUB_TOKEN     DockerHub access token with write permission
+#   GHCR uses the built-in GITHUB_TOKEN (relies on permissions.packages: write below)
 #
-# 镜像内容与安全姿态见 Dockerfile 顶部注释：不含 tailcat，隧道为不安全回环代理
-# （e2e_encrypted=false）；要让真实 WireGuard E2E 生效，挂载 tailcat 并把
-# LOOP_ALLOW_INSECURE_TUNNEL 改回 0。
+# Image contents and security posture are in the Dockerfile header comment: no tailcat, the
+# tunnel is the insecure loopback proxy (e2e_encrypted=false); to enable real WireGuard E2E,
+# mount tailcat and set LOOP_ALLOW_INSECURE_TUNNEL back to 0.
 
 on:
   release:
     types: [published]
 
-# 一次只发布一个版本：新发布取消进行中的旧发布，:latest 不会被迟到的旧版本覆盖。
+# Publish only one version at a time: a new release cancels an in-progress older one, so
+# :latest is never overwritten by a late older version.
 concurrency:
   group: release
   cancel-in-progress: true
@@ -55,7 +59,7 @@ jobs:
           set -euo pipefail
           TAG="${TAG_NAME}"
           if [ -z "$TAG" ]; then
-            echo "::error::release.tag_name 为空，拒绝发布无版本镜像"
+            echo "::error::release.tag_name is empty; refusing to publish a version-less image"
             exit 1
           fi
           VERSION="${TAG#v}"
@@ -75,11 +79,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
-            echo "::error::缺少 secrets.DOCKERHUB_USERNAME 或 secrets.DOCKERHUB_TOKEN"
+            echo "::error::Missing secrets.DOCKERHUB_USERNAME or secrets.DOCKERHUB_TOKEN"
             exit 1
           fi
 
-      # 多架构要靠 QEMU 在 amd64 runner 上跑 arm64 的 npm / uv 步骤。
+      # Multi-arch needs QEMU to run the arm64 npm / uv steps on an amd64 runner.
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
@@ -100,7 +104,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 只构建、不推送：冒烟失败时什么都没进 registry。
+      # Build only, do not push: on smoke-test failure nothing has entered the registry.
       - name: Build the amd64 image locally for the smoke test
         uses: docker/build-push-action@v6
         with:
@@ -114,8 +118,9 @@ jobs:
             LOOP_REVISION=${{ steps.meta.outputs.commit }}
             LOOP_CREATED=${{ steps.meta.outputs.created }}
 
-      # 两个断言缺一不可：进程起来了（HTTP 200 + layers 字段），且前端产物真的进了镜像
-      # （首页标题来自 web/index.html，缺失时会落到 app.py 的"前端产物未构建"占位页）。
+      # Both assertions are required: the process is up (HTTP 200 + layers field), and the
+      # front-end assets really made it into the image (the index title comes from
+      # web/index.html; if missing it falls back to app.py's "front-end not built" placeholder).
       - name: Smoke-test the image
         run: |
           set -euo pipefail
@@ -132,7 +137,7 @@ jobs:
           done
 
           if [ "$ready" != "1" ]; then
-            echo "::error::容器未在 120s 内响应 /healthz"
+            echo "::error::Container did not respond to /healthz within 120s"
             docker logs loop-smoke || true
             exit 1
           fi
@@ -141,20 +146,20 @@ jobs:
           grep -q '"layers"' /tmp/loop-healthz.json
 
           index="$(curl -fsS -m 5 http://127.0.0.1:18000/)"
-          if ! printf '%s' "$index" | grep -q 'Loop 安全智能体控制台'; then
-            echo "::error::首页不是控制台，前端产物可能未进入镜像"
+          if ! printf '%s' "$index" | grep -q 'Loop Security Agent Console'; then
+            echo "::error::Index is not the console; front-end assets may not have entered the image"
             printf '%s' "$index" | head -c 500
             docker logs loop-smoke || true
             exit 1
           fi
 
-          echo "镜像冒烟通过"
+          echo "Image smoke test passed"
 
       - name: Stop the smoke container
         if: always()
         run: docker rm -f loop-smoke >/dev/null 2>&1 || true
 
-      # 第二次构建复用上一步的层缓存；arm64 层则由 QEMU 补出来。
+      # The second build reuses the previous layer cache; the arm64 layers are filled in by QEMU.
       - name: Build and push the multi-arch image
         uses: docker/build-push-action@v6
         with:

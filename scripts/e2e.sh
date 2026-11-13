@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 浏览器端到端验证：同意授权 → 流式渲染 → 交互回传 → 撤销后拒绝。
+# Browser end-to-end verification: consent auth -> streamed render -> interaction feedback -> reject after revocation.
 #
-# 依赖 playwright-cli 与可用的 Chromium。若当前环境缺少浏览器或系统库，
-# 默认打印 SKIP 并以 0 退出（API 级断言由 `make demo` 兜底）；
-# 设置 LOOP_E2E_STRICT=1 可让缺少浏览器变成硬失败。
+# Requires playwright-cli and a usable Chromium. If the environment lacks a browser or system
+# libraries, it prints SKIP and exits 0 by default (API-level assertions are covered by `make demo`);
+# set LOOP_E2E_STRICT=1 to make a missing browser a hard failure.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,30 +17,30 @@ STRICT="${LOOP_E2E_STRICT:-0}"
 say() { printf '\033[36m[e2e]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[e2e]\033[0m %s\n' "$*"; }
 skip() {
-  warn "SKIP：$*"
-  warn "提示：先执行 'npm i -g @playwright/cli && playwright-cli install-browser' 与 'make up'；"
-  warn "     无图形依赖的环境可用 'make demo' 完成 API 级等价断言。"
+  warn "SKIP: $*"
+  warn "Hint: first run 'npm i -g @playwright/cli && playwright-cli install-browser' and 'make up';"
+  warn "     a graphics-less environment can use 'make demo' for an API-equivalent assertion set."
   if [ "$STRICT" = "1" ]; then
     exit 1
   fi
   exit 0
 }
 
-command -v playwright-cli >/dev/null || skip "未安装 playwright-cli（npm i -g @playwright/cli）"
+command -v playwright-cli >/dev/null || skip "playwright-cli not installed (npm i -g @playwright/cli)"
 
-curl -fsS "$API/healthz" >/dev/null 2>&1 || skip "后端未就绪（$API/healthz）"
-curl -fsS "$BASE/" >/dev/null 2>&1 || skip "前端未就绪（$BASE）"
-if ! curl -fsS "$BASE/" | grep -q "Loop 安全智能体控制台"; then
-  skip "$BASE 不是 Loop 控制台（可能被其它应用占用）：请用 LOOP_WEB_PORT 指定正确端口"
+curl -fsS "$API/healthz" >/dev/null 2>&1 || skip "backend not ready ($API/healthz)"
+curl -fsS "$BASE/" >/dev/null 2>&1 || skip "frontend not ready ($BASE)"
+if ! curl -fsS "$BASE/" | grep -q "Loop Security Agent Console"; then
+  skip "$BASE is not the Loop console (possibly occupied by another app): specify the correct port with LOOP_WEB_PORT"
 fi
 
-say "打开浏览器并加载 $BASE"
+say "opening browser and loading $BASE"
 if ! playwright-cli open --browser=chromium "$BASE" > artifacts/e2e-open.log 2>&1; then
   REASON="$(grep -m1 -oE "error while loading shared libraries: [^ ]+|Chromium distribution '[^']+' is not found|Executable doesn't exist.*" artifacts/e2e-open.log || true)"
-  skip "浏览器启动失败：${REASON:-详见 artifacts/e2e-open.log}"
+  skip "browser launch failed: ${REASON:-see artifacts/e2e-open.log}"
 fi
 
-say "执行端到端流程（$BASE）"
+say "running end-to-end flow ($BASE)"
 FLOW="$(mktemp)"
 sed "s|__E2E_BASE__|$BASE|" scripts/e2e-flow.js > "$FLOW"
 set +e
@@ -54,8 +54,8 @@ playwright-cli screenshot --filename=artifacts/e2e-console.png >/dev/null 2>&1 |
 playwright-cli close >/dev/null 2>&1 || true
 
 if [ "$CODE" != "0" ] || ! printf '%s' "$RESULT" | grep -q "E2E_PASS"; then
-  printf '\033[31m[e2e] 失败\033[0m：请查看上面的断言输出与 artifacts/e2e-console.png\n'
+  printf '\033[31m[e2e] FAILED\033[0m: see the assertion output above and artifacts/e2e-console.png\n'
   exit 1
 fi
 
-say "通过：$(printf '%s' "$RESULT" | grep -o 'E2E_PASS.*')"
+say "passed: $(printf '%s' "$RESULT" | grep -o 'E2E_PASS.*')"

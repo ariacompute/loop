@@ -1,11 +1,11 @@
-"""双门校验唯一入口。
+"""The single entry point for two-gate verification.
 
-语义（AND）：
+Semantics (AND):
   allowed = network_gate AND auth_gate
-  - network_gate：请求 peer 公钥存在于 tailcat `--allow` 白名单
-  - auth_gate：携带合法、未撤销、且具备所需 scope 的访问令牌
+  - network_gate: the requesting peer's public key is in the tailcat `--allow` allow-list
+  - auth_gate: carries a valid, unrevoked access token with the required scope
 
-该函数是全仓唯一允许做此判定的地方，避免逻辑散落。
+This function is the only place in the repo allowed to make this decision, to avoid logic sprawl.
 """
 
 from __future__ import annotations
@@ -149,6 +149,6 @@ async def verify_request(
     allowed_peers: Iterable[str],
     audit: AuditLog | None = None,
 ) -> GuardResult:
-    """契约函数：与 Guard 行为一致的一次性入口。"""
+    """Contract function: a one-shot entry point with behavior identical to Guard."""
     guard = Guard(verifier, allowed_peers, audit=audit, required_scope=required_scope)
     return await guard.verify_request(peer_pubkey, bearer_token, required_scope)

@@ -31,20 +31,20 @@ export function GuardMatrix({ status, rejected }: GuardMatrixProps) {
   const rows: Row[] = [
     {
       key: "peer",
-      label: "网络门 · peer-proof",
-      detail: peerOk ? "HMAC 证明经隧道且持 PSK" : "缺少有效隧道身份",
+      label: "Network gate · peer-proof",
+      detail: peerOk ? "HMAC proof via tunnel with PSK" : "missing a valid tunnel identity",
       ok: peerOk,
     },
     {
       key: "token",
-      label: "授权门 · JWT 验签",
-      detail: authenticated ? "iss / aud / exp / kid 全部通过" : "无有效令牌或被撤销",
+      label: "Auth gate · JWT verification",
+      detail: authenticated ? "iss / aud / exp / kid all pass" : "no valid token or revoked",
       ok: authenticated,
     },
     {
       key: "scope",
-      label: "范围门 · scope",
-      detail: scopes.includes(required) ? `已包含 ${required}` : `缺少 ${required}`,
+      label: "Scope gate · scope",
+      detail: scopes.includes(required) ? `included: ${required}` : `missing ${required}`,
       ok: scopeOk,
     },
   ];
@@ -56,7 +56,7 @@ export function GuardMatrix({ status, rejected }: GuardMatrixProps) {
       <div className="flex items-center justify-between">
         <div className="panel-title">
           <ShieldCheck className="h-3.5 w-3.5 text-state-ok" />
-          双门校验
+          Two-gate check
         </div>
         <span
           className={clsx(
@@ -105,8 +105,8 @@ export function GuardMatrix({ status, rejected }: GuardMatrixProps) {
       </ul>
 
       <p className="mt-3 rounded-lg border border-white/[0.06] bg-ink-950/40 px-3 py-2 text-[10.5px] leading-relaxed text-slate-500">
-        判定语义为 <span className="font-mono text-slate-300">peer ∧ token ∧ scope</span>。
-        任一条件单独失效都必须拒绝——令牌泄露但不在白名单、公钥在白名单但无合法令牌，均不得越权。
+        The decision semantics are <span className="font-mono text-slate-300">peer ∧ token ∧ scope</span>.
+        Any single condition failing must reject — a leaked token not on the allow-list, or a public key on the allow-list without a valid token, neither may gain access.
       </p>
     </section>
   );

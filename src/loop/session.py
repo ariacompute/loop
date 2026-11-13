@@ -1,4 +1,4 @@
-"""服务端会话与授权暂存（PoC 级，内存实现）。"""
+"""Server-side sessions and auth staging (PoC-grade, in-memory implementation)."""
 
 from __future__ import annotations
 

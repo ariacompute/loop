@@ -16,7 +16,7 @@ export function Canvas({ components, messageCount, running, onAction }: CanvasPr
       <div className="flex items-center justify-between">
         <div className="panel-title">
           <Layers className="h-3.5 w-3.5 text-brand-cyan" />
-          A2UI 渲染画布
+          A2UI render canvas
         </div>
         <div className="flex items-center gap-1.5">
           <span className="chip font-mono">
@@ -43,9 +43,10 @@ export function Canvas({ components, messageCount, running, onAction }: CanvasPr
       </div>
 
       <p className="mt-2.5 text-[10.5px] leading-relaxed text-slate-500">
-        宿主只认识白名单组件（Card / Text / Button / Input / List），消息经
+        The host only recognizes allow-listed components (Card / Text / Button / Input / List); messages are
+        strictly validated with
         <span className="font-mono text-slate-400"> extra=forbid </span>
-        强校验后按 id 增量落位；不存在模板求值或脚本注入路径。
+        and then patched by id — there is no template-evaluation or script-injection path.
       </p>
     </section>
   );

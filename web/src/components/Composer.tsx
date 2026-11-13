@@ -3,9 +3,9 @@ import clsx from "clsx";
 import { CornerDownLeft, Loader2, Play, Sparkles } from "lucide-react";
 
 const PRESETS = [
-  { label: "采集资源指标", intent: "采集一次内部资源指标快照" },
-  { label: "读取审计摘要", intent: "读取内部数据快照并生成摘要" },
-  { label: "尝试写备注（负例）", intent: "写一条备注作为演示" },
+  { label: "Collect resource metrics", intent: "Collect one internal resource metrics snapshot" },
+  { label: "Read audit summary", intent: "Read the internal data snapshot and generate a summary" },
+  { label: "Try writing a note (negative case)", intent: "Write a note as a demo" },
 ];
 
 interface ComposerProps {
@@ -16,7 +16,7 @@ interface ComposerProps {
 }
 
 export function Composer({ onRun, running, authenticated, error }: ComposerProps) {
-  const [intent, setIntent] = useState("采集一次内部资源指标快照");
+  const [intent, setIntent] = useState("Collect one internal resource metrics snapshot");
 
   const disabled = !authenticated || running || intent.trim().length === 0;
 
@@ -30,15 +30,15 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
       <div className="flex items-center justify-between">
         <div className="panel-title">
           <Sparkles className="h-3.5 w-3.5 text-brand-violet" />
-          意图输入
+          Intent input
         </div>
         <span className="text-[10px] text-slate-500">
-          {authenticated ? "令牌与 peer-proof 将在隧道内一并校验" : "授权后可用"}
+          {authenticated ? "Token and peer-proof are verified together inside the tunnel" : "Available after authorization"}
         </span>
       </div>
 
-      {/* 用原生表单隐式提交代替 keydown 监听 Enter：输入法合成中的 Enter 被浏览器
-          自动吞掉，不会把「选词」误当成「发送」 */}
+      {/* Use native form implicit submit instead of a keydown Enter listener: an Enter during IME
+          composition is swallowed by the browser, so word selection is not mistaken for send */}
       <form
         className="mt-2.5 flex items-center gap-2"
         onSubmit={(event) => {
@@ -50,8 +50,8 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
           <input
             className={clsx("field pr-12", !authenticated && "opacity-60")}
             value={intent}
-            placeholder="例如：采集一次内部资源指标快照"
-            aria-label="意图输入"
+            placeholder="e.g. collect one internal resource metrics snapshot"
+            aria-label="Intent input"
             enterKeyHint="send"
             autoComplete="off"
             spellCheck={false}
@@ -65,7 +65,7 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
         </div>
         <button type="submit" disabled={disabled} className="btn-primary shrink-0">
           {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-          {running ? "编排中" : "发起编排"}
+          {running ? "Orchestrating" : "Start orchestration"}
         </button>
       </form>
 

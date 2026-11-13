@@ -1,7 +1,8 @@
-# 构建上下文瘦身：镜像里需要的东西只有 pyproject.toml / uv.lock / README.md /
-# src/ 与（前端阶段编译出来的）web/dist。凭据、二进制与本地状态一律不进上下文。
+# Trim the build context: the image only needs pyproject.toml / uv.lock / README.md /
+# src/ and (compiled by the front-end stage) web/dist. Credentials, binaries and local
+# state never enter the context.
 
-# ---- git / 编辑器 ----
+# ---- git / editor ----
 .git
 .gitignore
 .github
@@ -23,7 +24,7 @@ web/dist
 web/.vite
 npm-debug.log*
 
-# ---- 凭据与本地生成物（keys/bin/artifacts 由 Dockerfile 在镜像内重建）----
+# ---- credentials and locally generated artifacts (keys/bin/artifacts are rebuilt in the image by Dockerfile) ----
 .env
 .env.local
 *.pem
@@ -32,7 +33,7 @@ keys
 bin
 artifacts
 
-# ---- 仅开发期需要 ----
+# ---- dev-only ----
 tests
 scripts
 docs

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
-"""API 级端到端冒烟：授权 → 编排 → 双门 → A2UI 流 → 撤销 / 白名单移除。
+"""API-level end-to-end smoke test: auth -> orchestration -> two gates -> A2UI stream -> revoke / allow-list removal.
 
-在独立端口上拉起真实的 API + MCP 服务与本地隧道，全程走 HTTP/SSE。
-无需 Keycloak（默认 dev 授权模式），但验签、scope、撤销均为真实判定。
+Starts a real API + MCP service and a local tunnel on isolated ports, entirely over HTTP/SSE.
+No Keycloak is needed (dev auth mode by default), but verification, scope and revocation are real checks.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def wait_port(port: int, timeout: float = 10.0) -> None:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
                 return
         time.sleep(0.05)
-    fail(f"端口 {port} 未就绪")
+    fail(f"port {port} not ready")
 
 
 def consume(response: httpx.Response) -> list[tuple[str, dict]]:
@@ -86,7 +86,7 @@ def consume(response: httpx.Response) -> list[tuple[str, dict]]:
 def main() -> None:
     settings = load_settings()
     runtime = Runtime.build(settings)
-    print(f"{CYAN}Loop PoC 冒烟{RESET}  授权模式={settings.auth_mode}  隧道={settings.tc_port}→{settings.mcp_port}")
+    print(f"{CYAN}Loop PoC smoke{RESET}  auth_mode={settings.auth_mode}  tunnel={settings.tc_port}→{settings.mcp_port}")
 
     mcp_app = create_mcp_app(runtime)
     mcp_config = uvicorn.Config(
@@ -97,7 +97,7 @@ def main() -> None:
 
     runtime.start_tunnel()
     if not runtime.tunnel.health():
-        fail("隧道未就绪")
+        fail("tunnel not ready")
 
     api_app = create_api_app(runtime)
     api_config = uvicorn.Config(
@@ -111,53 +111,53 @@ def main() -> None:
         with httpx.Client(base_url=base, timeout=20.0) as client:
             login = client.get("/login", follow_redirects=False)
             if login.status_code != 303:
-                fail(f"/login 期望 303，实际 {login.status_code}")
+                fail(f"/login expected 303, got {login.status_code}")
             status = client.get("/api/status").json()
             if not status["auth"]["authenticated"]:
-                fail("登录后仍未认证")
-            ok(f"授权：subject={status['auth']['subject']} scopes={status['auth']['scopes']}")
+                fail("still unauthenticated after login")
+            ok(f"auth: subject={status['auth']['subject']} scopes={status['auth']['scopes']}")
 
             def round_trip(intent: str) -> list[tuple[str, dict]]:
                 created = client.post("/api/intent", json={"intent": intent}).json()
                 with client.stream("GET", created["stream_url"]) as response:
                     return consume(response)
 
-            events = round_trip("采集一次资源指标")
+            events = round_trip("Collect one resource metric")
             names = [name for name, _ in events]
             if "a2ui.create" not in names:
-                fail(f"未收到 a2ui.create：{names}")
+                fail(f"did not receive a2ui.create: {names}")
             done = [data for name, data in events if name == "done"]
             if not done or not done[-1].get("ok"):
-                fail(f"首轮编排失败：{done}")
-            ok(f"编排+双门+渲染：{len(events)} 个事件，done={done[-1]}")
+                fail(f"first orchestration round failed: {done}")
+            ok(f"orchestration + two gates + render: {len(events)} events, done={done[-1]}")
 
-            denied = round_trip("写一条运维备注")
+            denied = round_trip("Write a note as a demo")
             denied_done = [data for name, data in denied if name == "done"]
             if not denied_done or denied_done[-1].get("reason_code") != "SCOPE_DENIED":
-                fail(f"越权写入未被拒绝：{denied_done}")
-            ok("越权拦截：mcp:read 令牌调用写入工具被拒（SCOPE_DENIED）")
+                fail(f"unauthorized write not rejected: {denied_done}")
+            ok("privilege escalation blocked: mcp:read token calling write tool rejected (SCOPE_DENIED)")
 
             client.post("/api/revoke")
-            revoked = round_trip("再次采集指标")
+            revoked = round_trip("Collect metrics again")
             revoked_done = [data for name, data in revoked if name == "done"]
             if not revoked_done or revoked_done[-1].get("reason_code") != "TOKEN_REVOKED":
-                fail(f"撤销后仍可访问：{revoked_done}")
-            ok("撤销生效：令牌撤销后资源访问被拒（TOKEN_REVOKED）")
+                fail(f"still accessible after revocation: {revoked_done}")
+            ok("revocation effective: resource access rejected after token revocation (TOKEN_REVOKED)")
 
             client.get("/login", follow_redirects=False)
             client.post("/api/peers/remove")
-            removed = round_trip("采集一次资源指标")
+            removed = round_trip("Collect one resource metric")
             removed_done = [data for name, data in removed if name == "done"]
             if not removed_done or removed_done[-1].get("reason_code") != "PEER_NOT_ALLOWED":
-                fail(f"公钥移出白名单后仍可访问：{removed_done}")
-            ok("网络门生效：peer 移出白名单后访问被拒（PEER_NOT_ALLOWED）")
+                fail(f"still accessible after peer removed from allow-list: {removed_done}")
+            ok("network gate effective: access rejected after peer removed from allow-list (PEER_NOT_ALLOWED)")
 
             health = client.get("/healthz").json()
-            ok(f"健康检查：ok={health['ok']} uptime={health['uptime_s']}s")
+            ok(f"health check: ok={health['ok']} uptime={health['uptime_s']}s")
     finally:
         runtime.stop_tunnel()
 
-    print(f"\n{GREEN}全部通过：{PASSED} 项断言{RESET}  审计：{Path(settings.audit_path).name}")
+    print(f"\n{GREEN}All passed: {PASSED} assertions{RESET}  audit: {Path(settings.audit_path).name}")
 
 
 if __name__ == "__main__":

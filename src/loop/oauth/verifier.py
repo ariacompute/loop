@@ -1,9 +1,10 @@
-"""令牌本地校验：JWKS 缓存 + 签名/iss/aud/exp/scope/撤销判定。
+"""Local token verification: JWKS cache + signature/iss/aud/exp/scope/revocation checks.
 
-设计要点：
-- 本地验签，不走 introspection，避免每个请求打授权服务。
-- JWKS 按 TTL 缓存，kid 未命中时强制刷新一次（支持轮换）。
-- 撤销通过本地 jti 注册表补充（Keycloak 撤销后 access token 仍可能在有效期内）。
+Design notes:
+- Local verification, no introspection, to avoid hitting the auth service on every request.
+- JWKS is cached by TTL; on a kid miss we force one refresh (supports key rotation).
+- Revocation is supplemented by a local jti registry (a revoked Keycloak token may still be
+  valid within its lifetime).
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ class TokenClaims:
 
 
 class RevocationRegistry:
-    """进程内 jti 撤销表（PoC 级；生产应落共享存储）。"""
+    """In-process jti revocation registry (PoC-grade; production should use shared storage)."""
 
     def __init__(self) -> None:
         self._revoked: set[str] = set()
@@ -89,7 +90,7 @@ class TokenVerifier:
         self._fetched_at = 0.0
         self._lock = threading.Lock()
 
-    # ---- 公钥加载 ----
+    # ---- public key loading ----
     async def _get_keys(self, force: bool = False) -> dict[str, Any]:
         with self._lock:
             fresh = (time.time() - self._fetched_at) < self._ttl
@@ -110,7 +111,7 @@ class TokenVerifier:
             return _normalise_keys(result)
 
         if not self.jwks_uri:
-            raise LoopError(BAD_SIGNATURE, "未配置 JWKS 来源，无法验签", 500)
+            raise LoopError(BAD_SIGNATURE, "No JWKS source configured; cannot verify signature", 500)
 
         owns_client = self._http is None
         client = self._http or httpx.AsyncClient(timeout=5.0)
@@ -120,15 +121,15 @@ class TokenVerifier:
             payload = response.json()
         except LoopError:
             raise
-        except Exception as exc:  # pragma: no cover - 网络异常
-            raise LoopError(BAD_SIGNATURE, f"拉取 JWKS 失败：{exc.__class__.__name__}", 503) from exc
+        except Exception as exc:  # pragma: no cover - network error
+            raise LoopError(BAD_SIGNATURE, f"Failed to fetch JWKS: {exc.__class__.__name__}", 503) from exc
         finally:
             if owns_client:
                 await client.aclose()
 
         raw_keys = payload.get("keys") if isinstance(payload, dict) else None
         if not raw_keys:
-            raise LoopError(BAD_SIGNATURE, "JWKS 中没有任何公钥", 503)
+            raise LoopError(BAD_SIGNATURE, "JWKS contains no public keys", 503)
         return _normalise_keys({jwk.get("kid", ""): jwk for jwk in raw_keys})
 
     @staticmethod
@@ -139,20 +140,20 @@ class TokenVerifier:
             return next(iter(keys.values()))
         return None
 
-    # ---- 校验 ----
+    # ---- verification ----
     async def verify(self, token: str | None, required_scope: str | None = None) -> TokenClaims:
         if not token:
-            raise LoopError(NO_TOKEN, "缺少访问令牌", 401)
+            raise LoopError(NO_TOKEN, "Missing access token", 401)
 
         try:
             header = jwt.get_unverified_header(token)
         except jwt.InvalidTokenError as exc:
-            raise LoopError(BAD_SIGNATURE, "令牌头部不可解析", 401) from exc
+            raise LoopError(BAD_SIGNATURE, "Token header is not parseable", 401) from exc
 
         alg = header.get("alg")
         kid = header.get("kid")
         if alg not in ALLOWED_ALGORITHMS:
-            raise LoopError(BAD_SIGNATURE, f"不接受的签名算法：{alg}", 401)
+            raise LoopError(BAD_SIGNATURE, f"Unsupported signing algorithm: {alg}", 401)
 
         keys = await self._get_keys()
         key = self._select_key(keys, kid)
@@ -160,7 +161,7 @@ class TokenVerifier:
             keys = await self._get_keys(force=True)
             key = self._select_key(keys, kid)
         if key is None:
-            raise LoopError(BAD_SIGNATURE, "找不到匹配 kid 的签名公钥", 401)
+            raise LoopError(BAD_SIGNATURE, "No signing public key matches the kid", 401)
 
         try:
             payload = jwt.decode(
@@ -172,23 +173,23 @@ class TokenVerifier:
                 options={"verify_aud": False, "require": ["exp", "iat", "iss"]},
             )
         except jwt.ExpiredSignatureError as exc:
-            raise LoopError(TOKEN_EXPIRED, "访问令牌已过期", 401) from exc
+            raise LoopError(TOKEN_EXPIRED, "Access token has expired", 401) from exc
         except jwt.InvalidIssuerError as exc:
-            raise LoopError(WRONG_ISSUER, "访问令牌签发方不匹配", 401) from exc
+            raise LoopError(WRONG_ISSUER, "Access token issuer does not match", 401) from exc
         except jwt.InvalidSignatureError as exc:
-            raise LoopError(BAD_SIGNATURE, "访问令牌签名无效", 401) from exc
+            raise LoopError(BAD_SIGNATURE, "Access token signature is invalid", 401) from exc
         except jwt.InvalidTokenError as exc:
-            raise LoopError(BAD_SIGNATURE, f"访问令牌校验失败：{exc.__class__.__name__}", 401) from exc
+            raise LoopError(BAD_SIGNATURE, f"Access token verification failed: {exc.__class__.__name__}", 401) from exc
 
         self._check_audience(payload)
         scopes = _extract_scopes(payload)
 
         if required_scope and required_scope not in scopes:
-            raise LoopError(SCOPE_DENIED, f"缺少所需权限范围：{required_scope}", 403)
+            raise LoopError(SCOPE_DENIED, f"Missing required scope: {required_scope}", 403)
 
         jti = payload.get("jti")
         if self._revoked.is_revoked(jti):
-            raise LoopError(TOKEN_REVOKED, "访问令牌已被撤销", 401)
+            raise LoopError(TOKEN_REVOKED, "Access token has been revoked", 401)
 
         return TokenClaims(subject=str(payload.get("sub", "")), scopes=scopes, raw=payload)
 
@@ -197,7 +198,7 @@ class TokenVerifier:
         aud = payload.get("aud")
         aud_list = [aud] if isinstance(aud, str) else list(aud or [])
         if azp != self.audience and self.audience not in aud_list:
-            raise LoopError(WRONG_AUDIENCE, "令牌受众与当前客户端不匹配", 403)
+            raise LoopError(WRONG_AUDIENCE, "Token audience does not match the current client", 403)
 
     def revoke(self, jti: str | None) -> None:
         self._revoked.revoke(jti)
@@ -222,7 +223,7 @@ def _normalise_keys(raw: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(value, Mapping):
             try:
                 keys[kid] = PyJWK(dict(value)).key
-            except Exception:  # pragma: no cover - 非法 JWK
+            except Exception:  # pragma: no cover - invalid JWK
                 continue
         else:
             keys[kid] = value

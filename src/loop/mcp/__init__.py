@@ -1,4 +1,4 @@
-"""资源层：MCP 端点与双门校验。"""
+"""Resource layer: MCP endpoint and two-gate verification."""
 
 from .guard import Guard, GuardResult, verify_request
 from .server import TOOLS, create_router, new_tunnel_token

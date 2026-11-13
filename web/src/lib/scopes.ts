@@ -9,28 +9,28 @@ export interface ScopeInfo {
 export const SCOPE_INFO: ScopeInfo[] = [
   {
     id: "mcp:read",
-    title: "只读资源访问",
-    allows: "经隧道调用 MCP 只读工具，读取示例内部指标快照。",
-    denies: "不能创建、修改或删除任何资源；写操作在资源侧直接拒绝。",
+    title: "Read-only resource access",
+    allows: "Call MCP read-only tools over the tunnel to read a sample internal metrics snapshot.",
+    denies: "Cannot create, modify or delete any resource; writes are rejected at the resource side.",
     tone: "success",
   },
   {
     id: "a2a:invoke",
-    title: "委派专家智能体",
-    allows: "按 AgentCard 声明的能力委派 Task，并聚合专家结果。",
-    denies: "不能调用专家未声明的 skill，越界即 CAPABILITY_DENIED。",
+    title: "Delegate to specialist agent",
+    allows: "Delegate Tasks by capabilities declared on the AgentCard, and aggregate specialist results.",
+    denies: "Cannot call skills the specialist has not declared; out-of-bounds means CAPABILITY_DENIED.",
     tone: "info",
   },
   {
     id: "mcp:write",
-    title: "写入备注（显式演示）",
-    allows: "仅用于演示「scope 不足即拒绝」的负例路径。",
-    denies: "默认不授予；即使授予，资源侧仍要求 peer-proof 同时成立。",
+    title: "Write note (explicit demo)",
+    allows: "Used only to demonstrate the negative path where 'insufficient scope is rejected'.",
+    denies: "Not granted by default; even when granted, the resource side still requires peer-proof to hold.",
     tone: "warning",
   },
 ];
 
 export function describeScope(scope: string): string {
   const info = SCOPE_INFO.find((item) => item.id === scope);
-  return info ? info.title : "未声明的权限范围";
+  return info ? info.title : "Undeclared scope";
 }

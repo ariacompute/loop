@@ -10,9 +10,9 @@
   }
 
   html {
-    /* 深色主题下原生控件（滚动条、dialog 默认表面）跟随暗色 */
+    /* In dark theme, native controls (scrollbar, dialog default surface) follow dark mode */
     color-scheme: dark;
-    /* 标准属性会继承到所有滚动容器；::-webkit-scrollbar 仅作 Safari 回退保留 */
+    /* The standard property is inherited by all scroll containers; ::-webkit-scrollbar is kept only as a Safari fallback */
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   }
@@ -20,12 +20,12 @@
   body {
     @apply bg-ink-900 text-slate-100 font-sans antialiased;
     position: relative;
-    /* 建立独立层叠上下文，让 z-index:-1 的背景层落在 body 背景之上、内容之下 */
+    /* Establish an isolated stacking context so the z-index:-1 background layer sits above the body background but below the content */
     isolation: isolate;
   }
 
-  /* 渐变背景改为固定定位的合成层：替代 background-attachment: fixed，
-     避免滚动时整页重绘（移动端尤其明显） */
+  /* Replace background-attachment: fixed with a fixed-position compositing layer,
+     to avoid repainting the whole page on scroll (especially visible on mobile) */
   body::before {
     content: "";
     position: fixed;
@@ -69,7 +69,7 @@
     @apply bg-white/20;
   }
 
-  /* 原生模态：不在 html/body 上锁滚动，改用滚动链接隔离（Safari 未实现时静默失效） */
+  /* Native modal: do not lock scroll on html/body; use scroll-chaining isolation (silently no-ops where Safari lacks it) */
   dialog:modal {
     overscroll-behavior: contain;
   }
@@ -122,20 +122,21 @@
     background-size: 28px 28px;
   }
 
-  /* 长列表条目：跳过屏幕外内容的布局与绘制，滚动成本不再随条目线性增长。
-     只用在首屏之外的条目上——对首屏内容启用反而会拖慢首屏渲染。
-     宽度不做估算（none），只用 auto + 估算高度，渲染过后浏览器会记住真实尺寸。 */
+  /* Long-list rows: skip layout and paint for off-screen content, so scroll cost no longer grows
+     linearly with the number of rows. Only used for rows outside the first screen — enabling it for
+     above-the-fold content would actually slow first paint. Width is not estimated (none), only auto +
+     estimated height; the browser remembers the real size after rendering. */
   .log-row {
     content-visibility: auto;
     contain-intrinsic-size: none auto 3.75rem;
   }
 
   /* ------------------------------------------------------------------
-     顶层浮层（popover toast / modal dialog）
-     顶层元素从 display:none 切换到可见状态，必须把 display 与 overlay
-     一起放进过渡列表，并用 transition-behavior: allow-discrete 撑住退出动画；
-     @starting-style 提供入场起点，否则入场是瞬跳。
-     这些规则放在 components 层，保证 utilities（间距 / 边框 / 配色）总能覆盖它们。
+     Top-layer surfaces (popover toast / modal dialog)
+     A top-layer element switching from display:none to visible must list display and overlay
+     together in the transition, and use transition-behavior: allow-discrete to hold the exit
+     animation; @starting-style provides the entry start, otherwise entry jumps instantly.
+     These rules live in the components layer so utilities (spacing / border / color) always win over them.
      ------------------------------------------------------------------ */
   .top-layer-surface {
     opacity: 0;
@@ -158,7 +159,7 @@
     }
   }
 
-  /* Toast：popover 的 UA 样式会铺满视口，这里只负责定位，视觉交给 utilities */
+  /* Toast: the popover UA style fills the viewport; here we only handle positioning, visuals go to utilities */
   .toast-surface {
     position: fixed;
     inset: auto 1rem 3rem auto;
@@ -166,7 +167,7 @@
     overflow: visible;
   }
 
-  /* 审计详情：UA 默认给 dialog 加了边框/内边距与铺满的居中盒子 */
+  /* Audit detail: the UA adds a border/padding and a full-bleed centered box to dialog by default */
   .audit-dialog {
     border: 0;
     padding: 0;
@@ -195,7 +196,7 @@
   }
 }
 
-/* 动效偏好：系统级设置与手动开关（.reduce-motion）取并集 */
+/* Motion preference: system setting and manual toggle (.reduce-motion) take the union */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -207,7 +208,7 @@
   }
 }
 
-/* 动效偏好：用户可一键关闭呼吸/淡入/流动效果 */
+/* Motion preference: user can disable breathing/fade/flow effects with one toggle */
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {
