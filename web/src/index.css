@@ -9,13 +9,46 @@
     height: 100%;
   }
 
+  html {
+    /* 深色主题下原生控件（滚动条、dialog 默认表面）跟随暗色 */
+    color-scheme: dark;
+    /* 标准属性会继承到所有滚动容器；::-webkit-scrollbar 仅作 Safari 回退保留 */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  }
+
   body {
     @apply bg-ink-900 text-slate-100 font-sans antialiased;
+    position: relative;
+    /* 建立独立层叠上下文，让 z-index:-1 的背景层落在 body 背景之上、内容之下 */
+    isolation: isolate;
+  }
+
+  /* 渐变背景改为固定定位的合成层：替代 background-attachment: fixed，
+     避免滚动时整页重绘（移动端尤其明显） */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-image:
       radial-gradient(900px 520px at 12% -8%, rgba(34, 211, 238, 0.14), transparent 60%),
       radial-gradient(760px 480px at 88% 4%, rgba(139, 92, 246, 0.16), transparent 62%),
       radial-gradient(900px 700px at 50% 110%, rgba(99, 102, 241, 0.12), transparent 60%);
-    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd,
+  figcaption {
+    text-wrap: pretty;
   }
 
   ::selection {
@@ -34,6 +67,15 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     @apply bg-white/20;
+  }
+
+  /* 原生模态：不在 html/body 上锁滚动，改用滚动链接隔离（Safari 未实现时静默失效） */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 }
 
@@ -78,6 +120,90 @@
     background-image: linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
       linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
     background-size: 28px 28px;
+  }
+
+  /* 长列表条目：跳过屏幕外内容的布局与绘制，滚动成本不再随条目线性增长。
+     只用在首屏之外的条目上——对首屏内容启用反而会拖慢首屏渲染。
+     宽度不做估算（none），只用 auto + 估算高度，渲染过后浏览器会记住真实尺寸。 */
+  .log-row {
+    content-visibility: auto;
+    contain-intrinsic-size: none auto 3.75rem;
+  }
+
+  /* ------------------------------------------------------------------
+     顶层浮层（popover toast / modal dialog）
+     顶层元素从 display:none 切换到可见状态，必须把 display 与 overlay
+     一起放进过渡列表，并用 transition-behavior: allow-discrete 撑住退出动画；
+     @starting-style 提供入场起点，否则入场是瞬跳。
+     这些规则放在 components 层，保证 utilities（间距 / 边框 / 配色）总能覆盖它们。
+     ------------------------------------------------------------------ */
+  .top-layer-surface {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .top-layer-surface:is([open], :popover-open) {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    .top-layer-surface:is([open], :popover-open) {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+
+  /* Toast：popover 的 UA 样式会铺满视口，这里只负责定位，视觉交给 utilities */
+  .toast-surface {
+    position: fixed;
+    inset: auto 1rem 3rem auto;
+    margin: 0;
+    overflow: visible;
+  }
+
+  /* 审计详情：UA 默认给 dialog 加了边框/内边距与铺满的居中盒子 */
+  .audit-dialog {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    max-width: min(560px, calc(100vw - 2rem));
+    max-height: calc(100dvh - 4rem);
+  }
+
+  .audit-dialog::backdrop {
+    background-color: rgba(2, 6, 23, 0);
+    transition-property: background-color, display, overlay;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .audit-dialog[open]::backdrop {
+    background-color: rgba(2, 6, 23, 0.72);
+  }
+
+  @starting-style {
+    .audit-dialog[open]::backdrop {
+      background-color: rgba(2, 6, 23, 0);
+    }
+  }
+}
+
+/* 动效偏好：系统级设置与手动开关（.reduce-motion）取并集 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

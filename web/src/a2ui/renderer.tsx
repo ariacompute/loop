@@ -50,29 +50,29 @@ function InputNode({ component, onAction }: Omit<NodeProps, "lookup">) {
       <label htmlFor={component.id} className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
         {label}
       </label>
-      <div className="flex items-center gap-2">
+      {/* 表单隐式提交让浏览器处理 Enter：输入法合成中的回车不会触发发送 */}
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (value.trim()) onAction("submit", value.trim());
+        }}
+      >
         <input
           id={component.id}
           className="field"
           type={type}
           value={value}
           placeholder={placeholder}
+          enterKeyHint="send"
+          autoComplete="off"
+          spellCheck={false}
           onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && value.trim()) {
-              onAction("submit", value.trim());
-            }
-          }}
         />
-        <button
-          type="button"
-          className="btn-primary shrink-0"
-          disabled={!value.trim()}
-          onClick={() => onAction("submit", value.trim())}
-        >
+        <button type="submit" className="btn-primary shrink-0" disabled={!value.trim()}>
           发送
         </button>
-      </div>
+      </form>
     </div>
   );
 }

@@ -29,6 +29,9 @@ artifacts/*
 !artifacts/.gitkeep
 .playwright-cli/
 
+# ---- modern web guidance（由 scripts/mwg-bootstrap.sh 生成）----
+.mwg/
+
 # ---- os ----
 .DS_Store
 Thumbs.db

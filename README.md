@@ -81,6 +81,9 @@ references are rejected with a visible reason instead of being rendered.
 - [docs/protocol.md](docs/protocol.md) — A2UI transport subset, SSE events, Agent Card
 - [docs/security.md](docs/security.md) — four boundaries, threat model, audit fields
 - [docs/runbook.md](docs/runbook.md) — version pinning, ports, troubleshooting
+- [docs/web-guidance.md](docs/web-guidance.md) — authoritative frontend guidance, sourced from
+  [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)
+  (`make web-guidance`, then `npm --prefix web run mwg:search -- "<use case>"`)
 
 ## License
 

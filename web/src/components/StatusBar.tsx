@@ -7,6 +7,7 @@ interface StatusBarProps {
   running: boolean;
   messageCount: number;
   reduceMotion: boolean;
+  systemReduceMotion: boolean;
   onToggleMotion: () => void;
   onReset: () => void;
 }
@@ -16,6 +17,7 @@ export function StatusBar({
   running,
   messageCount,
   reduceMotion,
+  systemReduceMotion,
   onToggleMotion,
   onReset,
 }: StatusBarProps) {
@@ -42,10 +44,12 @@ export function StatusBar({
         <button
           type="button"
           onClick={onToggleMotion}
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/[0.06] hover:text-slate-300"
+          disabled={systemReduceMotion}
+          title={systemReduceMotion ? "系统已开启「减少动效」，此处跟随系统" : undefined}
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/[0.06] hover:text-slate-300 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
         >
           {reduceMotion ? <ZapOff className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-          {reduceMotion ? "已减少动效" : "动效开启"}
+          {systemReduceMotion ? "跟随系统动效" : reduceMotion ? "已减少动效" : "动效开启"}
         </button>
         <button
           type="button"

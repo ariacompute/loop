@@ -37,17 +37,25 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
         </span>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-2">
+      {/* 用原生表单隐式提交代替 keydown 监听 Enter：输入法合成中的 Enter 被浏览器
+          自动吞掉，不会把「选词」误当成「发送」 */}
+      <form
+        className="mt-2.5 flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
         <div className="relative flex-1">
           <input
             className={clsx("field pr-12", !authenticated && "opacity-60")}
             value={intent}
             placeholder="例如：采集一次内部资源指标快照"
             aria-label="意图输入"
+            enterKeyHint="send"
+            autoComplete="off"
+            spellCheck={false}
             onChange={(event) => setIntent(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") submit();
-            }}
             disabled={!authenticated || running}
           />
           <span className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-1 text-[10px] text-slate-500 sm:flex">
@@ -55,11 +63,11 @@ export function Composer({ onRun, running, authenticated, error }: ComposerProps
             Enter
           </span>
         </div>
-        <button type="button" onClick={submit} disabled={disabled} className="btn-primary shrink-0">
+        <button type="submit" disabled={disabled} className="btn-primary shrink-0">
           {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
           {running ? "编排中" : "发起编排"}
         </button>
-      </div>
+      </form>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {PRESETS.map((preset) => (

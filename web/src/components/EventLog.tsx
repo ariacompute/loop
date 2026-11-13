@@ -1,6 +1,8 @@
+import { useState } from "react";
 import clsx from "clsx";
 import { ScrollText } from "lucide-react";
 import { AuditRecord } from "../api/client";
+import { EventDetailDialog } from "./EventDetailDialog";
 
 const LAYER_CLASS: Record<string, string> = {
   auth: "border-brand-indigo/40 bg-brand-indigo/10 text-brand-indigo",
@@ -29,6 +31,8 @@ interface EventLogProps {
 }
 
 export function EventLog({ events, expanded = false }: EventLogProps) {
+  const [selected, setSelected] = useState<AuditRecord | null>(null);
+
   return (
     <section className="glass flex min-h-0 flex-col p-4">
       <div className="flex items-center justify-between">
@@ -50,10 +54,14 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
             暂无事件。完成一次授权或编排后，这里会出现脱敏审计记录。
           </p>
         ) : (
-          events.map((event) => (
+          events.map((event, index) => (
             <article
               key={`${event.seq}-${event.action}`}
-              className="animate-fadeUp rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2"
+              // 首屏可见的前 6 条不延迟渲染；其后的条目在滚动到附近时才布局/绘制
+              className={clsx(
+                "animate-fadeUp rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2",
+                index >= 6 && "log-row"
+              )}
             >
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-[10px] text-slate-500">{shortTime(event.ts)}</span>
@@ -71,6 +79,14 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
                 <span className="ml-auto truncate font-mono text-[9.5px] text-slate-500">
                   {event.reason_code}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setSelected(event)}
+                  aria-label={`查看事件 ${event.seq} 详情`}
+                  className="shrink-0 rounded px-1 text-[10px] text-slate-500 transition hover:bg-white/[0.08] hover:text-brand-cyan focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60"
+                >
+                  详情
+                </button>
               </div>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="text-[11.5px] text-slate-200">{event.action}</span>
@@ -89,6 +105,8 @@ export function EventLog({ events, expanded = false }: EventLogProps) {
           ))
         )}
       </div>
+
+      <EventDetailDialog record={selected} onClose={() => setSelected(null)} />
     </section>
   );
 }

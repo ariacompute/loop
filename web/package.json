@@ -6,7 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mwg:search": "bash ../scripts/mwg.sh search",
+    "mwg:retrieve": "bash ../scripts/mwg.sh retrieve",
+    "mwg:scan": "bash ../scripts/mwg.sh legacy-scan .",
+    "mwg:list": "bash ../scripts/mwg.sh list",
+    "mwg:bootstrap": "bash ../scripts/mwg-bootstrap.sh"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -25,6 +30,7 @@
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.5.0",
+    "modern-web-guidance": "1.0.0",
     "tailwindcss": "3.4.17",
     "typescript": "5.6.3",
     "vite": "5.4.10"

@@ -66,10 +66,27 @@ docs/           架构 / 协议 / 安全 / runbook
 - A2UI Python 包不可安装：降级为内置最小 Transport 子集，
   但「UI 即数据、强校验、白名单、零代码执行」四条硬约束不变。
 
+### 前端约定（web guidance）
+- 前端权威指南是 `docs/web-guidance.md`，内容来自
+  `GoogleChrome/modern-web-guidance`；特性门控由仓库根 `.mwgrc` 决定
+  （当前 Origin Trial 与不稳定特性双开）。
+- 写或改 `web/` 的 HTML / CSS / 客户端逻辑前，先
+  `npm --prefix web run mwg:search -- "<2-5 词用例>"` →
+  `npm --prefix web run mwg:retrieve -- "<id>"`，再动手；改完跑
+  `npm --prefix web run mwg:scan`。
+- 实验特性必须**能力检测 + 渐进增强 + 同步回退**，不允许「不支持就白屏」；
+  需要注册的 Origin Trial token 不得进入默认演示链路。
+- 渲染端零代码执行不变：禁止 `dangerouslySetInnerHTML`、`eval`、`innerHTML` 拼接。
+- e2e 选择器契约不可破坏（页面标题、`input[aria-label="意图输入"]`、按钮角色名与文案、
+  `table tbody tr` 结构）；只允许追加 `aria-*`、`enterkeyhint` 等语义属性。
+- 样式优先复用 `index.css` 的 `glass` / `chip` / `btn-*` / `field`，不引入新设计 token
+  与新的重依赖。
+
 ## 常用命令
 
 ```bash
 make setup    # uv sync + 前端依赖 + 构建/获取 tailcat + 生成白名单与 PSK
+make web-guidance  # 自检并接入现代 Web 指南（需 Node >= 22，失败只降级）
 make up       # Keycloak（可选）→ 后端（含 MCP 与隧道）→ 前端
 make demo     # API 级端到端冒烟（真实 HTTP/SSE）
 make e2e      # 浏览器端到端（授权→渲染→交互→撤销），无浏览器时打印 SKIP

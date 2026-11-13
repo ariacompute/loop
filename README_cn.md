@@ -81,6 +81,9 @@ scripts/      bootstrap / run-demo / stop-demo / demo / e2e
 - [docs/protocol.md](docs/protocol.md)
 - [docs/security.md](docs/security.md)
 - [docs/runbook.md](docs/runbook.md)
+- [docs/web-guidance.md](docs/web-guidance.md) — 前端权威指南（来自
+  [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)），
+  先 `make web-guidance` 接入，再用 `npm --prefix web run mwg:search -- "<用例>"` 检索
 
 ## 许可证
 

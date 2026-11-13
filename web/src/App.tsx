@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { AuditRecord, fetchAuditTail, logout, removePeer, revokeToken } from "./api/client";
 import { useStatus } from "./hooks/useStatus";
 import { useStream } from "./a2ui/useStream";
@@ -14,8 +13,23 @@ import { GuardMatrix } from "./components/GuardMatrix";
 import { EventLog } from "./components/EventLog";
 import { StatusBar } from "./components/StatusBar";
 import { AuditPage } from "./components/AuditPage";
+import { Toast, ToastNotice } from "./components/Toast";
+import { withViewTransition } from "./lib/view-transition";
 
-type Notice = { tone: "ok" | "fail"; text: string } | null;
+function useSystemReduceMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  return reduced;
+}
 
 function mergeAudits(server: AuditRecord[], streamed: AuditRecord[]): AuditRecord[] {
   const seen = new Map<number, AuditRecord>();
@@ -28,11 +42,13 @@ function mergeAudits(server: AuditRecord[], streamed: AuditRecord[]): AuditRecor
 export default function App() {
   const [tab, setTab] = useState<ConsoleTab>("console");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<ToastNotice>(null);
   const [history, setHistory] = useState<AuditRecord[]>([]);
-  const [reduceMotion, setReduceMotion] = useState(() => {
+  const [motionOff, setMotionOff] = useState(() => {
     return window.localStorage.getItem("loop:reduce-motion") === "1";
   });
+  const systemReduceMotion = useSystemReduceMotion();
+  const reduceMotion = motionOff || systemReduceMotion;
 
   const { status, refresh } = useStatus(4000);
   const { components, audits, running, error, start, send, reset, messageCount } = useStream();
@@ -41,8 +57,20 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("reduce-motion", reduceMotion);
-    window.localStorage.setItem("loop:reduce-motion", reduceMotion ? "1" : "0");
   }, [reduceMotion]);
+
+  useEffect(() => {
+    window.localStorage.setItem("loop:reduce-motion", motionOff ? "1" : "0");
+  }, [motionOff]);
+
+  const handleTab = useCallback(
+    (next: ConsoleTab) => {
+      if (next === tab) return;
+      // 视图过渡只在标签切换时触发；不支持或用户要求减少动效时同步切换
+      withViewTransition(() => setTab(next));
+    },
+    [tab]
+  );
 
   const loadAudit = useCallback(() => {
     fetchAuditTail(120)
@@ -138,7 +166,7 @@ export default function App() {
       <TopBar
         status={status}
         tab={tab}
-        onTab={setTab}
+        onTab={handleTab}
         onRevoke={handleRevoke}
         onLogout={handleLogout}
         busy={busy}
@@ -191,30 +219,15 @@ export default function App() {
         running={running}
         messageCount={messageCount}
         reduceMotion={reduceMotion}
-        onToggleMotion={() => setReduceMotion((value) => !value)}
+        systemReduceMotion={systemReduceMotion}
+        onToggleMotion={() => setMotionOff(!reduceMotion)}
         onReset={() => {
           reset();
           setNotice({ tone: "ok", text: "场景已重置。" });
         }}
       />
 
-      {notice ? (
-        <div
-          className={clsx(
-            "fixed bottom-12 right-4 z-40 flex max-w-[380px] items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[11.5px] shadow-panel backdrop-blur-xl animate-fadeUp",
-            notice.tone === "ok"
-              ? "border-state-ok/35 bg-state-ok/10 text-state-ok"
-              : "border-state-deny/35 bg-state-deny/10 text-state-deny"
-          )}
-        >
-          {notice.tone === "ok" ? (
-            <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-          )}
-          <span className="leading-relaxed">{notice.text}</span>
-        </div>
-      ) : null}
+      <Toast notice={notice} />
     </div>
   );
 }

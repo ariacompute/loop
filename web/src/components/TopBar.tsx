@@ -44,6 +44,7 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
           <button
             type="button"
             onClick={() => onTab("console")}
+            aria-current={tab === "console" ? "page" : undefined}
             className={clsx(
               "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] transition",
               tab === "console"
@@ -57,6 +58,7 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
           <button
             type="button"
             onClick={() => onTab("audit")}
+            aria-current={tab === "audit" ? "page" : undefined}
             className={clsx(
               "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] transition",
               tab === "audit"

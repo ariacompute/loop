@@ -73,13 +73,21 @@ export function AuthPanel({ status, onRevoke, onRemovePeer, busy }: AuthPanelPro
                 </span>
                 <span className="font-mono text-[12px] text-slate-100">{countdown.label}</span>
               </div>
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+              <div
+                role="progressbar"
+                aria-label="令牌剩余有效期"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(countdown.ratio * 100)}
+                className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.06]"
+              >
+                {/* 每秒更新：transform 只走合成层，避免 width 动画触发整块重排 */}
                 <div
                   className={clsx(
-                    "h-full rounded-full transition-all duration-1000",
+                    "h-full w-full origin-left rounded-full transition-transform duration-1000 ease-linear",
                     countdown.seconds < 60 ? "bg-state-deny" : "bg-gradient-to-r from-brand-cyan to-brand-indigo"
                   )}
-                  style={{ width: `${Math.max(4, countdown.ratio * 100)}%` }}
+                  style={{ transform: `scaleX(${Math.max(0.04, countdown.ratio)})` }}
                 />
               </div>
               <div className="mt-2 truncate font-mono text-[10px] text-slate-500" title="凭据仅以哈希前缀出现在前端">
