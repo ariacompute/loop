@@ -169,7 +169,46 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 1. 无 tailcat 二进制 → `LOOP_ALLOW_INSECURE_TUNNEL=1` 回环代理，状态标注 `e2e_encrypted=false`；
 2. A2UI 官方 Python 包不可安装 → 内置最小 Transport 子集，四条硬约束不变。
 
-## 6. 非功能约束
+## 6. 容器与发布契约
+
+### 6.1 镜像
+
+| 项 | 契约 |
+| --- | --- |
+| 构建 | 多阶段：`node:22-bookworm-slim` 跑 `npm ci` + `tsc --noEmit && vite build` → `python:3.12-slim` + `uv 0.13.7` 按 `uv.lock` 冻结安装 |
+| 布局 | 保持 `/app/src/loop/...` 与 `/app/web/dist`，使 `app.py` 的 `parents[2]/web/dist` 静态挂载零改动生效 |
+| 运行用户 | 非 root（uid 10001），`/app/.venv`、`/app/keys`、`/app/artifacts`、`/app/web` 归其所有 |
+| 监听 | `LOOP_HOST` 宿主默认 `127.0.0.1`，镜像内 `0.0.0.0`；端口 8000（API + 静态前端）、9100（MCP，默认不对外映射） |
+| 健康 | `HEALTHCHECK` 用 `urllib` 只判 HTTP 200；不安全隧道下 `/healthz` 的 `ok` 可为 `false`，不得据此判失败 |
+| 预置 | `keys/allowed_peers.txt` 含 `peer-loop-agent-dev`；审计写 `/app/artifacts/audit.jsonl` |
+| 安全姿态 | 不含 tailcat，显式 `LOOP_ALLOW_INSECURE_TUNNEL=1`，状态标注 `e2e_encrypted=false`；默认 `LOOP_AUTH_MODE=dev` |
+| 恢复真实 E2E | 挂载 `/app/bin/tailcat` 并把 `LOOP_ALLOW_INSECURE_TUNNEL` 置 0；接 Keycloak 时覆盖 `LOOP_AUTH_MODE` / `LOOP_KC_URL` |
+| 上下文 | `.dockerignore` 排除 `.git`、`.venv`、`web/node_modules`、`web/dist`、`keys`、`bin`、`artifacts`、`.mwg`、`.playwright-cli` |
+
+### 6.2 发布
+
+| 项 | 契约 |
+| --- | --- |
+| 触发 | `release: types: [published]`；`concurrency: release` + 取消在跑任务 |
+| registry | DockerHub `<DOCKERHUB_USERNAME>/loop`、GHCR `ghcr.io/ariacompute/loop` |
+| tag | `<version>`（release tag 去 `v`）、`latest`、`sha-<7 位提交>`；tag 为空即拒绝发布 |
+| 平台 | `linux/amd64,linux/arm64`（QEMU + Buildx）；元数据带 `source` / `version` / `revision` / `licenses` |
+| 顺序 | 先 `load: true` 构建 amd64 → 起容器冒烟（`/healthz` 含 `layers`，首页含「Loop 安全智能体控制台」）→ 通过后才多架构 push |
+| 凭据 | CI 不接触 secret；发布用 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 与内置 `GITHUB_TOKEN`（`packages: write`） |
+
+### 6.3 CI 门禁（`.github/workflows/ci.yml`）
+
+| job | 内容 |
+| --- | --- |
+| `lint` | `uvx --from ruff==0.13.0 ruff check src tests scripts`（ruff 不进 dev extra，避免污染 `uv.lock`） |
+| `backend` | `uv sync --frozen --extra dev` + `uv run pytest -q`（用例自带 dev 授权与不安全隧道夹具） |
+| `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
+| `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；A2UI 必须命中 `extra="forbid"` |
+
+CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 pytest 同路径覆盖，
+后两者分别属本地验收与 release 职责。
+
+## 7. 非功能约束
 
 - **脱敏**：日志 / 审计 / 错误消息只出现 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`；
   禁止明文令牌、PSK、公钥、完整 `tc...` 地址与用户 PII。
@@ -190,7 +229,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 - **依赖方向**：`config` 被只读；`mcp.guard` 是唯一双门实现；业务层不直接拼 tailcat 命令。
 - **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计与截图）。
 
-## 7. 验收标准
+## 8. 验收标准
 
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
@@ -201,17 +240,22 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
 | 浏览器 E2E | `make e2e` | **8 项断言**：控制台加载、授权、流式渲染、交互回传、四象限、撤销提示、撤销后失权、`revoked=true` |
-| 镜像 | `docker build .` | 健康检查 200，首页为控制台 |
+| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、命中 `extra="forbid"` |
+| 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
+| 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |
 
 E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRICT=1` 可转为硬失败。
 任何安全断言失败都不得通过「放宽判定」修复，只能修复实现。
+`lint` / `backend` / `web` / `policy` 四个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
-## 8. 已知限制
+## 9. 已知限制
 
 - PoC 非生产：无持久化、无多租户、无速率限制、无分布式撤销。
 - 单机演示用回环代理或本机 tailcat，两端的网络隔离强度弱于真实跨机部署。
 - `mcp:write` 只用于演示「scope 不足即拒绝」的负例，默认不授予。
 - 审计写入为同步追加，未做轮转与外部采集。
+- 镜像只承载演示姿态：不带 tailcat（`e2e_encrypted=false`）、默认 `dev` 授权、
+  MCP 端口不对外映射；多架构镜像靠 QEMU 构建，arm64 未经原生机器验证。
 - 指南 CLI 需要 Node ≥ 22（主链路只需 20）；本机没有更高版本时只能降级为文档约定，
   检索与回扫不可用。
 - `closedby`、`popover`、View Transitions 等新特性的回退分支目前只做过 Chrome 实测，

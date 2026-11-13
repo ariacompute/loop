@@ -14,8 +14,9 @@
    `a2a` extra 固定 `a2a-sdk[http-server]==1.3.0`（当前实现不依赖，保留为可选路径）
 2. [x] `.env.example`：只列变量名与默认值；`.gitignore` 排除 `.env`、`keys/`、`bin/`、
    `artifacts/`、`.venv`、`node_modules`、`web/dist`、`.playwright-cli/`
-3. [x] `src/loop/config.py`：`load_settings` 为启动唯一闸门（`_validate` 校验端口区间与冲突）、
-   凭据只存环境变量名、`LOOP_WEB_ORIGIN` 由 `LOOP_WEB_PORT` 派生
+3. [x] `src/loop/config.py`：`load_settings` 为启动唯一闸门（`_validate` 校验端口区间与冲突、
+   `LOOP_HOST` 用 `ipaddress` 校验）、凭据只存环境变量名、`LOOP_WEB_ORIGIN` 由 `LOOP_WEB_PORT` 派生；
+   `LOOP_HOST` 默认 `127.0.0.1`（容器内覆盖为 `0.0.0.0`），`main()` 的 API 监听与 MCP `uvicorn.Config` 均取该值
 4. [x] `src/loop/errors.py`：错误码常量 + `LoopError(code, message, http_status, detail)`
 5. [x] `src/loop/audit.py`：结构化审计（`ts/seq/layer/action/decision/subject/reason_code/detail`）、
    JSONL 追加 + 800 条环形缓冲、`redact()` 只输出 `prefix:sha256:8`
@@ -107,11 +108,15 @@
 40. [x] `docs/`：`architecture.md`、`protocol.md`、`security.md`、`runbook.md`、`web-guidance.md`
 41. [x] `README.md` / `README_cn.md`：产品总览、四层架构、快速开始、断言清单、文档导航
 42. [x] `AGENTS.md`：渐进式披露入口与硬性约定；`requirements.md` / `task.md` / 三部发布说明
-43. [x] `Dockerfile` + `.dockerignore`：Node 22 构建前端 → python 3.12 + `uv sync --frozen`
-    运行；非 root（uid 10001）；不含 tailcat，显式不安全回环并标注 `e2e_encrypted=false`
-44. [x] `.github/workflows/ci.yml`：ruff / pytest / web build + `mwg:scan` / policy 四 job
-45. [x] `.github/workflows/release.yml`：release 触发，先 amd64 落地冒烟（`/healthz` + 首页）
-    再推 DockerHub + GHCR 多架构镜像
+43. [x] `Dockerfile` + `.dockerignore`：`node:22-bookworm-slim` 构建 `web/dist` →
+    `python:3.12-slim` + uv 0.13.7 按 `uv.lock` 冻结安装；保持 `/app/src/loop` 与
+    `/app/web/dist` 布局使静态挂载零改动；`ARG LOOP_VERSION/REVISION/CREATED` 注入 OCI labels；
+    非 root（uid 10001）；`HEALTHCHECK` 用 `urllib` 只判 HTTP 200；预置白名单与审计目录
+44. [x] `.github/workflows/ci.yml`：ruff / pytest / web build + `mwg:scan`（advisory）/ policy 四 job；
+    `concurrency: ci-${{ github.ref }}`、`permissions: contents: read`、`UV_FROZEN` 与 uv/ruff 版本固定
+45. [x] `.github/workflows/release.yml`：`release: published` 触发，元数据取自 release tag
+    （`<version>` / `latest` / `sha-<7 位>`）；先 amd64 `load` 冒烟（`/healthz` 含 `layers`、
+    首页含控制台标题）再推 DockerHub + GHCR 的 `linux/amd64,linux/arm64` 镜像
 46. [x] `docs/web-guidance.md` + `scripts/mwg*.sh` + `.mwgrc`：modern-web-guidance 检索接入，
     实验特性能力检测 + 渐进增强
 
@@ -140,6 +145,35 @@
     `make demo` 6 项断言、Chrome（CDP）实测登录 → 渲染 → 通知 → 标签切换 → 详情
     对话框，控制台无报错；`make e2e` 在缺浏览器系统库时按既有逻辑 SKIP
 
+## M9 — 容器交付与 CI/CD 同步
+
+56. [x] `LOOP_HOST` 贯通：`Settings.host` + `ipaddress` 校验 → `main()` 的 API 监听与
+    MCP `uvicorn.Config` → `.env.example`；宿主默认仍是 `127.0.0.1`，容器内显式 `0.0.0.0`
+57. [x] ruff 门禁落地前的清理：移除 3 处未使用导入（`app.py` 的 `JSONResponse`、`Settings`，
+    `tailcat/tunnel.py` 的 `Sequence`），使 `ruff check` 在既有代码上零告警
+58. [x] `.dockerignore`：排除 `.git`、`.venv`、`web/node_modules`、`web/dist`、`keys`、`bin`、
+    `artifacts`、`.mwg`、`.playwright-cli`；保留 `README.md`（hatchling 的 readme 必需）
+59. [x] 镜像构建链：依赖层用 `uv sync --frozen --no-install-project` 预热、`COPY src` 后再
+    `uv sync --frozen` 装项目；`UV_HTTP_TIMEOUT=120` 容忍 registry 抖动；
+    `CMD ["/app/.venv/bin/loop"]` 运行期不经 uv 解析依赖
+60. [x] `ci.yml` policy job：`git ls-files` 断言 `keys/`、`bin/`、`artifacts/` 仅有 `.gitkeep`，
+    `.env`（模板除外）与 `*.pem`/`*.key` 不入库；`grep` 断言 `web/src` 无
+    `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`，`a2ui` 命中 `extra="forbid"`
+61. [x] `release.yml`：双 registry 登录 + 凭据缺失时提前失败；`concurrency: release` 保证
+    `:latest` 只被最新发布写入；`sha-<7 位提交>` 提供回溯锚点
+62. [x] `docs/runbook.md` 新增 §7「容器镜像」：registry 与 tag 规则、`docker run` 示例、
+    真实 tailcat 的挂载与开关回切、所需 secrets；排错章节顺延为 §8
+63. [x] 文档同步：`AGENTS.md` 目录树补 `.dockerignore`、常用命令补镜像构建运行、
+    硬约定新增「交付与镜像」；`requirements.md` 新增 §6「容器与发布契约」（§6–§8 顺延为 §7–§9）；
+    三部发布说明补镜像仓库/tag/端口与发布门禁
+64. [x] 同步验证：`uvx --from ruff==0.13.0 ruff check src tests scripts` 无告警、
+    `uv run pytest -q` 45 passed、`cd web && npm run build` 通过、两个 workflow 可被 YAML 解析
+    且 job 结构符合预期、`LOOP_HOST` 的默认/覆盖/非法值三条路径符合契约
+
+> 说明：本地 `docker build` 只验证到「前端阶段完成、运行期依赖开始安装」——
+> 本机到 PyPI 的出网过慢（`cryptography` wheel 反复超时），完整镜像构建与冒烟由
+> CI/release 在网络通畅的 runner 上执行。
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
@@ -147,6 +181,10 @@
 - [ ] Keycloak 容器的自动化端到端（当前 E2E 使用 `dev` 模式；Keycloak 路径为人工验证）
 - [ ] `mcp:write` 的完整写入演示（现仅用于 scope 负例）
 - [ ] 审计轮转、外部采集与速率限制
+- [ ] 镜像的 arm64 平台未在原生机器上跑过（CI 靠 QEMU 构建），发布前建议手拉
+      `--platform=linux/arm64` 做一次 `/healthz` 冒烟
+- [ ] `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 需在仓库 Settings 中配置后首次发布才算打通
+      （仓库内不保存任何凭据）
 - [ ] 用官方 `a2a-sdk` / `a2ui` 包替换内置最小实现（接口已收敛，替换面集中在 `a2a/`、`a2ui/`）
 - [ ] 前端新特性的多引擎回归：`closedby` 回退、无 `popover`、无 View Transitions
       三条降级分支目前只有 Chrome 实测，需补 WebKit / Firefox 手工或矩阵化验证

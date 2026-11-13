@@ -145,12 +145,46 @@ scrollbar properties, `text-wrap: balance/pretty`, and a `prefers-reduced-motion
 - `make e2e` drives a real browser through consent, streaming render, interaction
   round-trip and post-revocation denial; it prints SKIP when no browser is available and
   `LOOP_E2E_STRICT=1` turns that into a failure.
-- Container image: multi-stage build (Node 22 → python 3.12 with `uv sync --frozen`),
-  non-root uid 10001, HTTP-200 healthcheck. The image deliberately ships **without**
-  tailcat, so it runs the explicit insecure loopback and reports `e2e_encrypted=false`.
-- CI gates: `ruff check`, `pytest -q`, `tsc --noEmit && vite build` plus `mwg:scan`, and a
-  policy job for repo invariants. Releases publish multi-arch images to DockerHub and GHCR
-  only after an amd64 smoke test of `/healthz` and the console HTML.
+- Container image: multi-stage build (Node 22 builds `web/dist` → python 3.12 installs from
+  `uv.lock` with `uv sync --frozen`), non-root uid 10001, healthcheck that only asserts
+  HTTP 200. `/app/src/loop` and `/app/web/dist` keep the layout `app.py` derives the static
+  mount from, so the console is served by the API without extra configuration.
+- Listen address: `LOOP_HOST` defaults to `127.0.0.1` on a host and is `0.0.0.0` inside the
+  image, so port mapping works without weakening the local posture. Exposed ports: 8000
+  (API + console) and 9100 (MCP, container-internal by default).
+Registries and tags — the version comes from the release tag, never from a Dockerfile
+default:
+
+| Registry | Image | Tags |
+| --- | --- | --- |
+| DockerHub | `docker.io/<DOCKERHUB_USERNAME>/loop` | `<version>` / `latest` / `sha-<commit>` |
+| GHCR | `ghcr.io/ariacompute/loop` | `<version>` / `latest` / `sha-<commit>` |
+
+- The image deliberately ships **without** tailcat, so it runs the explicit insecure
+  loopback and reports `e2e_encrypted=false`; mounting a real binary at `/app/bin/tailcat`
+  and clearing `LOOP_ALLOW_INSECURE_TUNNEL` restores WireGuard E2E. Authorization likewise
+  defaults to `dev` so the image works offline; point `LOOP_AUTH_MODE`/`LOOP_KC_URL` at
+  Keycloak for the consent flow.
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
+
+# real WireGuard E2E: mount the binary and turn the downgrade switch back off
+docker run --rm -p 8000:8000 \
+  -v "$PWD/bin/tailcat:/app/bin/tailcat:ro" \
+  -e LOOP_ALLOW_INSECURE_TUNNEL=0 \
+  ghcr.io/ariacompute/loop:latest
+```
+
+- CI gates (four parallel jobs): `ruff check`, `pytest -q`, `npm ci` + `tsc --noEmit &&
+  vite build` with an advisory `mwg:scan`, and a policy job that fails on tracked
+  credentials, on any injection surface in `web/src`, or on a missing
+  `extra="forbid"` in the A2UI schema. CI touches no secrets.
+- Release sequence: `release: published` → amd64 image built with `load: true` → container
+  smoke test (`/healthz` returns `layers`, `/` renders the console title) → only then the
+  `linux/amd64,linux/arm64` push. `concurrency: release` keeps `:latest` from being
+  overwritten by a slower older release. Required settings: `DOCKERHUB_USERNAME`,
+  `DOCKERHUB_TOKEN`, plus the built-in `GITHUB_TOKEN` (`packages: write`) for GHCR.
 
 ---
 
@@ -165,6 +199,9 @@ scrollbar properties, `text-wrap: balance/pretty`, and a `prefers-reduced-motion
 | Build | `make build` | typecheck + bundle OK |
 | API smoke | `make demo` | 6 assertions |
 | Browser E2E | `make e2e` | 8 assertions |
+| Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | no stray files, no injection surface, forbidden extras stay forbidden |
+| Image | `docker build -t loop:dev .` then `/healthz` and `/` | 200 with `layers`; console HTML served from the image |
+| Release | `release.yml` on `release: published` | tags appear only after the amd64 smoke passes |
 
 `make demo` asserts consent, orchestration + dual gate + render, scope denial on write,
 revocation, allowlist removal and health. `make e2e` asserts console load, consent,
@@ -188,6 +225,9 @@ This is a PoC, not a production deployment:
   recorded in the runbook.
 - Keycloak end-to-end is verified manually; automated E2E runs in `dev` mode.
 - No rate limiting, audit rotation or external log shipping.
+- The image is a demo posture: no tailcat (`e2e_encrypted=false`), `dev` authorization by
+  default, MCP port not published. The arm64 layer is produced under QEMU and has not been
+  smoke-tested on a native arm64 host.
 - The web guidance CLI needs Node >= 22; on a Node 20-only host retrieval and scanning are
   unavailable and only the written rules in `docs/web-guidance.md` apply.
 - Fallback branches for `closedby`, missing `popover` and missing View Transitions have been

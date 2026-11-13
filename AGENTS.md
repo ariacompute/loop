@@ -53,7 +53,7 @@ scripts/        bootstrap.sh、run-demo.sh、stop-demo.sh、demo.py、demo.sh、
 deploy/keycloak/ realm-loop.json
 docs/           architecture / protocol / security / runbook / web-guidance
 .mwgrc          modern-web-guidance 特性门控（项目级，入库）
-Dockerfile、docker-compose.yml、.github/workflows/{ci,release}.yml
+Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}.yml
 ```
 
 依赖方向：`config` 被所有层只读；`mcp.guard` 是唯一做双门判定的地方；
@@ -88,6 +88,20 @@ Dockerfile、docker-compose.yml、.github/workflows/{ci,release}.yml
 - A2UI Python 包不可安装：降级为内置最小 Transport 子集，
   「UI 即数据、强校验、白名单、零代码执行」四条硬约束不变。
 - 容器镜像不带 tailcat，因此默认就是显式不安全回环；要真实 E2E 需挂载二进制并关闭开关。
+
+### 交付与镜像
+- 镜像必须自带前端产物（`/app/web/dist`）并以非 root（uid 10001）运行；
+  `HEALTHCHECK` 只判 HTTP 200，不得把 `ok=false` 当启动失败（不安全隧道下是预期值）。
+- 构建上下文由 `.dockerignore` 收口：`.git`、`.venv`、`web/node_modules`、`web/dist`、
+  `keys/`、`bin/`、`artifacts/`、`.mwg` 一律不进上下文；白名单与审计目录在镜像内重建。
+- 监听地址只走 `LOOP_HOST`：宿主默认 `127.0.0.1`，镜像显式 `0.0.0.0`；
+  禁止在代码里硬编码可被容器改写的绑定地址。
+- 发布 tag 必须来自 release tag（`<version>` / `latest` / `sha-<7 位提交>`），
+  不得回退 Dockerfile 的 `dev` 哨兵；`latest` 只能由最新一次发布写入（`concurrency: release`）。
+- 推镜像前必须先 amd64 落地冒烟：`/healthz` 有响应且首页是控制台；
+  冒烟失败时 registry 里不得出现任何 tag。
+- CI 全部 job 只读、不接触 secret；发布只用 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`
+  与内置 `GITHUB_TOKEN`（GHCR 需 `packages: write`）。
 
 ### 前端约定（web guidance）
 - 前端权威指南是 `docs/web-guidance.md`，内容来自
@@ -124,7 +138,14 @@ make test          # pytest，期望 45 passed
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计与截图
+
+# 镜像（本地验证 / 发布同一条 Dockerfile）
+docker build -t loop:dev .                 # Node 22 构建前端 → python 3.12 + uv frozen
+docker run --rm -p 8000:8000 loop:dev      # 容器内 LOOP_HOST=0.0.0.0；隧道为不安全回环
 ```
+
+CI 与发布不新增 make 目标：`.github/workflows/ci.yml` 直接复用上表的 ruff / pytest /
+`make build` 口径，`release.yml` 只在 GitHub Release 发布时构建镜像。
 
 ## 端口与环境变量
 
@@ -148,9 +169,14 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言（无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
-CI（`.github/workflows/ci.yml`）跑 ruff / pytest / web build + `mwg:scan` / policy 四个 job；
-发布（`release.yml`）先 amd64 冒烟 `/healthz` 与控制台首页，再推 DockerHub + GHCR 多架构。
+CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、
+`web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`policy`
+（凭据/本地状态不入库、`web/src` 零代码执行、A2UI `extra="forbid"`）。
+发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
+与控制台首页，通过后再推 DockerHub（`<user>/loop`）与 GHCR（`ghcr.io/ariacompute/loop`）
+的 `linux/amd64,linux/arm64` 镜像。
 
 ## 改动守则
 

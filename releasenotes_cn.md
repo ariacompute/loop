@@ -123,12 +123,42 @@
 - `make demo` 走真实 HTTP/SSE：同意、委派、双门、撤销、白名单移除全链路。
 - `make e2e` 驱动真实浏览器：同意、流式渲染、交互回传、撤销后拒绝；
   无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
-- 容器镜像：多阶段构建（Node 22 构建前端 → python 3.12 + `uv sync --frozen`），
-  非 root（uid 10001），健康检查只判 HTTP 200。镜像**有意不含 tailcat**，
-  因此运行显式不安全回环并标注 `e2e_encrypted=false`。
-- CI 门禁：`ruff check`、`pytest -q`、`tsc --noEmit && vite build` 与 `mwg:scan`，
-  外加仓库硬约定 policy job。发布只在 amd64 冒烟（`/healthz` 与控制台首页）通过后，
-  才推 DockerHub 与 GHCR 多架构镜像。
+- 容器镜像：多阶段构建（Node 22 构建 `web/dist` → python 3.12 按 `uv.lock` 执行
+  `uv sync --frozen`），非 root（uid 10001），健康检查只判 HTTP 200。
+  `/app/src/loop` 与 `/app/web/dist` 保持 `app.py` 推导静态目录所需的相对位置，
+  因此控制台由 API 直接托管，无需额外配置。
+- 监听地址：`LOOP_HOST` 在宿主机默认 `127.0.0.1`，镜像内为 `0.0.0.0`，
+  端口映射可用且不放宽本机姿态。对外端口：8000（API + 控制台）、
+  9100（MCP，默认不对外映射）。
+镜像仓库与 tag —— 版本号取自 release tag，绝不回退 Dockerfile 默认值：
+
+| Registry | 镜像 | tag |
+| --- | --- | --- |
+| DockerHub | `docker.io/<DOCKERHUB_USERNAME>/loop` | `<version>` / `latest` / `sha-<commit>` |
+| GHCR | `ghcr.io/ariacompute/loop` | `<version>` / `latest` / `sha-<commit>` |
+
+- 镜像**有意不含 tailcat**，因此运行显式不安全回环并标注 `e2e_encrypted=false`；
+  把真实二进制挂到 `/app/bin/tailcat` 并清掉 `LOOP_ALLOW_INSECURE_TUNNEL` 即恢复
+  WireGuard E2E。授权层同理默认 `dev` 以便离线演示，接 Keycloak 时覆盖
+  `LOOP_AUTH_MODE` / `LOOP_KC_URL`。
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
+
+# 真实 WireGuard E2E：挂载二进制并把降级开关关回去
+docker run --rm -p 8000:8000 \
+  -v "$PWD/bin/tailcat:/app/bin/tailcat:ro" \
+  -e LOOP_ALLOW_INSECURE_TUNNEL=0 \
+  ghcr.io/ariacompute/loop:latest
+```
+
+- CI 四道并行门禁：`ruff check`、`pytest -q`、`npm ci` + `tsc --noEmit && vite build`
+  （附 `mwg:scan` 仅提示）、以及 policy job——凭据入库、`web/src` 出现注入面、
+  A2UI 缺少 `extra="forbid"` 都会直接失败。CI 不接触任何 secret。
+- 发布顺序：`release: published` → amd64 `load` 构建 → 容器冒烟（`/healthz` 含 `layers`、
+  `/` 渲染控制台标题）→ 才推 `linux/amd64,linux/arm64`。`concurrency: release`
+  保证 `:latest` 不被迟到的旧版本覆盖。所需配置：`DOCKERHUB_USERNAME`、
+  `DOCKERHUB_TOKEN`，GHCR 用内置 `GITHUB_TOKEN`（`packages: write`）。
 
 ---
 
@@ -143,6 +173,9 @@
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言 |
+| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、`extra="forbid"` 仍在 |
+| 镜像 | `docker build -t loop:dev .` 后打 `/healthz` 与 `/` | 200 且含 `layers`；控制台由镜像内产物提供 |
+| 发布 | `release.yml`（`release: published`） | 冒烟通过后才出现任何新 tag |
 
 `make demo` 断言：同意授权、编排 + 双门 + 渲染、写操作 scope 拒绝、撤销、
 白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染、
@@ -162,6 +195,8 @@
 - tailcat 引用仍是占位值（`pin-in-runbook`），需在 runbook 记录实测版本后替换。
 - Keycloak 全链路为人工验证；自动化 E2E 跑在 `dev` 模式。
 - 无速率限制、审计轮转与外部日志采集。
+- 镜像只是演示姿态：不带 tailcat（`e2e_encrypted=false`）、默认 `dev` 授权、
+  MCP 端口不对外映射；arm64 层由 QEMU 构建，未在原生 arm64 机器上冒烟。
 - 前端指南 CLI 需要 Node ≥ 22；只有 Node 20 的机器上检索与回扫不可用，
   此时只受 `docs/web-guidance.md` 的书面规则约束。
 - `closedby`、无 `popover`、无 View Transitions 三条回退分支目前只在 Chrome 实测，
