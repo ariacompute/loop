@@ -75,6 +75,16 @@ The renderer never evaluates strings: `A2UIComponent`s are validated against the
 prop whitelist before they enter state, and unknown kinds, extra props or dangling child
 references are rejected with a visible reason instead of being rendered.
 
+## Directory
+
+```
+src/loop/      backend (oauth / tailcat / a2a / a2ui / mcp)
+web/           frontend console (React + TS + Vite + Tailwind)
+tests/        pytest
+docs/          architecture / protocol / security / runbook / web-guidance
+scripts/       bootstrap / run-demo / stop-demo / demo / e2e / impeccable
+```
+
 ## Docs
 
 - [docs/architecture.md](docs/architecture.md) — layered design and data flow
