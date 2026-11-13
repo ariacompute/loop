@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 45 passed、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 175 passed（覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 8 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -97,8 +97,10 @@
 
 ## M7 — 验收、交付与文档
 
-35. [x] `tests/`：45 用例 —— `test_a2ui_schema.py` 10、`test_flow.py` 7、`test_guard.py` 5、
-    `test_pkce.py` 7、`test_tailcat.py` 7、`test_verifier.py` 9
+35. [x] `tests/`：175 用例、20 个文件、语句覆盖率 **100%**；覆盖全部模块与边界路径
+    （app 13 条路由 + SSE + `main()` 入口、runtime 四层装配、verifier/JWKS、oauth client、
+    mcp 双门、tailcat 二进制探测与隧道、a2ui schema/generator/catalog、a2a specialist、
+    config 校验、errors、audit、session、pkce）
 36. [x] `scripts/demo.py`（+ `demo.sh`）：API 级真实 HTTP/SSE 冒烟，6 项断言
 37. [x] `scripts/run-demo.sh` / `stop-demo.sh`：端口预检、Keycloak 可选等待、
     后端 + 前端 + 隧道启停，幂等
@@ -141,7 +143,7 @@
     `role="progressbar"`；`body::before` 固定渐变层替代 `background-attachment: fixed`
 54. [x] IME 安全：Composer 与 A2UI `Input` 改用原生表单隐式提交，删除拦截 Enter 的
     `keydown`（`mwg:scan` 发现的 1 处已修复，回扫 0 findings）
-55. [x] 回归验证：`make build` 通过、`mwg:scan` 0 findings、`pytest` 45 passed、
+55. [x] 回归验证：`make build` 通过、`mwg:scan` 0 findings、`pytest` 175 passed（覆盖率 100%）、
     `make demo` 6 项断言、Chrome（CDP）实测登录 → 渲染 → 通知 → 标签切换 → 详情
     对话框，控制台无报错；`make e2e` 在缺浏览器系统库时按既有逻辑 SKIP
 
@@ -167,8 +169,19 @@
     硬约定新增「交付与镜像」；`requirements.md` 新增 §6「容器与发布契约」（§6–§8 顺延为 §7–§9）；
     三部发布说明补镜像仓库/tag/端口与发布门禁
 64. [x] 同步验证：`uvx --from ruff==0.13.0 ruff check src tests scripts` 无告警、
-    `uv run pytest -q` 45 passed、`cd web && npm run build` 通过、两个 workflow 可被 YAML 解析
+    `uv run pytest -q` 175 passed（覆盖率 100%）、`cd web && npm run build` 通过、两个 workflow 可被 YAML 解析
     且 job 结构符合预期、`LOOP_HOST` 的默认/覆盖/非法值三条路径符合契约
+
+## M10 — 测试覆盖率加固（100%）
+
+65. [x] 全量补齐单测与集成测试：在原 6 个文件基础上新增 `test_app_routes.py`（13 条路由 + SSE +
+    `main()` 入口）、`test_runtime.py`、`test_verifier_extra.py`、`test_oauth_client.py`、
+    `test_mcp_server.py`、`test_tailcat_tunnel.py` / `test_tailcat_binary.py` / `test_address.py` /
+    `test_specialist.py` / `test_guard_extra.py` / `test_pkce_extra.py` / `test_audit.py` /
+    `test_session.py` / `test_config.py` / `test_errors.py`，套件由 45 例扩展至 **175 例**。
+66. [x] `pytest --cov=loop` 语句覆盖率 **100%**（1613 条语句，0 缺失）；`ruff check` 零告警。
+    清理 `config.py` 中一处**不可达**的冗余端口冲突校验（通用端口冲突循环已覆盖 `tc_port == mcp_port`
+    的相等情形），未放宽任何双门 / scope / A2UI 校验。
 
 > 说明：本地 `docker build` 只验证到「前端阶段完成、运行期依赖开始安装」——
 > 本机到 PyPI 的出网过慢（`cryptography` wheel 反复超时），完整镜像构建与冒烟由

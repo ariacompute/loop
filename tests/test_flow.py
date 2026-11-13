@@ -80,6 +80,20 @@ async def test_peer_removed_blocks_resources(runtime, issued) -> None:
     assert result["reason_code"] == "PEER_NOT_ALLOWED"
 
 
+async def test_write_note_succeeds_with_scope(runtime) -> None:
+    import json as _json
+
+    runtime.remove_peer(runtime.settings.agent_peer_key)
+    runtime.set_peers([runtime.settings.agent_peer_key])
+    issued = runtime.dev_provider.issue(scopes=("mcp:read", "mcp:write"))
+    peer = runtime.settings.agent_peer_key
+    result, events = await _run(runtime, "Write an ops note", issued["access_token"], peer)
+    assert result["ok"] is True
+    messages = [data for name, data in events if name.startswith("a2ui.")]
+    blob = _json.dumps(messages)
+    assert "Note written" in blob
+
+
 async def test_capability_must_be_declared(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
     empty_card = AgentCard(name="empty", description="no skills", endpoint="loop://empty")

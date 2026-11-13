@@ -234,7 +234,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **45 passed**（schema 10 / flow 7 / guard 5 / pkce 7 / tailcat 7 / verifier 9） |
+| 单元 + 集成 | `uv run pytest -q` | **175 passed（语句覆盖率 100%）**，分布于 20 个文件：app_routes 20 / verifier_extra 13 / tailcat_tunnel 12 / oauth_client 10 / verifier 9 / tailcat_binary 9 / flow 8 / config 8 / tailcat 7 / pkce 7 / mcp_server 7 / audit 6 / runtime 5 / guard 5 / address 5 / specialist 4 / guard_extra 4 / session 3 / pkce_extra 3 / errors 2 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |

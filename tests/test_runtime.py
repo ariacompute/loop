@@ -1,0 +1,75 @@
+"""Runtime construction (dev + keycloak), tunnel lifecycle and peer maintenance."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from loop.config import load_settings
+from loop.runtime import Runtime
+
+
+def _keycloak_env() -> dict[str, str]:
+    return {
+        "LOOP_AUTH_MODE": "keycloak",
+        "LOOP_ALLOW_INSECURE_TUNNEL": "1",
+        "LOOP_AUDIT_PATH": "/tmp/rt_audit.jsonl",
+        "LOOP_ALLOWED_PEERS_FILE": "/tmp/rt_peers.txt",
+        "LOOP_TC_PORT": "19200",
+        "LOOP_API_PORT": "18000",
+        "LOOP_WEB_PORT": "15173",
+        "LOOP_MCP_PORT": "19100",
+        "LOOP_KC_URL": "http://127.0.0.1:8081",
+        "LOOP_KC_REALM": "loop",
+        "LOOP_OAUTH_CLIENT_ID": "loop-agent",
+        "LOOP_OAUTH_SCOPES": "mcp:read",
+        "LOOP_TAILCAT_BIN": "./bin/tailcat",
+        "LOOP_TAILCAT_REF": "ref",
+        "LOOP_TAILCAT_VERSION_PREFIX": "tailcat",
+        "LOOP_PSK_ENV": "LOOP_PSK",
+        "LOOP_AGENT_PEER_KEY": "peer-rt",
+        "LOOP_WEB_ORIGIN": "http://127.0.0.1:15173",
+    }
+
+
+def test_build_keycloak(monkeypatch) -> None:
+    env = _keycloak_env()
+    monkeypatch.setattr("loop.config.os.environ", env)
+    settings = load_settings(env)
+    runtime = Runtime.build(settings)
+    assert runtime.dev_provider is None
+    assert runtime.verifier is not None
+    assert runtime.verifier.jwks_uri.endswith("/certs")
+
+
+def test_start_stop_tunnel(runtime) -> None:
+    endpoint = runtime.start_tunnel()
+    assert endpoint.startswith("127.0.0.1:")
+    assert runtime.tunnel.health() is True
+    runtime.stop_tunnel()
+    assert runtime.tunnel.mode == "closed"
+
+
+def test_mcp_url_and_layer_health(runtime) -> None:
+    assert runtime.mcp_url == f"http://127.0.0.1:{runtime.settings.tc_port}/mcp"
+    layers = runtime.layer_health()
+    assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp"}
+
+
+def test_reload_peers(runtime, tmp_path) -> None:
+    peer_file = Path(runtime.settings.allowed_peers_file)
+    peer_file.parent.mkdir(parents=True, exist_ok=True)
+    peer_file.write_text("peerAA\npeerBB\n", encoding="utf-8")
+    result = runtime.reload_peers()
+    assert set(result) == {"peerAA", "peerBB"}
+    assert runtime.allowed_peers == ["peerAA", "peerBB"]
+
+
+def test_api_app_serves(runtime) -> None:
+    from loop.app import create_api_app
+
+    app = create_api_app(runtime)
+    client = TestClient(app)
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/api/catalog").json()["components"]

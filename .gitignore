@@ -35,3 +35,4 @@ artifacts/*
 # ---- os ----
 .DS_Store
 Thumbs.db
+.coverage

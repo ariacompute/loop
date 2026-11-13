@@ -189,8 +189,6 @@ def _validate(settings: Settings) -> None:
         raise LoopError(
             CONFIG_INVALID, f"LOOP_AUTH_MODE must be keycloak or dev, got {settings.auth_mode!r}", 500
         )
-    if settings.tc_port == settings.mcp_port:
-        raise LoopError(CONFIG_INVALID, "tailcat local port must not equal the MCP port", 500)
 
 
 _DOTENV_LOADED = False

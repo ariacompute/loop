@@ -122,7 +122,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
@@ -131,6 +131,9 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / `extra="forbid"` | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
+
+Python 测试套件现已扩到 **20 个文件、175 用例、语句覆盖率 100%** 🧪（原 45 例 / 76%）：
+模块、路由、错误分支与 `loop` 入口全部覆盖，安全不变量一个都没松 🔒
 
 额外还有一次真人（其实是无头）浏览器实测 🕵️：登录 → 编排 → 通知浮层弹出并自动消失 →
 审计页 `aria-current` → 原生详情对话框开、`Esc` 关，控制台 `errors: []`。

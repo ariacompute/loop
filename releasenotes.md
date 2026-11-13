@@ -193,7 +193,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 45 passed |
+| Tests | `uv run pytest -q` | 175 passed (100% statement coverage) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Build | `make build` | typecheck + bundle OK |
@@ -207,6 +207,10 @@ docker run --rm -p 8000:8000 \
 revocation, allowlist removal and health. `make e2e` asserts console load, consent,
 streamed metrics render, interaction round-trip, four-quadrant table, revocation toast,
 UI losing authorization and `auth.revoked=true`.
+
+The Python test suite now counts **175 tests across 20 files with 100% statement
+coverage** (up from 45 tests / 76%): every module, route, error branch and the
+`loop` entrypoint is exercised, with no security invariant relaxed.
 
 An additional browser pass (Chrome 157 over CDP) covered consent, orchestration, the
 popover notification opening and auto-dismissing, the audit tab's `aria-current`, the

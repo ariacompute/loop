@@ -167,7 +167,7 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
@@ -180,6 +180,9 @@ docker run --rm -p 8000:8000 \
 `make demo` 断言：同意授权、编排 + 双门 + 渲染、写操作 scope 拒绝、撤销、
 白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染、
 交互回传、四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
+
+Python 测试套件现已扩展为 **20 个文件、175 用例、语句覆盖率 100%**（原 45 例 / 76%）：
+全部模块、路由、错误分支与 `loop` 入口均被覆盖，且未放宽任何安全不变量。
 
 另有一次浏览器实测（Chrome 157 经 CDP）覆盖：同意授权、发起编排、通知浮层弹出与
 自动关闭、审计页 `aria-current`、原生详情对话框打开与 `Esc` 关闭，控制台无报错。
