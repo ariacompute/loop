@@ -1,0 +1,170 @@
+"""运行时装配：把四层组件组装成一个可启动的 Runtime。"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .a2a import AgentCard, Orchestrator, SpecialistAgent, orchestrator_card, specialist_card
+from .a2ui import ALLOWED_COMPONENTS
+from .audit import AuditLog
+from .config import Settings, load_settings
+from .mcp import Guard, new_tunnel_token
+from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
+from .session import PendingStore, SessionStore
+from .tailcat import TailcatTunnel, TunnelSpec, load_allowed_peers, locate
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Runtime:
+    settings: Settings
+    audit: AuditLog
+    verifier: TokenVerifier
+    dev_provider: DevAuthProvider | None
+    sessions: SessionStore
+    pending: PendingStore
+    guard: Guard
+    tunnel: TailcatTunnel
+    orchestrator: Orchestrator
+    specialist: SpecialistAgent
+    orchestrator_card: AgentCard
+    specialist_card: AgentCard
+    tunnel_token: str
+    allowed_peers: list[str]
+    started_at: float
+
+    # ---- 构造 ----
+    @classmethod
+    def build(cls, settings: Settings | None = None) -> "Runtime":
+        settings = settings or load_settings()
+        audit = AuditLog(settings.audit_path)
+
+        peers = list(load_allowed_peers(settings.allowed_peers_file))
+        if settings.agent_peer_key not in peers:
+            peers.append(settings.agent_peer_key)
+
+        revoked = RevocationRegistry()
+        dev_provider: DevAuthProvider | None = None
+        if settings.is_dev_auth:
+            dev_provider = DevAuthProvider(issuer=settings.issuer, audience=settings.audience)
+            verifier = TokenVerifier(
+                issuer=settings.issuer,
+                audience=settings.audience,
+                keys_loader=dev_provider.keys,
+                revoked=revoked,
+            )
+            log.info("授权模式：dev（进程内签发 + 本地验签，重启失效）")
+        else:
+            verifier = TokenVerifier(
+                issuer=settings.issuer,
+                audience=settings.audience,
+                jwks_uri=settings.jwks_uri,
+                revoked=revoked,
+            )
+            log.info("授权模式：keycloak（%s）", settings.issuer)
+
+        guard = Guard(verifier, peers, audit=audit, required_scope=settings.required_scope)
+        tunnel_token = settings.tunnel_token or new_tunnel_token()
+
+        spec = TunnelSpec(
+            address=os.environ.get("LOOP_TC_ADDRESS", ""),
+            allowed_peers=tuple(peers),
+            psk_env=settings.psk_env,
+            local_port=settings.tc_port,
+            upstream_host="127.0.0.1",
+            upstream_port=settings.mcp_port,
+        )
+        tunnel = TailcatTunnel(
+            spec,
+            binary_path=locate(settings),
+            allow_insecure=settings.allow_insecure_tunnel,
+        )
+
+        expert_card = specialist_card()
+        specialist = SpecialistAgent(
+            expert_card,
+            mcp_url=f"http://127.0.0.1:{settings.tc_port}/mcp",
+            peer_key=settings.agent_peer_key,
+            tunnel_token=tunnel_token,
+        )
+        conductor_card = orchestrator_card()
+        orchestrator = Orchestrator(
+            card=conductor_card,
+            specialist=specialist,
+            specialist_card=expert_card,
+            audit=audit,
+        )
+
+        return cls(
+            settings=settings,
+            audit=audit,
+            verifier=verifier,
+            dev_provider=dev_provider,
+            sessions=SessionStore(),
+            pending=PendingStore(),
+            guard=guard,
+            tunnel=tunnel,
+            orchestrator=orchestrator,
+            specialist=specialist,
+            orchestrator_card=conductor_card,
+            specialist_card=expert_card,
+            tunnel_token=tunnel_token,
+            allowed_peers=peers,
+            started_at=time.time(),
+        )
+
+    # ---- 生命周期 ----
+    def start_tunnel(self) -> str:
+        return self.tunnel.start()
+
+    def stop_tunnel(self) -> None:
+        self.tunnel.close()
+
+    # ---- 网络门白名单维护 ----
+    def set_peers(self, peers: list[str]) -> None:
+        self.allowed_peers = list(peers)
+        self.guard.set_allowed_peers(peers)
+        target = Path(self.settings.allowed_peers_file)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(peers) + "\n", encoding="utf-8")
+
+    def remove_peer(self, peer: str) -> tuple[str, ...]:
+        remaining = [item for item in self.allowed_peers if item != peer]
+        self.set_peers(remaining)
+        return tuple(remaining)
+
+    def reload_peers(self) -> tuple[str, ...]:
+        peers = list(load_allowed_peers(self.settings.allowed_peers_file))
+        self.allowed_peers = peers
+        self.guard.set_allowed_peers(peers)
+        return tuple(peers)
+
+    # ---- 观测 ----
+    @property
+    def mcp_url(self) -> str:
+        return f"http://127.0.0.1:{self.settings.tc_port}/mcp"
+
+    def layer_health(self) -> dict[str, object]:
+        return {
+            "auth": {
+                "ok": self.dev_provider is not None or bool(self.settings.jwks_uri),
+                "mode": self.settings.auth_mode,
+            },
+            "network": {"ok": self.tunnel.health(), **self.tunnel.status()},
+            "orchestration": {
+                "ok": bool(self.orchestrator_card.skills),
+                "agent": self.orchestrator_card.name,
+                "skills": [skill.id for skill in self.orchestrator_card.skills],
+            },
+            "a2ui": {"ok": True, "components": list(ALLOWED_COMPONENTS)},
+            "mcp": {
+                "ok": True,
+                "allowed_peers": len(self.guard.allowed_peers),
+                "required_scope": self.settings.required_scope,
+            },
+        }

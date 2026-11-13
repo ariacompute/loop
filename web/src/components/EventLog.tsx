@@ -1,0 +1,94 @@
+import clsx from "clsx";
+import { ScrollText } from "lucide-react";
+import { AuditRecord } from "../api/client";
+
+const LAYER_CLASS: Record<string, string> = {
+  auth: "border-brand-indigo/40 bg-brand-indigo/10 text-brand-indigo",
+  network: "border-brand-violet/40 bg-brand-violet/10 text-brand-violet",
+  a2a: "border-brand-cyan/40 bg-brand-cyan/10 text-brand-cyan",
+  a2ui: "border-state-info/40 bg-state-info/10 text-state-info",
+  mcp: "border-state-warn/40 bg-state-warn/10 text-state-warn",
+};
+
+const DECISION_CLASS: Record<string, string> = {
+  allow: "text-state-ok",
+  deny: "text-state-deny",
+};
+
+function shortTime(ts: string): string {
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) {
+    return "--:--:--";
+  }
+  return date.toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+interface EventLogProps {
+  events: AuditRecord[];
+  expanded?: boolean;
+}
+
+export function EventLog({ events, expanded = false }: EventLogProps) {
+  return (
+    <section className="glass flex min-h-0 flex-col p-4">
+      <div className="flex items-center justify-between">
+        <div className="panel-title">
+          <ScrollText className="h-3.5 w-3.5 text-brand-cyan" />
+          事件与校验日志
+        </div>
+        <span className="font-mono text-[10px] text-slate-500">{events.length} 条</span>
+      </div>
+
+      <div
+        className={clsx(
+          "mt-3 flex flex-col gap-1.5 overflow-y-auto pr-1",
+          expanded ? "max-h-[560px]" : "max-h-[300px]"
+        )}
+      >
+        {events.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-slate-500">
+            暂无事件。完成一次授权或编排后，这里会出现脱敏审计记录。
+          </p>
+        ) : (
+          events.map((event) => (
+            <article
+              key={`${event.seq}-${event.action}`}
+              className="animate-fadeUp rounded-lg border border-white/[0.06] bg-ink-950/40 px-2.5 py-2"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-slate-500">{shortTime(event.ts)}</span>
+                <span
+                  className={clsx(
+                    "rounded border px-1.5 py-px font-mono text-[9.5px] uppercase",
+                    LAYER_CLASS[event.layer] ?? "border-white/10 bg-white/[0.04] text-slate-400"
+                  )}
+                >
+                  {event.layer}
+                </span>
+                <span className={clsx("text-[10px] font-medium", DECISION_CLASS[event.decision] ?? "text-slate-400")}>
+                  {event.decision}
+                </span>
+                <span className="ml-auto truncate font-mono text-[9.5px] text-slate-500">
+                  {event.reason_code}
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-[11.5px] text-slate-200">{event.action}</span>
+                <span className="truncate font-mono text-[10px] text-slate-500" title={event.subject}>
+                  {event.subject}
+                </span>
+              </div>
+              {event.detail && Object.keys(event.detail).length > 0 ? (
+                <div className="mt-1 truncate font-mono text-[9.5px] text-slate-600">
+                  {Object.entries(event.detail)
+                    .map(([key, value]) => `${key}=${String(value)}`)
+                    .join(" · ")}
+                </div>
+              ) : null}
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}

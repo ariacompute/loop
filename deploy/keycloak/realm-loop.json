@@ -1,0 +1,95 @@
+{
+  "realm": "loop",
+  "enabled": true,
+  "displayName": "Loop PoC",
+  "displayNameHtml": "<div class=\"kc-logo-text\"><span>Loop Security PoC</span></div>",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "accessTokenLifespanForImplicitFlow": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "offlineSessionIdleTimeout": 2592000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["zh-CN", "en"],
+  "defaultLocale": "zh-CN",
+  "clients": [
+    {
+      "clientId": "loop-agent",
+      "name": "Loop Agent (public, PKCE)",
+      "description": "代表用户访问 MCP 资源的公开客户端，强制 PKCE S256",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "consentRequired": true,
+      "redirectUris": [
+        "http://127.0.0.1:8000/callback",
+        "http://localhost:8000/callback"
+      ],
+      "webOrigins": [
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:8000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:5173/*"
+      },
+      "defaultClientScopes": [
+        "openid",
+        "profile",
+        "email",
+        "mcp:read"
+      ],
+      "optionalClientScopes": [
+        "mcp:write"
+      ]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "mcp:read",
+      "description": "读取 MCP 资源（只读）",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "读取 Loop MCP 资源（只读，不含写入）"
+      }
+    },
+    {
+      "name": "mcp:write",
+      "description": "写入 MCP 资源（本 PoC 故意不默认授予，用于越权断言）",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true",
+        "consent.screen.text": "写入 Loop MCP 资源（危险，需显式授予）"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Developer",
+      "email": "alice@loop.local",
+      "attributes": {
+        "team": ["engineering"]
+      }
+    }
+  ]
+}
