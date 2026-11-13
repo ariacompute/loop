@@ -1,11 +1,49 @@
-# loop（中文说明）
+<div align="center">
+<a name="readme-top"></a>
 
-**Agent OAuth + tailcat + A2A + A2UI — 端到端安全 PoC。**
+# loop
 
-`loop` 把四层能力串成一条可观察的交互闭环，并验证唯一的安全不变量：
+**Agent OAuth + tailcat + A2A + A2UI — 端到端 Agent 安全框架。**
+
+四层能力，一条可观察的交互闭环，一个安全不变量：资源只有在**网络门**且
+**授权门**同时通过时才可访问。
+
+[English](./README.md) · **简体中文** · [发布页][releases] · [Issue][issues]
+
+[![][badge-release]][releases] [![][badge-ci]][ci] [![][badge-license]][license]
+<br/>
+[![][badge-stars]][stars] [![][badge-forks]][forks] [![][badge-docker]][docker]
+</div>
+
+<details>
+<summary><kbd>Table of contents</kbd></summary>
+
+#### TOC
+
+**上手**
+
+- [✨ 功能](#-功能)
+
+**构建与发布**
+
+- [⌨️ 开发](#-开发)
+- [🧪 测试](#-测试)
+- [📦 发布](#-发布)
+
+**治理**
+
+- [📝 许可证](#-许可证)
+- [🤝 工程约定](#-工程约定)
+
+</details>
+
+`loop` 把四层能力——授权层（Agent OAuth）、网络层（tailcat）、编排层（A2A）、
+呈现层（A2UI）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
 
 > 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
 > **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
+
+## ✨ 功能
 
 | 层 | 技术 | 职责 |
 | --- | --- | --- |
@@ -14,41 +52,70 @@
 | 编排层 | A2A（Agent Card / Task） | 能力发现与委派 |
 | 呈现层 | A2UI 最小子集 | UI 即数据、schema 校验、组件白名单、零代码执行 |
 
-```
-Browser (React + TS)
-  └─ A2UI renderer  ←SSE──  API (FastAPI)
-                              └─ Orchestrator (A2A) → Specialist
-                                                        └─ tunnel (tailcat) → MCP server
-                                                                                └─ Guard: network ∧ auth
-```
+- **双门访问控制**——网络门（peer 公钥位于 tailcat `--allow` 白名单）与授权门
+  （令牌合法、未撤销、具备所需 scope）必须**同时**通过；任一失效即拒绝。因此
+  令牌泄露但不在白名单、或公钥在白名单却无合法令牌，都无法越权访问资源。
+- **本地令牌验签**——JWKS 300s TTL 缓存，`kid` 未命中强制刷新一次；签名、`iss`、
+  `aud`、`exp`/`iat`、scope 与 `jti` 撤销表全部在校验范围内，通过后才放行。
+- **按 scope 委派**——默认只申请 `mcp:read`；`mcp:write` 仅用于演示「scope 不足即拒绝」
+  的负例。能力由 Agent Card 的能力白名单约束。
+- **A2UI，零代码执行**——组件与属性命中组件/属性白名单才进入状态；未知组件、
+  额外字段或悬空子引用在应用前即被拒绝并给出可见原因。渲染端零 `eval`、
+  零 `dangerouslySetInnerHTML`，只把字符串当文本节点。
+- **显式、可观察的降级**——缺少 tailcat 二进制或 Keycloak 时，退回进程内 dev 签发方
+  与不安全回环隧道，但仅在显式开启时生效（`LOOP_AUTH_MODE=dev`、
+  `LOOP_ALLOW_INSECURE_TUNNEL=1`）。降级出现在 `/api/status` 中，安全语义**不会**被放宽。
 
-## 快速开始
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## ⌨️ 开发
+
+前置依赖：Python 3.12 + [uv](https://docs.astral.sh/uv/)、Node 20，以及可选的
+[Keycloak](https://www.keycloak.org/) 容器（固定 tag）。
 
 ```bash
 make setup     # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
 make up        # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
-make demo      # API 级端到端冒烟（真实 HTTP/SSE）
-make test      # pytest：175 个用例（覆盖率 100%），含双门安全断言
-make e2e       # 浏览器流程：同意 → 流式渲染 → 双门负例 → 撤销
-make down
+make build     # tsc --noEmit && vite build（仅前端）
 ```
-
-控制台：<http://127.0.0.1:5173>
-
-### 离线模式
 
 没有 Keycloak 或没有 tailcat 二进制时仍可完整演示：
 
 ```bash
 export LOOP_AUTH_MODE=dev              # 进程内 HS256 签发，验签/scope/撤销均为真实判定
 export LOOP_ALLOW_INSECURE_TUNNEL=1    # 使用回环代理，状态显示 e2e_encrypted=false
-make demo
+make up                                # 后端（API :8000 + MCP :9100 + 隧道）+ Vite 开发服务器（:5173）
 ```
 
-降级始终是**显式**的：出现在 `/api/status` 与控制台网络面板中；
-双门、scope、撤销等安全语义**不会**被放宽。
+控制台：<http://127.0.0.1:5173>。降级始终是**显式**的：出现在 `/api/status` 与控制台的
+网络面板中；双门、scope、撤销等安全语义**不会**被放宽。
 
-## 断言清单
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 🧪 测试
+
+```bash
+make test        # pytest：175 个用例，覆盖率 100%，含双门安全断言
+make demo        # API 级端到端冒烟（真实 HTTP/SSE，6 项断言）
+make e2e         # 浏览器流程：同意 → 流式渲染 → 双门负例 → 撤销（12 项断言）
+make impeccable  # 前端渲染检查（源码扫描；可选实时渲染扫描）
+```
+
+`make e2e` 用真实 Chromium 跑通整条控制台流程，并通过 UI 端到端验证安全模型。若缺少
+浏览器或必要的系统库，脚本会打印 **SKIP** 并以 0 退出；设置 `LOOP_E2E_STRICT=1` 可将其
+转为硬失败。失败时写入 `artifacts/e2e-console.png`。离线环境变量（`LOOP_AUTH_MODE=dev`、
+`LOOP_ALLOW_INSECURE_TUNNEL=1`）同样适用于浏览器流程——只替换签发方与网络底座，双门、
+scope 与撤销判定不变。
+
+### 断言清单
 
 | 场景 | 期望 |
 | --- | --- |
@@ -60,63 +127,11 @@ make demo
 | 未知组件 / 额外字段 / 非法属性 | A2UI schema 拒绝 |
 | Agent Card 未声明该 skill | 拒绝 `CAPABILITY_DENIED` |
 
-## 浏览器 E2E
+### 前端渲染检查
 
-`make e2e` 用真实 Chromium 跑通整条控制台流程，并通过 UI 端到端验证安全模型。
-它需要先启动整套服务（`make up`）并一次性安装浏览器：
-
-```bash
-playwright-cli install-browser     # 首次：下载 Chromium
-make up                          # 后端（API + MCP + 隧道）+ Vite 开发服务器
-make e2e                         # 同意 → 流式渲染 → 双门负例 → 撤销
-```
-
-若缺少浏览器或必要的系统库，脚本会打印 **SKIP** 并以 0 退出；设置 `LOOP_E2E_STRICT=1`
-可将其转为硬失败。失败时写入 `artifacts/e2e-console.png`。离线环境变量
-（`LOOP_AUTH_MODE=dev`、`LOOP_ALLOW_INSECURE_TUNNEL=1`）同样适用于浏览器流程——
-只替换签发方与网络底座，双门、scope 与撤销判定不变。
-
-12 项断言覆盖：控制台加载、授权完成、指标流式渲染（含指标行）、双门徽标 allow、
-流式的「重新采集」交互、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
-审计四象限、撤销提示、UI 失去授权、后端 `auth.revoked=true` 且含 `mcp:read`。
-
-## 控制台
-
-深色玻璃拟态控制台包含两个页面，顶栏状态灯直接映射四层健康与双门结果：
-
-| 页面 | 内容 |
-| --- | --- |
-| 链路控制台 | 授权范围与令牌倒计时、隧道/白名单信息、AgentCard 能力、编排时间线、意图输入、A2UI 渲染画布、双门矩阵、脱敏事件流 |
-| 授权与审计 | 逐条 scope「能做什么 / 不能做什么」、撤销与会话控制、四象限双校验用例、只读审计时间线 |
-
-渲染端零 `eval`、零 `dangerouslySetInnerHTML`：只把字符串当文本节点，组件与属性命中
-白名单才渲染，未知组件或额外字段在应用消息前即被拒绝。
-
-## 目录
-
-```
-src/loop/     后端（oauth / tailcat / a2a / a2ui / mcp）
-web/          前端控制台（React + TS + Vite + Tailwind）
-tests/        pytest
-docs/         架构 / 协议 / 安全 / runbook / web-guidance
-scripts/      bootstrap / run-demo / stop-demo / demo / e2e / impeccable
-```
-
-## 文档
-
-- [docs/architecture.md](docs/architecture.md) — 分层设计与数据流
-- [docs/protocol.md](docs/protocol.md) — A2UI 传输子集、SSE 事件、Agent Card
-- [docs/security.md](docs/security.md) — 四层边界、威胁模型、审计字段
-- [docs/runbook.md](docs/runbook.md) — 版本固定、端口、排错
-- [docs/web-guidance.md](docs/web-guidance.md) — 前端权威指南（来自
-  [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)），
-  先 `make web-guidance` 接入，再用 `npm --prefix web run mwg:search -- "<用例>"` 检索
-
-## 前端渲染检查
-
-loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查器，与 modern-web-guidance 互补。
-`web/DESIGN.md` 与 `web/.impeccable/config.json` 把控制台刻意的高密度、深色、品牌青/紫设计系统
-登记为契约，使检查只报真实缺陷，而非把刻意的美学当问题。
+loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查器，与 modern-web-guidance
+互补。`web/DESIGN.md` 与 `web/.impeccable/config.json` 把控制台刻意的高密度、深色、品牌青/紫
+设计系统登记为契约，使检查只报真实缺陷，而非把刻意的美学当问题。
 
 - `make impeccable` — 源码扫描（无需浏览器）
 - `make impeccable URL=http://localhost:5174` — 同时跑实时渲染扫描
@@ -126,6 +141,90 @@ loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查�
 初次渲染扫描报告 50 条问题：6 处真实的 `low-contrast` 缺陷（`text-slate-500` → `text-slate-400`）
 已修复，其余 44 处由 `web/.impeccable/config.json` 中的设计系统契约认可。
 
-## 许可证
+<div align="right">
 
-MIT © 2026 Aria Compute
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 📦 发布
+
+loop 以单个容器镜像交付。本地构建即可体验生产打包：
+
+```bash
+docker build -t loop:dev .                 # Node 22 构建前端 → python 3.12 + uv frozen
+docker run --rm -p 8000:8000 loop:dev      # 容器内 LOOP_HOST=0.0.0.0；隧道为不安全回环
+```
+
+镜像必须自带前端产物（`/app/web/dist`）并以非 root（uid 10001）运行；其 `HEALTHCHECK`
+只判 HTTP 200，绝不会把 `ok=false` 当启动失败（不安全隧道下是预期值）。
+[`.github/workflows/release.yml`](.github/workflows/release.yml) 仅在 GitHub Release 发布时
+构建并推送镜像，发布 tag 必须来自 release tag（`<version>` / `latest` / `sha-<7>`）。
+推镜像前必须先 amd64 落地冒烟：`/healthz` 有响应且首页是控制台；冒烟失败时 registry 里
+不得出现任何 tag。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 📝 许可证
+
+MIT.
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 🤝 工程约定
+
+本仓库遵循 Harness Engineering：
+
+- [`AGENTS.md`](AGENTS.md)：Agent 工程上下文入口与目录索引
+- [`requirements.md`](requirements.md)：需求规格（功能边界 / 异常 / 验收，人审后编码）
+- [`task.md`](task.md)：实施清单
+
+更详细的参考在 [`docs/`](docs) 下：
+
+- [docs/architecture.md](docs/architecture.md) — 分层设计与数据流
+- [docs/protocol.md](docs/protocol.md) — A2UI 传输子集、SSE 事件、Agent Card
+- [docs/security.md](docs/security.md) — 四层边界、威胁模型、审计字段
+- [docs/runbook.md](docs/runbook.md) — 版本固定、端口、排错
+- [docs/web-guidance.md](docs/web-guidance.md) — 前端权威指南（来自
+  [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)）
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+---
+
+<div align="center">
+
+Copyright © 2026 [ariacompute][org]. <br/>
+This project is [MIT](./LICENSE) licensed.
+
+</div>
+
+<!-- LINK GROUP -->
+
+[org]: https://github.com/ariacompute
+[releases]: https://github.com/ariacompute/loop/releases
+[issues]: https://github.com/ariacompute/loop/issues
+[ci]: https://github.com/ariacompute/loop/actions/workflows/ci.yml
+[stars]: https://github.com/ariacompute/loop/stargazers
+[forks]: https://github.com/ariacompute/loop/network/members
+[license]: ./LICENSE
+[docker]: https://github.com/ariacompute/loop/blob/main/Dockerfile
+[badge-release]: https://img.shields.io/github/v/release/ariacompute/loop?labelColor=black&style=flat-square
+[badge-ci]: https://img.shields.io/github/actions/workflow/status/ariacompute/loop/ci.yml?labelColor=black&style=flat-square
+[badge-license]: https://img.shields.io/github/license/ariacompute/loop?labelColor=black&style=flat-square
+[badge-stars]: https://img.shields.io/github/stars/ariacompute/loop?labelColor=black&style=flat-square
+[badge-forks]: https://img.shields.io/github/forks/ariacompute/loop?labelColor=black&style=flat-square
+[badge-docker]: https://img.shields.io/badge/Docker-image-151515?labelColor=black&style=flat-square&logo=docker
+[back-to-top]: https://img.shields.io/badge/-BACK_TO_TOP-151515?style=flat-square
