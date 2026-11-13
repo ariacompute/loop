@@ -24,6 +24,9 @@
   支持撤销令牌、移除白名单对端、登出。
 - **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、容器镜像、CI 门禁、
   中英文档与发布说明。
+- **前端指南**：以 `GoogleChrome/modern-web-guidance` 作为 `web/` 的唯一权威指南
+  （遥测关闭、离线检索、`.mwgrc` 门控实验特性），并据此采用原生
+  `dialog` / `popover` / View Transitions / `content-visibility` 等平台能力。
 
 ### 1.2 范围外（明确不做）
 
@@ -175,6 +178,15 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
   前端按 `id` 做 keyed patch，避免整树重渲染。
 - **前端硬约束**：零 `eval` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
   只有白名单组件、白名单属性会被渲染；e2e 选择器契约不可破坏。
+- **前端指南契约**：写 `web/` 前先 `mwg:search` → `mwg:retrieve`，改完跑 `mwg:scan`
+  （期望 0 findings）；实验特性（`.mwgrc` 双开）必须能力检测 + 渐进增强 + 同步回退，
+  且不得让默认演示链路依赖需注册的 Origin Trial token。
+- **可访问性与输入正确性**：原生模态不得手写 `role="dialog"` / 焦点陷阱 / `inert`；
+  通知用 `popover` + `role="status"`；所有文本输入必须 IME 安全（表单隐式提交，
+  禁止在 `keydown` 里直接拦截 Enter）；动效同时尊重系统 `prefers-reduced-motion`
+  与手动开关。
+- **前端工具的降级**：指南 CLI 需 Node ≥ 22，缺失时 `scripts/mwg.sh` 只打印降级提示，
+  **不得**阻断 `make setup` / `make build` / CI 的主链路。
 - **依赖方向**：`config` 被只读；`mcp.guard` 是唯一双门实现；业务层不直接拼 tailcat 命令。
 - **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计与截图）。
 
@@ -184,6 +196,8 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
 | 单元 + 集成 | `uv run pytest -q` | **45 passed**（schema 10 / flow 7 / guard 5 / pkce 7 / tailcat 7 / verifier 9） |
+| 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
+| 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
 | 浏览器 E2E | `make e2e` | **8 项断言**：控制台加载、授权、流式渲染、交互回传、四象限、撤销提示、撤销后失权、`revoked=true` |
@@ -198,3 +212,7 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
 - 单机演示用回环代理或本机 tailcat，两端的网络隔离强度弱于真实跨机部署。
 - `mcp:write` 只用于演示「scope 不足即拒绝」的负例，默认不授予。
 - 审计写入为同步追加，未做轮转与外部采集。
+- 指南 CLI 需要 Node ≥ 22（主链路只需 20）；本机没有更高版本时只能降级为文档约定，
+  检索与回扫不可用。
+- `closedby`、`popover`、View Transitions 等新特性的回退分支目前只做过 Chrome 实测，
+  WebKit / Firefox 依赖人工回归。

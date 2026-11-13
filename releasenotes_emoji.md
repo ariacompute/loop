@@ -60,10 +60,32 @@
 - 🧮 **授权与审计**：每条 scope 能做什么 / 不能做什么、撤销与移除对端、
   四象限用例、只读审计时间线。
 - ✨ **渐进渲染**：组件一条条淡入，按 `id` 增量 patch，尊重「减少动效」偏好。
+- 🪟 **原生浮层当家**：通知是 `popover`（进 top layer、真入退场、`role="status"`），
+  事件详情是原生 `<dialog>`（焦点浏览器管、`Esc`/遮罩可关），切页跑 `startViewTransition`。
+- 🚀 **屏幕外先不算**：长列表用 `content-visibility` 延迟渲染，倒计时改 `scaleX` 合成层。
+- ⌨️ **输入法友好**：意图输入走真实 `<form>`，中文选词时敲回车不会把半截话发出去。
 
 ---
 
-## 🧰 七、工程与交付
+## 🧠 七、前端 Web 指南
+
+- 📚 **指南即规范**：`web/` 的权威指南是
+  [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)，
+  落地成 `docs/web-guidance.md`，`AGENTS.md` 只留指针和硬约束。
+- 🔌 **离线可查**：Agent Skill + 本地 CLI，embedding + BM25 全离线，不要网络不要 Key；
+  所有入口强制 `DISABLE_TELEMETRY=1`，检索词不出本机。
+- ⚙️ **一条命令接入**：仓库根 `.mwgrc` 管特性开关（Origin Trial 与不稳定特性双开），
+  `mwg:search` / `mwg:retrieve` / `mwg:scan` 三个脚本负责用，
+  `make web-guidance` 负责装；skill 落到 `.mwg/skills/` 且不进版本库。
+- 🧩 **Node 版本不打架**：指南 CLI 要 Node ≥ 22，主链路只要 20；`scripts/mwg.sh`
+  自己去找（环境变量 → `node` → nvm → `/usr/local/n`），找不到就降级提示，
+  绝不把 `make setup` / `make build` 带崩。
+- 🧪 **实验特性有门槛**：Baseline 优先；新 API 必须**能力检测 + 渐进增强 + 同步回退**，
+  要注册 Origin Trial token 的别进默认演示链路。
+
+---
+
+## 🧰 八、工程与交付
 
 - ⚙️ `make setup / up / demo / test / build / e2e / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
@@ -76,22 +98,31 @@
 
 ---
 
-## 📊 八、验收成绩单
+## 📊 九、验收成绩单
 
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
 | 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
+| 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言 |
 
+额外还有一次真人（其实是无头）浏览器实测 🕵️：登录 → 编排 → 通知浮层弹出并自动消失 →
+审计页 `aria-current` → 原生详情对话框开、`Esc` 关，控制台 `errors: []`。
+
 ---
 
-## ⚠️ 九、先说清楚
+## ⚠️ 十、先说清楚
 
 - 🧠 会话与撤销表在内存里，重启就忘。
 - 🖥️ 单机演示，回环代理或本机 tailcat，隔离强度不如真实跨机。
 - 📌 tailcat 引用还是占位值 `pin-in-runbook`，测好了要写进 runbook。
 - 🔬 Keycloak 全链路人工验证，自动化 E2E 跑在 `dev` 模式。
 - 🧯 没有速率限制、审计轮转与外部采集——PoC 就是 PoC，别拿去上生产。
+- 🐢 指南 CLI 要 Node ≥ 22，只有 Node 20 的机器上检索和回扫用不了，
+  这时就只剩 `docs/web-guidance.md` 的书面规矩在管你。
+- 🧪 `closedby`、无 `popover`、无 View Transitions 三条回退分支只在 Chrome 上试过，
+  WebKit / Firefox 还得人工回归一遍。

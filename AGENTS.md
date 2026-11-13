@@ -52,6 +52,7 @@ scripts/        bootstrap.sh、run-demo.sh、stop-demo.sh、demo.py、demo.sh、
                 e2e-flow.js、e2e.sh、mwg.sh、mwg-bootstrap.sh
 deploy/keycloak/ realm-loop.json
 docs/           architecture / protocol / security / runbook / web-guidance
+.mwgrc          modern-web-guidance 特性门控（项目级，入库）
 Dockerfile、docker-compose.yml、.github/workflows/{ci,release}.yml
 ```
 
@@ -102,6 +103,14 @@ Dockerfile、docker-compose.yml、.github/workflows/{ci,release}.yml
   `table tbody tr` 结构）；只允许追加 `aria-*`、`enterkeyhint` 等语义属性。
 - 样式优先复用 `index.css` 的 `glass` / `chip` / `btn-*` / `field`，不引入新设计 token
   与新的重依赖。
+- 工具链：指南 CLI 需要 **Node ≥ 22**，主链路只需 Node 20；`scripts/mwg.sh` 自动解析
+  （`LOOP_MWG_NODE` → `node` → nvm → `/usr/local/n`），解析失败只降级提示，
+  绝不阻断 `make setup` / `make build`。所有入口强制 `DISABLE_TELEMETRY=1`。
+- 已采纳的原生能力（改这些地方时不要退回手写实现）：`<dialog>` 事件详情、
+  `popover="manual"` 全局通知、`startViewTransition` 视图切换、
+  `content-visibility` 长列表延迟渲染（仅首屏之外条目）、表单隐式提交（IME 安全）、
+  `scaleX` 进度条。每一处都必须保留不支持时的同步回退分支。
+- 不新增条件之外的 polyfill：确需时先能力检测，再动态 `import()`。
 
 ## 常用命令
 
@@ -134,6 +143,8 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
 | 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
+| 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言（无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |

@@ -93,15 +93,51 @@ A dark, glassmorphic control console renders live layer state from `/api/status`
   allowlist size, AgentCard capabilities, orchestration timeline, intent composer,
   A2UI canvas, dual-gate matrix, redacted event stream.
 - **Consent & audit**: per-scope "allows / denies", session and revocation controls,
-  four-quadrant dual-gate table, read-only audit timeline.
+  four-quadrant dual-gate table, read-only audit timeline, plus a per-event detail view.
 - Components stream in incrementally and patch by `id`; reduced-motion preferences are
   respected and `view-transition` is used as progressive enhancement.
+- Platform-native chrome: notifications are a native `popover` (top layer, real entry and
+  exit transitions, `role="status"`), event details open in a native `<dialog>` with
+  browser-provided focus containment and `Esc`/backdrop dismissal, and tab switches run
+  inside `startViewTransition`.
+- Long event lists defer off-screen rows with `content-visibility`, and the composer
+  submits through a real `<form>` so IME composition no longer sends half-converted text.
 
 ---
 
-## 5. Operations & Delivery
+## 5. Web Guidance
 
-- `make setup / up / demo / test / build / e2e / down / clean` — idempotent by design.
+`web/` is governed by [`GoogleChrome/modern-web-guidance`](https://github.com/GoogleChrome/modern-web-guidance),
+adopted as the single authoritative frontend guidance:
+
+- Form: an **agent skill plus a local CLI**, with offline embedding + BM25 retrieval — no
+  network, no API key. Every entry point forces `DISABLE_TELEMETRY=1`.
+- Wiring: `.mwgrc` at the repo root is the only feature gate (origin trials and volatile
+  single-engine features are both enabled); `modern-web-guidance` is a pinned devDependency
+  with `mwg:search` / `mwg:retrieve` / `mwg:scan` / `mwg:list` scripts;
+  `scripts/mwg-bootstrap.sh` links the bundled skill into `.mwg/skills/` and
+  `make web-guidance` runs it end to end.
+- Runtime: the CLI needs Node >= 22 while the rest of the project only needs Node 20, so
+  `scripts/mwg.sh` resolves a suitable runtime (`LOOP_MWG_NODE`, `node`, nvm, `/usr/local/n`)
+  and degrades to a warning instead of breaking `make setup` / `make build`.
+- Policy: Baseline first. Experimental guidance may be adopted only with feature detection,
+  progressive enhancement and a **synchronous** fallback that matches the previous
+  behaviour; APIs that need a registered origin trial token never enter the demo path.
+- Normative doc: `docs/web-guidance.md` (workflow, fallback requirements, forbidden
+  patterns, e2e selector contract); `AGENTS.md` only carries the pointer and hard rules.
+
+Adopted in this release: native `dialog` / `popover` overlays, same-document view
+transitions, `content-visibility` deferral for off-screen rows, IME-safe implicit form
+submission, a composited `scaleX` countdown bar with `role="progressbar"`, standard
+scrollbar properties, `text-wrap: balance/pretty`, and a `prefers-reduced-motion` baseline.
+
+---
+
+## 6. Operations & Delivery
+
+- `make setup / web-guidance / up / demo / test / build / e2e / down / clean` — idempotent
+  by design; `web-guidance` stays out of `setup` so a restricted registry or Node 20 host
+  cannot block the main path.
 - `make up` starts Keycloak (optional), the tunnel, the API/MCP services and the Vite dev
   server; occupied ports fail fast instead of silently shifting the OAuth callback.
 - `make demo` drives real HTTP/SSE through consent, delegation, dual gate, revocation and
@@ -118,12 +154,14 @@ A dark, glassmorphic control console renders live layer state from `/api/status`
 
 ---
 
-## 6. Verification
+## 7. Verification
 
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
 | Tests | `uv run pytest -q` | 45 passed |
+| Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
+| Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Build | `make build` | typecheck + bundle OK |
 | API smoke | `make demo` | 6 assertions |
 | Browser E2E | `make e2e` | 8 assertions |
@@ -133,9 +171,13 @@ revocation, allowlist removal and health. `make e2e` asserts console load, conse
 streamed metrics render, interaction round-trip, four-quadrant table, revocation toast,
 UI losing authorization and `auth.revoked=true`.
 
+An additional browser pass (Chrome 157 over CDP) covered consent, orchestration, the
+popover notification opening and auto-dismissing, the audit tab's `aria-current`, the
+native modal detail dialog opening and closing on `Esc`, and an empty console error log.
+
 ---
 
-## 7. Known Limits
+## 8. Known Limits
 
 This is a PoC, not a production deployment:
 
@@ -146,3 +188,7 @@ This is a PoC, not a production deployment:
   recorded in the runbook.
 - Keycloak end-to-end is verified manually; automated E2E runs in `dev` mode.
 - No rate limiting, audit rotation or external log shipping.
+- The web guidance CLI needs Node >= 22; on a Node 20-only host retrieval and scanning are
+  unavailable and only the written rules in `docs/web-guidance.md` apply.
+- Fallback branches for `closedby`, missing `popover` and missing View Transitions have been
+  exercised on Chrome only; WebKit and Firefox still need manual regression.

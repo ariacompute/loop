@@ -2,7 +2,8 @@
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
 > 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 45 passed、
-> `make build` 通过、`make demo` 6 项断言、`make e2e` 8 项断言。
+> `npm --prefix web run mwg:scan` 0 findings、`make build` 通过、`make demo` 6 项断言、
+> `make e2e` 8 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -114,6 +115,31 @@
 46. [x] `docs/web-guidance.md` + `scripts/mwg*.sh` + `.mwgrc`：modern-web-guidance 检索接入，
     实验特性能力检测 + 渐进增强
 
+## M8 — 前端现代 Web 指南（modern-web-guidance）
+
+47. [x] `.mwgrc`：`allowOriginTrials` / `allowVolatileFeatures` 双开；`web/package.json`
+    锁定 `modern-web-guidance` devDependency，新增 `mwg:search` / `mwg:retrieve` /
+    `mwg:scan` / `mwg:list` / `mwg:bootstrap`
+48. [x] `scripts/mwg.sh` + `scripts/mwg-bootstrap.sh`：解析 Node ≥ 22（`LOOP_MWG_NODE` →
+    `node` → nvm → `/usr/local/n`），强制 `DISABLE_TELEMETRY=1`，skill 落到 `.mwg/skills/`；
+    `make web-guidance` 独立成目标，失败只降级、不进 `setup` 主链路
+49. [x] `docs/web-guidance.md` 作为唯一权威指南；`AGENTS.md` / `requirements.md` /
+    `README*.md` 全部指向它，并写明 e2e 选择器契约与特性门控策略
+50. [x] `web/src/components/Toast.tsx`：原生 `popover="manual"` + `@starting-style` /
+    `allow-discrete` / `overlay` 入退场，`role="status"`，无 popover 时退化为固定定位卡片
+51. [x] `web/src/components/EventDetailDialog.tsx`：原生 `<dialog showModal>`，
+    `closedby="any"` + 指针坐标回退，Esc / 遮罩关闭，不写 `role="dialog"` 与焦点陷阱
+52. [x] `web/src/lib/view-transition.ts`：`withViewTransition` 能力检测 + `flushSync`；
+    系统 `prefers-reduced-motion` 与手动开关取并集，缺失时同步切换
+53. [x] 性能与输入：事件行第 7 条起 `content-visibility: auto` +
+    `contain-intrinsic-size: none auto 3.75rem`；倒计时改 `transform: scaleX()` +
+    `role="progressbar"`；`body::before` 固定渐变层替代 `background-attachment: fixed`
+54. [x] IME 安全：Composer 与 A2UI `Input` 改用原生表单隐式提交，删除拦截 Enter 的
+    `keydown`（`mwg:scan` 发现的 1 处已修复，回扫 0 findings）
+55. [x] 回归验证：`make build` 通过、`mwg:scan` 0 findings、`pytest` 45 passed、
+    `make demo` 6 项断言、Chrome（CDP）实测登录 → 渲染 → 通知 → 标签切换 → 详情
+    对话框，控制台无报错；`make e2e` 在缺浏览器系统库时按既有逻辑 SKIP
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
@@ -122,3 +148,7 @@
 - [ ] `mcp:write` 的完整写入演示（现仅用于 scope 负例）
 - [ ] 审计轮转、外部采集与速率限制
 - [ ] 用官方 `a2a-sdk` / `a2ui` 包替换内置最小实现（接口已收敛，替换面集中在 `a2a/`、`a2ui/`）
+- [ ] 前端新特性的多引擎回归：`closedby` 回退、无 `popover`、无 View Transitions
+      三条降级分支目前只有 Chrome 实测，需补 WebKit / Firefox 手工或矩阵化验证
+- [ ] 需要注册的 Origin Trial 特性（`.mwgrc` 已放开检索）尚未纳入默认演示链路，
+      接入时须先确认无 token 也能跑通 `make demo` 与 `make e2e`

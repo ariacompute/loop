@@ -79,14 +79,45 @@
 - **链路控制台**：四层徽章、同意范围、令牌倒计时、隧道模式与白名单规模、
   AgentCard 能力、编排时间线、意图编排器、A2UI 渲染画布、双门矩阵、脱敏事件流。
 - **授权与审计**：逐条 scope「能做什么 / 不能做什么」、撤销与会话控制、
-  四象限双校验用例、只读审计时间线。
+  四象限双校验用例、只读审计时间线，以及逐条事件的详情查看。
 - 组件渐进流入并按 `id` 增量 patch；遵循减少动效偏好，`view-transition` 作为渐进增强。
+- 交互改用平台原生能力：通知是原生 `popover`（进入 top layer、真有入退场过渡、
+  `role="status"`），事件详情用原生 `<dialog>`（焦点由浏览器限制，`Esc` 与遮罩可关），
+  主视图切换跑在 `startViewTransition` 里。
+- 长事件列表对屏幕外条目延迟渲染（`content-visibility`），意图输入走真实 `<form>`
+  隐式提交，输入法合成期的回车不再误发送。
 
 ---
 
-## 五、工程与交付
+## 五、前端 Web 指南
 
-- `make setup / up / demo / test / build / e2e / down / clean`，全部幂等可重复执行。
+`web/` 的权威指南是
+[`GoogleChrome/modern-web-guidance`](https://github.com/GoogleChrome/modern-web-guidance)：
+
+- 形态：**Agent Skill + 本地 CLI**，离线 embedding + BM25 检索，不需要网络与 API Key；
+  所有入口强制 `DISABLE_TELEMETRY=1`。
+- 接入：仓库根 `.mwgrc` 是唯一特性开关（Origin Trial 与不稳定单引擎特性双开）；
+  `modern-web-guidance` 以锁定版本进入 devDependency，提供 `mwg:search` /
+  `mwg:retrieve` / `mwg:scan` / `mwg:list`；`scripts/mwg-bootstrap.sh` 把随包 skill
+  链到 `.mwg/skills/`，由 `make web-guidance` 一键完成。
+- 运行时：指南 CLI 需要 Node ≥ 22，而主链路只需 Node 20；`scripts/mwg.sh` 依次解析
+  `LOOP_MWG_NODE` / `node` / nvm / `/usr/local/n`，解析失败只降级提示，
+  **不阻断** `make setup` 与 `make build`。
+- 策略：Baseline 优先。实验特性只有在**能力检测 + 渐进增强 + 与旧行为等价的同步回退**
+  三者齐备时才允许采纳；需要注册 Origin Trial token 的 API 不进默认演示链路。
+- 规范：`docs/web-guidance.md`（工作流、回退清单、禁止事项、e2e 选择器契约）；
+  `AGENTS.md` 只放指针与硬性约定，避免多处重复描述。
+
+本版采纳：原生 `dialog` / `popover`、同文档视图过渡、屏幕外条目 `content-visibility`
+延迟渲染、IME 安全的表单隐式提交、`scaleX` 合成层倒计时进度条（`role="progressbar"`）、
+标准滚动条属性、`text-wrap: balance/pretty`，以及 `prefers-reduced-motion` 基线。
+
+---
+
+## 六、工程与交付
+
+- `make setup / web-guidance / up / demo / test / build / e2e / down / clean`，全部幂等可重复执行；
+  `web-guidance` 刻意不进 `setup`，registry 受限或只有 Node 20 时不会卡住主链路。
 - `make up` 拉起 Keycloak（可选）、隧道、API/MCP 服务与 Vite 开发服务器；
   端口被占用时直接失败，避免 vite 静默换端口导致 OAuth 回调跳错应用。
 - `make demo` 走真实 HTTP/SSE：同意、委派、双门、撤销、白名单移除全链路。
@@ -101,12 +132,14 @@
 
 ---
 
-## 六、验收
+## 七、验收
 
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
 | 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
+| 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 8 项断言 |
@@ -115,9 +148,12 @@
 白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染、
 交互回传、四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
+另有一次浏览器实测（Chrome 157 经 CDP）覆盖：同意授权、发起编排、通知浮层弹出与
+自动关闭、审计页 `aria-current`、原生详情对话框打开与 `Esc` 关闭，控制台无报错。
+
 ---
 
-## 七、已知限制
+## 八、已知限制
 
 这是 PoC，不是生产部署：
 
@@ -126,3 +162,7 @@
 - tailcat 引用仍是占位值（`pin-in-runbook`），需在 runbook 记录实测版本后替换。
 - Keycloak 全链路为人工验证；自动化 E2E 跑在 `dev` 模式。
 - 无速率限制、审计轮转与外部日志采集。
+- 前端指南 CLI 需要 Node ≥ 22；只有 Node 20 的机器上检索与回扫不可用，
+  此时只受 `docs/web-guidance.md` 的书面规则约束。
+- `closedby`、无 `popover`、无 View Transitions 三条回退分支目前只在 Chrome 实测，
+  WebKit / Firefox 仍需人工回归。
