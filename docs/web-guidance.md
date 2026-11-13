@@ -85,10 +85,17 @@ npm --prefix web run mwg:scan                       # 旧式写法回扫
 - 禁止为「现代化的写法」引入新的重依赖（已有 `clsx` / `lucide-react` / `tailwindcss-animate`
   之外的 UI 库不新增）；优先用平台能力。
 - 禁止无条件加载 polyfill。确需 polyfill 时先能力检测，再动态 `import()`。
-- 禁止改动 e2e 契约：页面标题 `Loop 安全智能体控制台`、`input[aria-label="意图输入"]`、
-  以及 `发起授权` / `重新采集` / `授权与审计` / `撤销令牌` / `链路控制台` 的角色名与可见文案，
-  和 `table tbody tr` 的结构。只允许**追加**语义属性（`aria-current`、`enterkeyhint`、
-  `aria-live`、`autofocus` 等）。
+- 禁止改动 e2e 契约（选择器契约，缺浏览器时 `make e2e` 打印 SKIP）：页面标题
+  `Loop Security Agent Console`、`input[aria-label="意图输入"]`、以及以下角色名 /
+  可见文案——`Start authorization`(link)、`Start orchestration`(submit)、
+  `Collect again`(A2UI Button)、`Auth & audit`(nav)、`Revoke token`(审计页) /
+  `Revoke all authorization now`(授权卡)、`Link console`(nav)、
+  `Remove allow-listed peer`(button)，和 `table tbody tr` 的结构。只允许**追加**
+  语义属性（`aria-current`、`enterkeyhint`、`aria-live`、`autofocus` 等）。
+  e2e 断言集（见 `scripts/e2e-flow.js`）：控制台加载 → 授权完成 → 只读指标渲染
+  （含指标行）→ 双门徽标 allow → 交互反馈下一轮 → 写操作 SCOPE_DENIED 且徽标 deny
+  → 读操作恢复 allow → 移除对端后 PEER_NOT_ALLOWED 且徽标 deny → 审计四象限 4 行
+  → 撤销令牌 → UI 失去授权 → 后端 status 标记 revoked 且含 mcp:read。
 - 禁止把 token / PSK / 公钥明文写进 DOM、日志或错误提示。
 
 ## 6. 提交前自检
@@ -97,5 +104,5 @@ npm --prefix web run mwg:scan                       # 旧式写法回扫
 npm --prefix web run mwg:scan     # 旧式写法回扫
 npm --prefix web run build        # tsc --noEmit && vite build
 make test                         # 后端四层断言不受影响
-make e2e                          # 授权→渲染→交互→撤销（无浏览器时打印 SKIP）
+make e2e                          # 授权→渲染→交互→双门负例→撤销（无浏览器时打印 SKIP）
 ```

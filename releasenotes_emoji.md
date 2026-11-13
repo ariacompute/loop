@@ -56,7 +56,7 @@
 
 - 🌌 **深色玻璃拟态**：顶栏四层状态灯，一个眼神看清哪层在喘气。
 - 🧵 **链路控制台**：scope 徽章、令牌倒计时、隧道模式、AgentCard、编排时间线、
-  意图输入、A2UI 画布、双门矩阵、脱敏事件流。
+  意图输入、A2UI 画布、双门矩阵（徽标实时反映最近一次判定 allow/deny）、脱敏事件流。
 - 🧮 **授权与审计**：每条 scope 能做什么 / 不能做什么、撤销与移除对端、
   四象限用例、只读审计时间线。
 - ✨ **渐进渲染**：组件一条条淡入，按 `id` 增量 patch，尊重「减少动效」偏好。
@@ -96,7 +96,7 @@
 - ⚙️ `make setup / up / demo / test / build / e2e / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
 - 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE。
-- 🎭 `make e2e`：8 项浏览器断言；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 🎭 `make e2e`：12 项浏览器断言（含双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与双门徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
   保持相对位置，控制台由 API 直接托管 📦
@@ -134,7 +134,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 8 项断言 |
+| 浏览器 E2E | `make e2e` | 12 项断言 |
 | 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / `extra="forbid"` | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |

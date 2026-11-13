@@ -105,8 +105,9 @@ playwright-cli install-browser      # 首次：安装 chromium
 make e2e                            # 授权 → 渲染 → 交互回传 → 撤销
 ```
 
-`make e2e` 断言 8 项（控制台加载、授权完成、资源指标渲染、交互回传、四象限、
-撤销提示、撤销后 UI 失去授权、后端 `revoked=true`），并输出
+`make e2e` 断言 12 项（控制台加载、授权完成、资源指标渲染（含指标行）、双门徽标
+allow、交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
+四象限、撤销提示、撤销后 UI 失去授权、后端 `revoked=true`），并输出
 `artifacts/e2e-console.png`。
 
 无浏览器或缺少系统库（如 `libnspr4.so`）时，脚本打印 **SKIP** 并以 0 退出；

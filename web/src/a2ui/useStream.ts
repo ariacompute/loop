@@ -24,6 +24,10 @@ export function useStream() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<DoneInfo | null>(null);
+  // Whether the most recent round ended in a denial. The GuardMatrix badge uses
+  // this so the live decision (e.g. SCOPE_DENIED / PEER_NOT_ALLOWED) is reflected,
+  // not just the static gate statuses.
+  const [denied, setDenied] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
 
   const stateRef = useRef<Map<string, A2UIComponent>>(new Map());
@@ -46,6 +50,7 @@ export function useStream() {
       setAudits([]);
       setDone(null);
       setError(null);
+      setDenied(false);
       setMessageCount(0);
       setRunning(true);
 
@@ -90,7 +95,9 @@ export function useStream() {
         if (typeof payload !== "string") {
           return;
         }
-        setDone(JSON.parse(payload) as DoneInfo);
+        const info = JSON.parse(payload) as DoneInfo;
+        setDone(info);
+        setDenied(info.ok === false);
         setRunning(false);
         source.close();
       });
@@ -162,5 +169,5 @@ export function useStream() {
 
   useEffect(() => () => closeSource(), [closeSource]);
 
-  return { components, audits, running, error, done, messageCount, start, send, reset };
+  return { components, audits, running, error, done, denied, messageCount, start, send, reset };
 }

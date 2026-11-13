@@ -20,7 +20,7 @@
 - **呈现层**：A2UI 最小 Transport 子集（create / update / delete），组件与属性白名单，
   `extra="forbid"`，流式增量下发；宿主逐条校验后以原生组件渲染。
 - **资源层**：MCP JSON-RPC 只读工具，所有调用经过唯一双门判定；写操作需 `mcp:write`（默认不授予）。
-- **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵、脱敏事件流，
+- **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵（徽标反映最近一次判定结果）、脱敏事件流，
   支持撤销令牌、移除白名单对端、登出。
 - **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、容器镜像、CI 门禁、
   中英文档与发布说明。
@@ -250,7 +250,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **8 项断言**：控制台加载、授权、流式渲染、交互回传、四象限、撤销提示、撤销后失权、`revoked=true` |
+| 浏览器 E2E | `make e2e` | **12 项断言**：控制台加载、授权、流式渲染（含指标行）、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、命中 `extra="forbid"` |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |

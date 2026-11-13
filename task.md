@@ -3,7 +3,7 @@
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
 > 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 175 passed（覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
-> `make e2e` 8 项断言。
+> `make e2e` 12 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -91,7 +91,7 @@
 32. [x] `web/src/a2ui/renderer.tsx`：白名单组件递归渲染（Card / Text / Button / Input / List），
     子组件缺失降级为可见提示，零 `eval` / `innerHTML`
 33. [x] `web/src/App.tsx` 与 `components/`：双页切换、顶栏四层徽章、授权与身份卡、
-    编排时间线、意图编排器、双门矩阵、脱敏事件流、审计页四象限、撤销/移除对端/登出
+    编排时间线、意图编排器、双门矩阵（徽标反映最近一次判定）、脱敏事件流、审计页四象限、撤销/移除对端/登出
 34. [x] 深色玻璃拟态主题（`index.css` + `tailwind.config.js`）、减少动效偏好、
     `view-transition` 渐进增强
 
@@ -104,8 +104,8 @@
 36. [x] `scripts/demo.py`（+ `demo.sh`）：API 级真实 HTTP/SSE 冒烟，6 项断言
 37. [x] `scripts/run-demo.sh` / `stop-demo.sh`：端口预检、Keycloak 可选等待、
     后端 + 前端 + 隧道启停，幂等
-38. [x] `scripts/e2e-flow.js` + `e2e.sh`：Playwright 8 项断言，缺浏览器时 SKIP，
-    `LOOP_E2E_STRICT=1` 转硬失败
+38. [x] `scripts/e2e-flow.js` + `e2e.sh`：Playwright 12 项断言（含双门负例 SCOPE_DENIED /
+    PEER_NOT_ALLOWED 与双门徽标状态校验），缺浏览器时 SKIP，`LOOP_E2E_STRICT=1` 转硬失败
 39. [x] `Makefile`：`help/setup/sync/web-install/web-guidance/tailcat/up/demo/e2e/test/build/down/clean`
 40. [x] `docs/`：`architecture.md`、`protocol.md`、`security.md`、`runbook.md`、`web-guidance.md`
 41. [x] `README.md` / `README_cn.md`：产品总览、四层架构、快速开始、断言清单、文档导航

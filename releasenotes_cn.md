@@ -77,7 +77,7 @@
 深色玻璃拟态控制台，顶栏状态灯直接映射四层健康与双门结果：
 
 - **链路控制台**：四层徽章、同意范围、令牌倒计时、隧道模式与白名单规模、
-  AgentCard 能力、编排时间线、意图编排器、A2UI 渲染画布、双门矩阵、脱敏事件流。
+  AgentCard 能力、编排时间线、意图编排器、A2UI 渲染画布、双门矩阵（徽标实时反映最近一次判定 allow/deny）、脱敏事件流。
 - **授权与审计**：逐条 scope「能做什么 / 不能做什么」、撤销与会话控制、
   四象限双校验用例、只读审计时间线，以及逐条事件的详情查看。
 - 组件渐进流入并按 `id` 增量 patch；遵循减少动效偏好，`view-transition` 作为渐进增强。
@@ -183,14 +183,15 @@ docker run --rm -p 8000:8000 \
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 8 项断言 |
+| 浏览器 E2E | `make e2e` | 12 项断言 |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、`extra="forbid"` 仍在 |
 | 镜像 | `docker build -t loop:dev .` 后打 `/healthz` 与 `/` | 200 且含 `layers`；控制台由镜像内产物提供 |
 | 发布 | `release.yml`（`release: published`） | 冒烟通过后才出现任何新 tag |
 
 `make demo` 断言：同意授权、编排 + 双门 + 渲染、写操作 scope 拒绝、撤销、
-白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染、
-交互回传、四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
+白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染（含指标行）、
+双门徽标 allow、交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
+四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
 Python 测试套件现已扩展为 **20 个文件、175 用例、语句覆盖率 100%**（原 45 例 / 76%）：
 全部模块、路由、错误分支与 `loop` 入口均被覆盖，且未放宽任何安全不变量。

@@ -28,8 +28,8 @@ Browser (React + TS)
 make setup     # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
 make up        # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
 make demo      # API 级端到端冒烟（真实 HTTP/SSE）
-make test      # pytest：45 个用例，含五类安全断言
-make e2e       # 浏览器流程：同意 → 流式渲染 → 交互 → 撤销
+make test      # pytest：175 个用例（覆盖率 100%），含双门安全断言
+make e2e       # 浏览器流程：同意 → 流式渲染 → 双门负例 → 撤销
 make down
 ```
 
@@ -59,6 +59,26 @@ make demo
 | peer 移出白名单 | 拒绝 `PEER_NOT_ALLOWED` |
 | 未知组件 / 额外字段 / 非法属性 | A2UI schema 拒绝 |
 | Agent Card 未声明该 skill | 拒绝 `CAPABILITY_DENIED` |
+
+## 浏览器 E2E
+
+`make e2e` 用真实 Chromium 跑通整条控制台流程，并通过 UI 端到端验证安全模型。
+它需要先启动整套服务（`make up`）并一次性安装浏览器：
+
+```bash
+playwright-cli install-browser     # 首次：下载 Chromium
+make up                          # 后端（API + MCP + 隧道）+ Vite 开发服务器
+make e2e                         # 同意 → 流式渲染 → 双门负例 → 撤销
+```
+
+若缺少浏览器或必要的系统库，脚本会打印 **SKIP** 并以 0 退出；设置 `LOOP_E2E_STRICT=1`
+可将其转为硬失败。失败时写入 `artifacts/e2e-console.png`。离线环境变量
+（`LOOP_AUTH_MODE=dev`、`LOOP_ALLOW_INSECURE_TUNNEL=1`）同样适用于浏览器流程——
+只替换签发方与网络底座，双门、scope 与撤销判定不变。
+
+12 项断言覆盖：控制台加载、授权完成、指标流式渲染（含指标行）、双门徽标 allow、
+流式的「重新采集」交互、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
+审计四象限、撤销提示、UI 失去授权、后端 `auth.revoked=true` 且含 `mcp:read`。
 
 ## 控制台
 

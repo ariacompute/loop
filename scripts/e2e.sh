@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Browser end-to-end verification: consent auth -> streamed render -> interaction feedback -> reject after revocation.
+# Browser end-to-end verification: consent auth -> streamed render -> interaction feedback ->
+# two-gate state -> scope-denied (SCOPE_DENIED) -> recover -> peer-removed (PEER_NOT_ALLOWED)
+# -> audit matrix -> revocation -> lost authorization.
 #
 # Requires playwright-cli and a usable Chromium. If the environment lacks a browser or system
 # libraries, it prints SKIP and exits 0 by default (API-level assertions are covered by `make demo`);
@@ -26,6 +28,9 @@ skip() {
   exit 0
 }
 
+FLOW=""
+trap 'rm -f "$FLOW"' EXIT
+
 command -v playwright-cli >/dev/null || skip "playwright-cli not installed (npm i -g @playwright/cli)"
 
 curl -fsS "$API/healthz" >/dev/null 2>&1 || skip "backend not ready ($API/healthz)"
@@ -47,7 +52,7 @@ set +e
 RESULT="$(playwright-cli run-code "$(cat "$FLOW")" 2>&1)"
 CODE=$?
 set -e
-rm -f "$FLOW"
+
 printf '%s\n' "$RESULT"
 
 playwright-cli screenshot --filename=artifacts/e2e-console.png >/dev/null 2>&1 || true

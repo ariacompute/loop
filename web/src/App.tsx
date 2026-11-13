@@ -51,7 +51,7 @@ export default function App() {
   const reduceMotion = motionOff || systemReduceMotion;
 
   const { status, refresh } = useStatus(4000);
-  const { components, audits, running, error, start, send, reset, messageCount } = useStream();
+  const { components, audits, running, error, denied, start, send, reset, messageCount } = useStream();
 
   const authenticated = Boolean(status?.auth?.authenticated) && !status?.auth?.revoked;
 
@@ -198,7 +198,7 @@ export default function App() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <GuardMatrix status={status} rejected={Boolean(error)} />
+              <GuardMatrix status={status} rejected={Boolean(error) || denied} />
               <EventLog events={events.slice(0, 60)} />
             </div>
           </div>

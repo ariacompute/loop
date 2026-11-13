@@ -30,8 +30,8 @@ Browser (React + TS)
 make setup     # uv sync, npm install, prepare allowlist/PSK, build/probe tailcat
 make up        # Keycloak (optional) → backend (API + MCP + tunnel) → frontend
 make demo      # API-level end-to-end smoke over real HTTP/SSE
-make test      # pytest: 45 tests incl. five security assertions
-make e2e       # browser flow: consent → stream → interaction → revoke
+make test      # pytest: 175 tests (100% coverage) incl. dual-gate security assertions
+make e2e       # browser flow: consent → stream → both two-gate denials → revoke
 make down
 ```
 
@@ -61,6 +61,30 @@ network panel. Security semantics (dual gate, scope, revocation) are **not** rel
 | peer removed from allowlist | denied `PEER_NOT_ALLOWED` |
 | unknown component / extra field / arbitrary prop | rejected by A2UI schema |
 | skill not declared in Agent Card | denied `CAPABILITY_DENIED` |
+
+## Browser E2E
+
+`make e2e` drives a real Chromium through the full console flow and asserts the security
+model end to end through the UI. It needs the stack running (`make up`) and a one-time
+browser install:
+
+```bash
+playwright-cli install-browser     # first time only: download Chromium
+make up                          # backend (API + MCP + tunnel) + Vite dev server
+make e2e                         # consent → stream → both two-gate denials → revoke
+```
+
+If no browser or required system library is present, the script prints **SKIP** and exits 0;
+set `LOOP_E2E_STRICT=1` to turn that into a hard failure. On failure it writes
+`artifacts/e2e-console.png`. The same offline env (`LOOP_AUTH_MODE=dev`,
+`LOOP_ALLOW_INSECURE_TUNNEL=1`) works for the browser flow too — only the issuer and the
+network substrate are replaced; the dual gate, scope and revocation checks are unchanged.
+
+The 12 assertions cover: console load, authorization, streamed metrics render (with metric
+lines), the dual-gate badge reading `allow`, the streamed "Collect again" interaction, a
+write intent denied with `SCOPE_DENIED`, recovery to `allow`, a peer-removed request denied
+with `PEER_NOT_ALLOWED`, the four-quadrant audit matrix, the revocation toast, the UI losing
+authorization, and the backend reporting `auth.revoked=true` with `mcp:read`.
 
 ## Console
 

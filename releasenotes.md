@@ -91,7 +91,8 @@ A dark, glassmorphic control console renders live layer state from `/api/status`
 
 - **Loop console**: layer badges, consent scopes, token countdown, tunnel mode and
   allowlist size, AgentCard capabilities, orchestration timeline, intent composer,
-  A2UI canvas, dual-gate matrix, redacted event stream.
+  A2UI canvas, dual-gate matrix (badge reflects the last orchestration decision,
+  allow/deny), redacted event stream.
 - **Consent & audit**: per-scope "allows / denies", session and revocation controls,
   four-quadrant dual-gate table, read-only audit timeline, plus a per-event detail view.
 - Components stream in incrementally and patch by `id`; reduced-motion preferences are
@@ -154,8 +155,9 @@ reports real defects instead of the deliberate aesthetic. Run it with
 - `make demo` drives real HTTP/SSE through consent, delegation, dual gate, revocation and
   allowlist removal.
 - `make e2e` drives a real browser through consent, streaming render, interaction
-  round-trip and post-revocation denial; it prints SKIP when no browser is available and
-  `LOOP_E2E_STRICT=1` turns that into a failure.
+  round-trip, both two-gate denials (`SCOPE_DENIED` on a write intent, `PEER_NOT_ALLOWED`
+  after removing the allow-listed peer) and post-revocation denial; it prints SKIP when no
+  browser is available and `LOOP_E2E_STRICT=1` turns that into a failure.
 - Container image: multi-stage build (Node 22 builds `web/dist` → python 3.12 installs from
   `uv.lock` with `uv sync --frozen`), non-root uid 10001, healthcheck that only asserts
   HTTP 200. `/app/src/loop` and `/app/web/dist` keep the layout `app.py` derives the static
@@ -210,14 +212,16 @@ docker run --rm -p 8000:8000 \
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
 | Build | `make build` | typecheck + bundle OK |
 | API smoke | `make demo` | 6 assertions |
-| Browser E2E | `make e2e` | 8 assertions |
+| Browser E2E | `make e2e` | 12 assertions |
 | Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | no stray files, no injection surface, forbidden extras stay forbidden |
 | Image | `docker build -t loop:dev .` then `/healthz` and `/` | 200 with `layers`; console HTML served from the image |
 | Release | `release.yml` on `release: published` | tags appear only after the amd64 smoke passes |
 
 `make demo` asserts consent, orchestration + dual gate + render, scope denial on write,
 revocation, allowlist removal and health. `make e2e` asserts console load, consent,
-streamed metrics render, interaction round-trip, four-quadrant table, revocation toast,
+streamed metrics render (with metric lines), the dual-gate badge reading allow, interaction
+round-trip, a write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed
+request denied with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the
 UI losing authorization and `auth.revoked=true`.
 
 The Python test suite now counts **175 tests across 20 files with 100% statement

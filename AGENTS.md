@@ -141,7 +141,7 @@ make web-guidance  # 自检并接入现代 Web 指南（需 Node >= 22，失败�
 make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL 跑渲染扫描
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
 make demo          # API 级冒烟：6 项断言（真实 HTTP/SSE）
-make e2e           # 浏览器 E2E：8 项断言；无浏览器打印 SKIP
+make e2e           # 浏览器 E2E：12 项断言（含双门负例）；无浏览器打印 SKIP
 make test          # pytest，期望 175 passed（覆盖率 100%）
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
@@ -176,7 +176,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 8 项断言（无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 浏览器 E2E | `make e2e` | 12 项断言（无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
 CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、
