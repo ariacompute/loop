@@ -132,10 +132,11 @@ export function AuditPage({ status, events, onRevoke, onRemovePeer, onLogout, bu
               })}
             </div>
             <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
-              演示默认只申请 <span className="font-mono text-slate-400">mcp:read</span>（最小权限）。
-              <span className="font-mono text-slate-400"> a2a:invoke</span> 与
+              演示默认只申请 <span className="font-mono text-slate-400">mcp:read</span>（最小权限）；
+              委派动作由 AgentCard 能力白名单约束，
+              <span className="font-mono text-slate-400"> a2a:invoke</span> 是解释性条目。
               <span className="font-mono text-slate-400"> mcp:write </span>
-              仅在 <span className="font-mono text-slate-400">LOOP_OAUTH_SCOPES</span> 显式追加时才会出现在同意页。
+              需显式加入 <span className="font-mono text-slate-400">LOOP_OAUTH_SCOPES</span> 才会出现在同意页。
             </p>
           </div>
 

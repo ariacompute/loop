@@ -1,0 +1,200 @@
+# requirements.md — loop（Agent OAuth + tailcat + A2A + A2UI 端到端安全 PoC）
+
+> 功能边界 / 四层契约 / 双门不变量 / 接口与错误码 / 非功能约束 / 验收标准。
+> 当前实现对应 **M1（四层闭环）已全部落地**，逐项实施记录见 `task.md`。
+>
+> 渐进式披露：协议细节见 `docs/protocol.md`，安全模型见 `docs/security.md`，
+> 启动与排错见 `docs/runbook.md`，前端规则见 `docs/web-guidance.md`。
+> 本文件只固定「必须成立」的契约，不复述实现细节。
+
+## 1. 功能边界
+
+### 1.1 范围内
+
+- **授权层**：OIDC Authorization Code + PKCE（S256）+ `state` / `nonce` + 显式 scope；
+  支持 Keycloak 容器与进程内 `dev` 两种模式，两种模式的验签、scope、撤销判定完全一致。
+- **网络层**：以 tailcat 为唯一网络底座，`tc...` 地址带外交付、`--allow` 公钥白名单、
+  PSK 经环境变量注入；二进制缺失或版本不匹配时**硬错误**，除非显式允许不安全回环。
+- **编排层**：AgentCard 能力发现 → 按意图选择已声明 skill → 委派专家 Agent →
+  聚合结果；未声明能力返回 `CAPABILITY_DENIED`。
+- **呈现层**：A2UI 最小 Transport 子集（create / update / delete），组件与属性白名单，
+  `extra="forbid"`，流式增量下发；宿主逐条校验后以原生组件渲染。
+- **资源层**：MCP JSON-RPC 只读工具，所有调用经过唯一双门判定；写操作需 `mcp:write`（默认不授予）。
+- **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵、脱敏事件流，
+  支持撤销令牌、移除白名单对端、登出。
+- **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、容器镜像、CI 门禁、
+  中英文档与发布说明。
+
+### 1.2 范围外（明确不做）
+
+- 数据库 / 消息队列 / 服务发现 / 持久化会话：会话、PKCE 暂存、撤销表均为进程内内存。
+- 生产级 OAuth 加固：无 DPoP、无 token binding、无分布式撤销广播。
+- 生产级网络：不接自建 DERP、不做多机部署，单机用本地端口模拟两端。
+- 任意代码执行、插件化渲染、富文本 / HTML 注入。
+
+## 2. 四层契约
+
+### 2.1 授权层
+
+| 项 | 契约 |
+| --- | --- |
+| 授权端点 | `${LOOP_KC_URL}/realms/${LOOP_KC_REALM}/protocol/openid-connect/{auth,token,revoke,certs}` |
+| 客户端 | `loop-agent`，public client，PKCE `S256`，`consentRequired=true` |
+| scope | 默认只申请 `mcp:read`；`mcp:write` 需显式加入 `LOOP_OAUTH_SCOPES` |
+| 令牌 TTL | Keycloak `accessTokenLifespan=300`；dev 模式默认 300s |
+| 会话 | HttpOnly Cookie `loop_session`，服务端内存态，暂存 TTL 600s |
+| 校验项 | 签名（JWKS）、`iss`、`aud`、`exp`/`iat`、scope、`jti` 撤销表 |
+| JWKS 缓存 | TTL 300s，`kid` 未命中时强制刷新一次（支持轮换） |
+| 撤销 | 本地 `jti` 拒绝表 + 调用 Keycloak revoke；撤销后同令牌立即失效 |
+
+`dev` 模式使用进程内随机 HS256 密钥（`kid=loop-dev-key`），重启即失效；
+它只替换签发方，**不放松**验签、scope 与撤销语义。
+
+### 2.2 网络层
+
+| 项 | 契约 |
+| --- | --- |
+| 二进制定位 | `LOOP_TAILCAT_BIN`（默认 `./bin/tailcat`） |
+| 版本门禁 | `LOOP_TAILCAT_VERSION_PREFIX` 必须命中实际版本，否则 `TAILCAT_VERSION_MISMATCH` |
+| 白名单 | `LOOP_ALLOWED_PEERS_FILE` 一行一个公钥；运行期移除对端后立即拒绝 |
+| PSK | 只保存环境变量名（`LOOP_PSK_ENV`），值不入配置对象、不入日志 |
+| 隧道令牌 | 单机 PoC 由 MCP 侧额外校验 `X-Loop-Tunnel-Token`，证明请求来自隧道网关（不参与双门判定） |
+| 降级 | 缺失二进制且 `LOOP_ALLOW_INSECURE_TUNNEL=1` 时使用进程内回环代理，`e2e_encrypted=false` |
+| 状态 | `/api/status.network` 暴露 `mode`、`ready`、`local_endpoint`、`allowed_peers`、`e2e_encrypted` |
+
+### 2.3 编排层
+
+- AgentCard 是**唯一能力凭据**：`name`、`version`、`endpoint`、`capabilities`、
+  `required_scopes`、`skills[{id, name, required_scope}]`。
+- 编排器只能委派 Card 显式声明的 skill；未命中 → `CAPABILITY_DENIED`，
+  并同时以 A2UI `update` 与 `done` 告知前端。
+- 专家 Agent 调用资源时必须携带 `Authorization`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
+- 委派动作的授权由能力白名单约束，不额外做 token scope 判定；
+  控制台展示的 `a2a:invoke` 是解释性条目，不是可申请 scope。
+
+### 2.4 呈现层
+
+组件白名单（`src/loop/a2ui/catalog.py`，前端 `web/src/a2ui/transport.ts` 同源镜像）：
+
+| kind | 允许 props | 约束 |
+| --- | --- | --- |
+| `Card` | `title` `subtitle` `tone` | title ≤120，subtitle ≤240 |
+| `Text` | `text` `variant` `tone` | `text` 必填，≤2000 |
+| `Button` | `label` `action` `disabled` | label ≤60；action 仅小写字母/数字/`:_-.` |
+| `Input` | `label` `placeholder` `value` `name` `inputType` | 字符串 ≤200；`inputType ∈ text/number/password/email` |
+| `List` | `items` `ordered` | items ≤50，单项 ≤200 |
+
+- `tone ∈ neutral/info/success/warning/danger`；`variant ∈ body/caption/heading`。
+- 单条消息 ≤40 个组件；组件 `id` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`。
+- `seq` 严格递增；`create` 不得重复、`update`/`delete` 目标必须存在；
+  `children` 引用必须已存在或同消息声明；props 只允许标量/字符串数组。
+- 客户端拒绝整条消息而非部分应用，拒绝原因可见，surface 保持上一条合法状态。
+
+## 3. 双门安全不变量
+
+```
+allowed = network_gate AND auth_gate
+network_gate = peer_pubkey ∈ allowlist
+auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ scope 命中
+```
+
+- 唯一判定入口：`loop.mcp.guard.Guard.verify_request(peer_pubkey, bearer_token, required_scope)`；
+  其他模块不得另起分支重写该逻辑。
+- **Fail-Closed**：缺 peer、缺 token、scope 不足、已撤销、签名错误、iss/aud 错误
+  一律拒绝，且拒绝结果同样写审计。
+- 四象限（对应 `tests/test_guard.py`）：
+
+| token \ peer | 白名单内 | 白名单外 |
+| --- | --- | --- |
+| 合法且含 scope | 放行 | `PEER_NOT_ALLOWED` |
+| 缺失 / 过期 / 撤销 / scope 不足 | `NO_TOKEN` / `TOKEN_EXPIRED` / `TOKEN_REVOKED` / `SCOPE_DENIED` | 先判网络门，`PEER_NOT_ALLOWED` |
+
+- 网络门先于授权门判定：不在白名单的 peer 拿不到「令牌是否有效」的信息。
+
+## 4. 接口契约
+
+### 4.1 宿主 HTTP（`src/loop/app.py`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/healthz` | 四层健康聚合，`ok` 为各层 `ok` 的 AND |
+| `GET` | `/api/status` | 授权态（脱敏指纹）、网络态、四层健康、两份 AgentCard |
+| `GET` | `/api/catalog` | 组件白名单快照 |
+| `GET` | `/api/audit?limit=` | 审计环形缓冲尾部（1–300 条） |
+| `GET` | `/api/cards` | 编排器 / 专家 AgentCard |
+| `GET` | `/login` | `dev` 直接签发；`keycloak` 302 至授权端点 |
+| `GET` | `/callback` | 校验 state、换 token、本地验签后写 Cookie |
+| `POST` | `/api/revoke` | 撤销当前令牌（本地 + Keycloak） |
+| `POST` | `/api/peers/remove` | 移除 agent peer，验证网络门单独失效 |
+| `POST` | `/api/logout` | 丢弃本地会话 |
+| `POST` | `/api/intent` | 发起一轮编排，返回 `stream_id` / `stream_url` |
+| `POST` | `/api/events` | 交互回传（`action` / `value`）触发下一轮 |
+| `GET` | `/api/stream/{id}` | SSE：`a2ui.*`、`audit`、`tick`(20s)、`error`、`done` |
+
+### 4.2 MCP JSON-RPC（独立端口 9100）
+
+- 方法：`tools/list`、`tools/call`；工具：`loop.read_metrics`（`mcp:read`）、
+  `loop.write_note`（`mcp:write`）。
+- 必须携带三个头：`Authorization: Bearer`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
+- 每次 `tools/call` 独立过双门；失败返回 `error.data.reason_code`，不泄露令牌细节。
+
+### 4.3 SSE 事件
+
+| event | data |
+| --- | --- |
+| `a2ui.create` / `a2ui.update` / `a2ui.delete` | A2UI Transport 消息 |
+| `audit` | 单条审计事件 |
+| `tick` | `{ "ts": <float> }`，20s 心跳 |
+| `error` | `{ code, message, detail }` |
+| `done` | `{ ok, reason_code? }` |
+
+## 5. 错误码与降级
+
+| code | 触发点 |
+| --- | --- |
+| `NO_PEER` / `PEER_NOT_ALLOWED` | 网络门 |
+| `NO_TOKEN` / `BAD_SIGNATURE` / `TOKEN_EXPIRED` | 授权门 |
+| `WRONG_ISSUER` / `WRONG_AUDIENCE` | 授权门 |
+| `SCOPE_DENIED` / `TOKEN_REVOKED` | 授权门 |
+| `CAPABILITY_DENIED` | AgentCard 未声明 skill |
+| `SCHEMA_INVALID` / `UNKNOWN_COMPONENT` / `SEQ_INVALID` | A2UI |
+| `TAILCAT_MISSING` / `TAILCAT_VERSION_MISMATCH` | 网络层启动 |
+| `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话 |
+
+降级只允许两条，且都必须显式、可见、可回退：
+
+1. 无 tailcat 二进制 → `LOOP_ALLOW_INSECURE_TUNNEL=1` 回环代理，状态标注 `e2e_encrypted=false`；
+2. A2UI 官方 Python 包不可安装 → 内置最小 Transport 子集，四条硬约束不变。
+
+## 6. 非功能约束
+
+- **脱敏**：日志 / 审计 / 错误消息只出现 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`；
+  禁止明文令牌、PSK、公钥、完整 `tc...` 地址与用户 PII。
+- **无持久化**：进程重启即丢失会话、撤销表与 PKCE 暂存；审计只追加 JSONL（环形 800 条）。
+- **性能**：JWKS 与撤销表只读快照，避免每请求打授权服务；SSE 单长连接增量推送；
+  前端按 `id` 做 keyed patch，避免整树重渲染。
+- **前端硬约束**：零 `eval` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
+  只有白名单组件、白名单属性会被渲染；e2e 选择器契约不可破坏。
+- **依赖方向**：`config` 被只读；`mcp.guard` 是唯一双门实现；业务层不直接拼 tailcat 命令。
+- **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计与截图）。
+
+## 7. 验收标准
+
+| 门禁 | 命令 | 期望 |
+| --- | --- | --- |
+| 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
+| 单元 + 集成 | `uv run pytest -q` | **45 passed**（schema 10 / flow 7 / guard 5 / pkce 7 / tailcat 7 / verifier 9） |
+| 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
+| API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
+| 浏览器 E2E | `make e2e` | **8 项断言**：控制台加载、授权、流式渲染、交互回传、四象限、撤销提示、撤销后失权、`revoked=true` |
+| 镜像 | `docker build .` | 健康检查 200，首页为控制台 |
+
+E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRICT=1` 可转为硬失败。
+任何安全断言失败都不得通过「放宽判定」修复，只能修复实现。
+
+## 8. 已知限制
+
+- PoC 非生产：无持久化、无多租户、无速率限制、无分布式撤销。
+- 单机演示用回环代理或本机 tailcat，两端的网络隔离强度弱于真实跨机部署。
+- `mcp:write` 只用于演示「scope 不足即拒绝」的负例，默认不授予。
+- 审计写入为同步追加，未做轮转与外部采集。

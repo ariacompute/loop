@@ -1,0 +1,128 @@
+# Loop 发布说明
+
+## 一、总览
+
+`loop` v0.1.0 是一个**端到端安全 PoC**，把四层能力串成一条可观察的交互闭环：
+**用户同意 → 私有安全接入 → 多智能体协作 → 动态界面呈现**。它要证明的只有一条不变量：
+
+> 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
+> **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
+
+任一单独失效都是拒绝：令牌泄露但不在白名单、公钥在白名单但没有合法令牌，都读不到任何东西。
+
+- 后端：Python 3.12 + `uv` + FastAPI + uvicorn + pydantic v2 + PyJWT。
+- 前端：React + TypeScript + Vite 5 + Tailwind CSS 3.4.17。
+- 授权服务：Keycloak 容器（固定 tag），离线可切 `LOOP_AUTH_MODE=dev`。
+- 无数据库、无持久化：会话、PKCE 暂存与撤销表都是进程内内存实现。
+
+---
+
+## 二、四层能力
+
+### 2.1 授权层
+
+- OIDC Authorization Code + **PKCE（S256）**，带 `state` 与 `nonce`，只申请显式 scope。
+- `loop-agent` public client 开启同意页；演示 realm 默认授予 `mcp:read`，
+  `mcp:write` 仅在显式追加时才出现。
+- **本地验签**：JWKS 300 秒 TTL 缓存，`kid` 未命中强制刷新一次；签名、`iss`、`aud`、
+  `exp`/`iat`、scope、`jti` 撤销全部在本地判定，不逐请求打授权服务。
+- `dev` 模式用进程内 HS256 密钥签发，但验签、scope、撤销的判定完全一致——
+  它只替换签发方，不放宽任何安全语义。
+- 撤销立即生效：本地 `jti` 拒绝表 + Keycloak revoke 端点。
+
+### 2.2 网络层
+
+- tailcat 是唯一网络底座：`tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单。
+- CLI 只经 `src/loop/tailcat/` 单一适配点调用，上游变更被隔离；二进制缺失或版本
+  不匹配 `LOOP_TAILCAT_VERSION_PREFIX` 时为**硬错误**。
+- 只允许显式降级：`LOOP_ALLOW_INSECURE_TUNNEL=1` 切换到进程内回环代理，
+  并在 `/api/status` 与控制台标注 `e2e_encrypted=false`。
+- PSK 只以**环境变量名**出现，值不进入配置对象、日志、审计与错误消息。
+
+### 2.3 编排层
+
+- AgentCard 是唯一能力凭据：名称、端点、能力、所需 scope 与已声明 skill。
+- 编排器只能委派 Card 显式声明的 skill；越界返回 `CAPABILITY_DENIED`，
+  并以 `done{ok:false}` 收尾。
+- 委派过程可见：先流式下发「思考中」surface，专家结果再原地替换。
+- 专家 Agent 经隧道调用 MCP，固定携带 `Authorization`、`X-Loop-Peer-Key`、
+  `X-Loop-Tunnel-Token` 三个头。
+
+### 2.4 呈现层
+
+- A2UI 最小 Transport 子集：`create` / `update` / `delete`，`seq` 严格递增，
+  `extra="forbid"`，五类组件白名单（`Card` / `Text` / `Button` / `Input` / `List`），
+  逐属性校验并带长度上限。
+- 前端镜像同一份白名单，校验失败**整条拒绝**而非部分应用；未知组件、额外属性、
+  悬空子引用与 `seq` 回退都会给出可见原因。
+- 零代码执行：字符串只当文本节点渲染，无 `eval`、无 `dangerouslySetInnerHTML`、
+  无 HTML 字符串拼接。
+
+---
+
+## 三、安全不变量
+
+- 双门只有一处实现：`loop.mcp.guard.Guard.verify_request(peer, token, scope)`；
+  每次判定都写 `guard_check` 审计，放行与拒绝同样留痕。
+- 全部失败路径 Fail-Closed：缺 peer、peer 不在白名单、缺令牌、签名错误、令牌过期、
+  `iss`/`aud` 错误、scope 不足、令牌已撤销。
+- 网络门先于授权门判定，不在白名单的 peer 无法探测令牌是否有效。
+- 写路径由 scope 拒绝：`loop.write_note` 需要 `mcp:write`，默认演示不授予。
+- 日志与审计只暴露 `token:sha256:xxxxxxxx` / `peer:sha256:xxxxxxxx` 指纹。
+
+---
+
+## 四、控制台
+
+深色玻璃拟态控制台，顶栏状态灯直接映射四层健康与双门结果：
+
+- **链路控制台**：四层徽章、同意范围、令牌倒计时、隧道模式与白名单规模、
+  AgentCard 能力、编排时间线、意图编排器、A2UI 渲染画布、双门矩阵、脱敏事件流。
+- **授权与审计**：逐条 scope「能做什么 / 不能做什么」、撤销与会话控制、
+  四象限双校验用例、只读审计时间线。
+- 组件渐进流入并按 `id` 增量 patch；遵循减少动效偏好，`view-transition` 作为渐进增强。
+
+---
+
+## 五、工程与交付
+
+- `make setup / up / demo / test / build / e2e / down / clean`，全部幂等可重复执行。
+- `make up` 拉起 Keycloak（可选）、隧道、API/MCP 服务与 Vite 开发服务器；
+  端口被占用时直接失败，避免 vite 静默换端口导致 OAuth 回调跳错应用。
+- `make demo` 走真实 HTTP/SSE：同意、委派、双门、撤销、白名单移除全链路。
+- `make e2e` 驱动真实浏览器：同意、流式渲染、交互回传、撤销后拒绝；
+  无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
+- 容器镜像：多阶段构建（Node 22 构建前端 → python 3.12 + `uv sync --frozen`），
+  非 root（uid 10001），健康检查只判 HTTP 200。镜像**有意不含 tailcat**，
+  因此运行显式不安全回环并标注 `e2e_encrypted=false`。
+- CI 门禁：`ruff check`、`pytest -q`、`tsc --noEmit && vite build` 与 `mwg:scan`，
+  外加仓库硬约定 policy job。发布只在 amd64 冒烟（`/healthz` 与控制台首页）通过后，
+  才推 DockerHub 与 GHCR 多架构镜像。
+
+---
+
+## 六、验收
+
+| 门禁 | 命令 | 期望 |
+| --- | --- | --- |
+| 静态检查 | `ruff check src tests scripts` | 无告警 |
+| 单元 + 集成 | `uv run pytest -q` | 45 passed |
+| 构建 | `make build` | 类型检查 + 打包通过 |
+| API 冒烟 | `make demo` | 6 项断言 |
+| 浏览器 E2E | `make e2e` | 8 项断言 |
+
+`make demo` 断言：同意授权、编排 + 双门 + 渲染、写操作 scope 拒绝、撤销、
+白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染、
+交互回传、四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
+
+---
+
+## 七、已知限制
+
+这是 PoC，不是生产部署：
+
+- 会话与撤销表在内存中，重启即遗忘。
+- 单机演示：回环代理或本机 tailcat，隔离强度弱于真实跨机部署。
+- tailcat 引用仍是占位值（`pin-in-runbook`），需在 runbook 记录实测版本后替换。
+- Keycloak 全链路为人工验证；自动化 E2E 跑在 `dev` 模式。
+- 无速率限制、审计轮转与外部日志采集。

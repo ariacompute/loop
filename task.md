@@ -1,0 +1,124 @@
+# task.md — loop 实施清单
+
+> 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 45 passed、
+> `make build` 通过、`make demo` 6 项断言、`make e2e` 8 项断言。
+> 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
+> `docs/security.md`、`docs/runbook.md`。
+
+## M0 — 工程骨架与配置
+
+1. [x] `pyproject.toml`：`requires-python >=3.12`、FastAPI / uvicorn / httpx / pydantic v2 /
+   PyJWT / cryptography / python-multipart；`dev` extra 为 pytest + pytest-asyncio；
+   `a2a` extra 固定 `a2a-sdk[http-server]==1.3.0`（当前实现不依赖，保留为可选路径）
+2. [x] `.env.example`：只列变量名与默认值；`.gitignore` 排除 `.env`、`keys/`、`bin/`、
+   `artifacts/`、`.venv`、`node_modules`、`web/dist`、`.playwright-cli/`
+3. [x] `src/loop/config.py`：`load_settings` 为启动唯一闸门（`_validate` 校验端口区间与冲突）、
+   凭据只存环境变量名、`LOOP_WEB_ORIGIN` 由 `LOOP_WEB_PORT` 派生
+4. [x] `src/loop/errors.py`：错误码常量 + `LoopError(code, message, http_status, detail)`
+5. [x] `src/loop/audit.py`：结构化审计（`ts/seq/layer/action/decision/subject/reason_code/detail`）、
+   JSONL 追加 + 800 条环形缓冲、`redact()` 只输出 `prefix:sha256:8`
+6. [x] `src/loop/session.py`：`SessionState` / `SessionStore` / `PendingAuth` / `PendingStore`，
+   TTL 600s 的进程内实现
+
+## M1 — 授权层（`src/loop/oauth/`）
+
+7. [x] `pkce.py`：`verifier` / `challenge(S256)` / `state` / `nonce` 生成与长度校验
+8. [x] `client.py`：授权 URL 组装、授权码换 token、revoke 调用
+9. [x] `verifier.py`：JWKS 拉取 + 300s TTL 缓存 + `kid` 轮换重取；
+   校验签名、`iss`、`aud`、`exp/iat`、scope、`jti` 撤销表；全部失败映射到错误码
+10. [x] `dev_provider.py`：进程内 HS256 签发（`kid=loop-dev-key`，默认 300s），
+    仅替换签发方，验签/scope/撤销语义不变
+11. [x] `deploy/keycloak/realm-loop.json`：realm `loop`、public PKCE client `loop-agent`
+    （`S256`、consent 开、redirect 8000/callback）、client scope `mcp:read` / `mcp:write`、
+    演示用户 `alice`（口令不落库，启动时注入）、`accessTokenLifespan=300`
+12. [x] `docker-compose.yml`：Keycloak 固定 tag、realm 导入挂载、healthcheck、仅本机端口
+
+## M2 — 网络层（`src/loop/tailcat/`）
+
+13. [x] `binary.py`：`resolve_path` / `locate` / `read_version`（依次试 `version`、
+    `--version`、`-version`）/ `probe` / `require`，版本前缀不匹配即硬错误
+14. [x] `address.py`：`tc...` 地址的读取与脱敏展示
+15. [x] `tunnel.py`：`TailcatTunnel` 三态（tailcat / insecure-loopback / 未启动）、
+    `build_forward_command`、就绪探测、`status()`（`mode/ready/local_endpoint/e2e_encrypted`）、
+    幂等 `close()`
+16. [x] `scripts/bootstrap.sh`：按 `LOOP_TAILCAT_REF` 获取或构建 `bin/tailcat`，
+    生成 `keys/allowed_peers.txt` 与 `keys/tailcat.psk`（600 权限、gitignore），
+    探测 A2UI Python 包可安装性并写入 `artifacts/`
+
+## M3 — 编排层（`src/loop/a2a/`）
+
+17. [x] `cards.py`：`AgentCard` / `AgentSkill` 数据类、`orchestrator_card`、`specialist_card`、
+    `choose_skill(intent)` 关键词映射
+18. [x] `orchestrator.py`：接收意图 → 审计 → 先发 `a2ui.create` 思考态 →
+    能力校验（失败 `CAPABILITY_DENIED` + `done{ok:false}`）→ 委派 → 聚合 →
+    `a2ui.create` 结果卡片 + `done{ok:true}`
+19. [x] `specialist.py`：携带三头调用隧道内 MCP `tools/call`，按 skill 选择工具，
+    错误映射为 `reason_code` 并回传
+
+## M4 — A2UI 呈现层（`src/loop/a2ui/`）
+
+20. [x] `catalog.py`：5 类组件、属性白名单、`tone` / `variant` / `inputType` 枚举、
+    长度与数量上限、`describe()` 供 `/api/catalog`
+21. [x] `schema.py`：pydantic `extra="forbid"` 模型；`seq` 递增、id/action 正则、
+    children 引用校验、create/update/delete 语义；错误码 `SCHEMA_INVALID` /
+    `UNKNOWN_COMPONENT` / `SEQ_INVALID`
+22. [x] `generator.py`：`thinking()` / `result()` / `denied()` / `form()` 等确定性消息构造，
+    按 surface 增量输出
+23. [x] `web/src/a2ui/transport.ts`：与 catalog 同源的白名单镜像 + 客户端强校验，
+    整条拒绝而非部分应用
+
+## M5 — 资源层双门与 MCP（`src/loop/mcp/`）
+
+24. [x] `guard.py`：`GuardResult` + `Guard.verify_request(peer_pubkey, bearer_token, required_scope)`；
+    网络门先判、授权门后判；每次判定写 `guard_check` 审计
+25. [x] `server.py`：JSON-RPC `tools/list` / `tools/call`（其它方法拒绝）；
+    `loop.read_metrics`（`mcp:read`）、`loop.write_note`（`mcp:write`）；
+    每次 call 独立过双门；`X-Loop-Tunnel-Token` 常量时间比较
+26. [x] 写操作负例：`mcp:read` 令牌调用 `loop.write_note` → `SCOPE_DENIED`
+27. [x] 网络门负例：`/api/peers/remove` 移除 peer 后 → `PEER_NOT_ALLOWED`
+
+## M6 — 宿主 API 与前端控制台
+
+28. [x] `src/loop/app.py`：`create_api_app`（13 条路由，见 `requirements.md` §4.1）、
+    SSE 通道（`tick` 20s 心跳）、`create_mcp_app` 独立端口、信号处理与优雅退出
+29. [x] `src/loop/runtime.py`：四层装配、`layer_health()`（auth / network / orchestration /
+    a2ui / mcp）、白名单初始化、隧道令牌生成
+30. [x] `web/src/api/client.ts` + `hooks/useStatus.ts`：状态、授权、撤销、白名单接口
+31. [x] `web/src/a2ui/useStream.ts`：SSE 订阅、`seq` 递增校验、错误与 `done` 收尾
+32. [x] `web/src/a2ui/renderer.tsx`：白名单组件递归渲染（Card / Text / Button / Input / List），
+    子组件缺失降级为可见提示，零 `eval` / `innerHTML`
+33. [x] `web/src/App.tsx` 与 `components/`：双页切换、顶栏四层徽章、授权与身份卡、
+    编排时间线、意图编排器、双门矩阵、脱敏事件流、审计页四象限、撤销/移除对端/登出
+34. [x] 深色玻璃拟态主题（`index.css` + `tailwind.config.js`）、减少动效偏好、
+    `view-transition` 渐进增强
+
+## M7 — 验收、交付与文档
+
+35. [x] `tests/`：45 用例 —— `test_a2ui_schema.py` 10、`test_flow.py` 7、`test_guard.py` 5、
+    `test_pkce.py` 7、`test_tailcat.py` 7、`test_verifier.py` 9
+36. [x] `scripts/demo.py`（+ `demo.sh`）：API 级真实 HTTP/SSE 冒烟，6 项断言
+37. [x] `scripts/run-demo.sh` / `stop-demo.sh`：端口预检、Keycloak 可选等待、
+    后端 + 前端 + 隧道启停，幂等
+38. [x] `scripts/e2e-flow.js` + `e2e.sh`：Playwright 8 项断言，缺浏览器时 SKIP，
+    `LOOP_E2E_STRICT=1` 转硬失败
+39. [x] `Makefile`：`help/setup/sync/web-install/web-guidance/tailcat/up/demo/e2e/test/build/down/clean`
+40. [x] `docs/`：`architecture.md`、`protocol.md`、`security.md`、`runbook.md`、`web-guidance.md`
+41. [x] `README.md` / `README_cn.md`：产品总览、四层架构、快速开始、断言清单、文档导航
+42. [x] `AGENTS.md`：渐进式披露入口与硬性约定；`requirements.md` / `task.md` / 三部发布说明
+43. [x] `Dockerfile` + `.dockerignore`：Node 22 构建前端 → python 3.12 + `uv sync --frozen`
+    运行；非 root（uid 10001）；不含 tailcat，显式不安全回环并标注 `e2e_encrypted=false`
+44. [x] `.github/workflows/ci.yml`：ruff / pytest / web build + `mwg:scan` / policy 四 job
+45. [x] `.github/workflows/release.yml`：release 触发，先 amd64 落地冒烟（`/healthz` + 首页）
+    再推 DockerHub + GHCR 多架构镜像
+46. [x] `docs/web-guidance.md` + `scripts/mwg*.sh` + `.mwgrc`：modern-web-guidance 检索接入，
+    实验特性能力检测 + 渐进增强
+
+## 未做 / 后续可选
+
+- [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
+      `pin-in-runbook`，需在 `docs/runbook.md` 写入实测版本后替换）
+- [ ] Keycloak 容器的自动化端到端（当前 E2E 使用 `dev` 模式；Keycloak 路径为人工验证）
+- [ ] `mcp:write` 的完整写入演示（现仅用于 scope 负例）
+- [ ] 审计轮转、外部采集与速率限制
+- [ ] 用官方 `a2a-sdk` / `a2ui` 包替换内置最小实现（接口已收敛，替换面集中在 `a2a/`、`a2ui/`）
