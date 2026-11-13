@@ -14,13 +14,13 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .a2a import orchestrator_card, specialist_card
 from .a2ui import describe
 from .audit import redact
-from .config import Settings, load_settings
+from .config import load_settings
 from .errors import SESSION_MISSING, LoopError
 from .mcp import create_router
 from .oauth import OAuthClient, new_pkce_pair, TokenSet
@@ -365,7 +365,7 @@ def main() -> None:
     # MCP 资源服务在后台线程
     mcp_app = create_mcp_app(runtime)
     mcp_config = uvicorn.Config(
-        mcp_app, host="127.0.0.1", port=settings.mcp_port, log_level="warning"
+        mcp_app, host=settings.host, port=settings.mcp_port, log_level="warning"
     )
     threading.Thread(target=_QuietServer(mcp_config).run, daemon=True).start()
 
@@ -375,15 +375,15 @@ def main() -> None:
         time.sleep(0.05)
 
     runtime.start_tunnel()
-    log.info("MCP 资源服务：http://127.0.0.1:%s/mcp", settings.mcp_port)
+    log.info("MCP 资源服务：http://%s:%s/mcp", settings.host, settings.mcp_port)
     log.info("隧道本地端点：%s（模式 %s）", runtime.tunnel.local_endpoint, runtime.tunnel.mode)
-    log.info("控制台：http://127.0.0.1:%s", settings.api_port)
+    log.info("控制台：http://%s:%s", settings.host, settings.api_port)
 
     api_app = create_api_app(runtime)
     try:
         uvicorn.run(
             api_app,
-            host="127.0.0.1",
+            host=settings.host,
             port=settings.api_port,
             log_level=settings.log_level.lower(),
         )

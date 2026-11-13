@@ -1,0 +1,188 @@
+name: CI
+
+# Push 到 main 与每个 pull request 都跑同一组门禁，四个 job 相互独立、并行执行：
+#
+#   lint      ruff check（默认规则集 E4/E7/E9/F）—— 静态缺陷早于运行期暴露
+#   backend   uv sync --frozen --extra dev + uv run pytest -q（= `make test`）
+#   web       npm ci + npm run build（= `make build`）+ mwg:scan（仅提示）
+#   policy    仓库硬约定：凭据/本地状态不入库、前端零代码执行、A2UI 强校验
+#
+# 刻意不做的事：
+# - 不跑 `make demo`：它是 API 级进程内冒烟，覆盖的断言（双门、撤销、白名单移除）
+#   在同一路径上已由 tests/test_guard.py、tests/test_flow.py 执行，重复拉起服务只增耗时。
+# - 不跑 `make e2e`：需要 Chromium 与长驻的前后端，属本地/release 验收（见 docs/runbook.md）。
+# - 不构建镜像：镜像只由 release.yml 在发布时产出，PR 里不做 QEMU 多架构构建。
+# - 不接触任何 secret：四个 job 只读仓库，测试自带 dev 授权与不安全隧道夹具。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支上更新的推送会取消仍在跑的旧任务。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  # uv.lock 是唯一依赖事实来源：任何需要改锁文件的偏差都应当失败，而不是静默升级。
+  UV_FROZEN: "1"
+  # 与 Dockerfile 中的 uv 版本保持一致，避免本地/CI/镜像三处解析出不同结果。
+  UV_VERSION: "0.13.7"
+  RUFF_VERSION: "0.13.0"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # ruff 不进 dev extra：它只是检查工具，装进项目会让 uv.lock 记录一份
+      # 运行期永远用不到的实现细节。`uvx` 按固定版本临时取用。
+      - name: ruff check
+        run: uvx --from "ruff==${{ env.RUFF_VERSION }}" ruff check src tests scripts
+
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dev dependencies
+        run: uv sync --frozen --extra dev
+
+      # 用例自备环境：tests/conftest.py 设 LOOP_AUTH_MODE=dev、
+      # LOOP_ALLOW_INSECURE_TUNNEL=1 与独立端口，因此不需要 Keycloak、docker、tailcat。
+      - name: Tests
+        run: uv run pytest -q
+
+  web:
+    name: Web (typecheck + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Node 22：`npm run mwg:scan` 依赖的 modern-web-guidance CLI 要求 >= 22，
+      # 主链路本身只要求 20，这里统一用 22 以覆盖两条路径。
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      # 构建即类型门禁：package.json 的 build 是 `tsc --noEmit && vite build`。
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+      - name: Upload the console bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 现代 Web 指南回扫：advisory。scripts/mwg.sh 在缺少 Node >= 22 时会自行降级并
+      # 以 0 退出，legacy-scan 的退出语义也尚未在仓库中约定，先只做记录不阻断主干。
+      - name: Legacy scan (advisory)
+        continue-on-error: true
+        run: npm --prefix web run mwg:scan
+
+  policy:
+    name: Policy (repository guards)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # AGENTS.md / docs/security.md 的硬约定，用可执行的断言钉住，避免靠 review 记忆。
+      - name: No credentials or local state tracked
+        run: |
+          set -euo pipefail
+          fail=0
+
+          # keys/ bin/ artifacts/ 只允许占位文件。
+          stray="$(git ls-files -- keys bin artifacts | grep -vE '(^|/)\.gitkeep$' || true)"
+          if [ -n "$stray" ]; then
+            echo "::error::这些本地文件不应入库（白名单/二进制/审计产物）:"
+            echo "$stray"
+            fail=1
+          fi
+
+          # .env 可以存在模板，真实文件不行。
+          leaked="$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '\.env\.example$' || true)"
+          if [ -n "$leaked" ]; then
+            echo "::error::真实环境变量文件不应入库:"
+            echo "$leaked"
+            fail=1
+          fi
+
+          keys="$(git ls-files | grep -E '\.(pem|key)$' || true)"
+          if [ -n "$keys" ]; then
+            echo "::error::私钥/证书不应入库:"
+            echo "$keys"
+            fail=1
+          fi
+
+          exit "$fail"
+
+      # 渲染端只把字符串当文本节点：A2UI 的「零代码执行」不是靠运行时兜底，
+      # 而是从源码里就不出现注入面。
+      - name: Web renders data, never code
+        run: |
+          set -euo pipefail
+          hits="$(grep -rnE 'dangerouslySetInnerHTML|innerHTML|eval\(|new Function' web/src || true)"
+          if [ -n "$hits" ]; then
+            echo "::error::渲染端禁止执行字符串代码（见 AGENTS.md 前端约定）:"
+            echo "$hits"
+            exit 1
+          fi
+          echo "web/src: 零代码执行约束成立"
+
+      # A2UI 消息模型必须 extra="forbid"：幻觉夹带的额外字段要被 schema 直接拒绝。
+      - name: A2UI schema forbids extra fields
+        run: |
+          set -euo pipefail
+          if ! grep -rq 'extra="forbid"' src/loop/a2ui/*.py; then
+            echo "::error::A2UI 消息模型缺少 extra=\"forbid\"（见 docs/security.md）"
+            exit 1
+          fi
+          echo "a2ui: extra=forbid 约束成立"

@@ -1,0 +1,182 @@
+name: Release
+
+# 发布 GitHub Release 时构建并推送 loop 的容器镜像，同时写入两个 registry：
+#
+#   DockerHub   docker.io/<DOCKERHUB_USERNAME>/loop:<version>  :latest  :sha-<commit>
+#   GHCR        ghcr.io/<owner>/<repo>:<version>              :latest  :sha-<commit>
+#
+# 顺序是刻意的：先以 linux/amd64 `load: true` 在 runner 上落地，起容器做冒烟
+# （/healthz 有 response、首页是控制台而不是占位页），通过后才推多架构镜像。
+# 一个"能构建但起不来"或"前端没进镜像"的版本不应该被发布出去。
+#
+# tag 显式取自 release tag（去掉 v 前缀），不回退 Dockerfile 的 dev 哨兵：
+# 无 tag 的镜像无法追溯到具体发布，`docker pull ...:latest` 也就失去意义。
+#
+# 所需仓库配置（Settings -> Secrets and variables -> Actions）：
+#   DOCKERHUB_USERNAME  DockerHub 账号 / 组织名
+#   DOCKERHUB_TOKEN     具备 write 权限的 DockerHub access token
+#   GHCR 使用内置 GITHUB_TOKEN（依赖下方 permissions.packages: write）
+#
+# 镜像内容与安全姿态见 Dockerfile 顶部注释：不含 tailcat，隧道为不安全回环代理
+# （e2e_encrypted=false）；要让真实 WireGuard E2E 生效，挂载 tailcat 并把
+# LOOP_ALLOW_INSECURE_TUNNEL 改回 0。
+
+on:
+  release:
+    types: [published]
+
+# 一次只发布一个版本：新发布取消进行中的旧发布，:latest 不会被迟到的旧版本覆盖。
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/loop
+  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    name: Build, smoke-test and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG_NAME}"
+          if [ -z "$TAG" ]; then
+            echo "::error::release.tag_name 为空，拒绝发布无版本镜像"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          COMMIT="$(git rev-parse --short=7 HEAD)"
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "commit=${COMMIT}"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing ${VERSION} (commit ${COMMIT})"
+
+      - name: Check registry credentials
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
+            echo "::error::缺少 secrets.DOCKERHUB_USERNAME 或 secrets.DOCKERHUB_TOKEN"
+            exit 1
+          fi
+
+      # 多架构要靠 QEMU 在 amd64 runner 上跑 arm64 的 npm / uv 步骤。
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 只构建、不推送：冒烟失败时什么都没进 registry。
+      - name: Build the amd64 image locally for the smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: loop:smoke
+          build-args: |
+            LOOP_VERSION=${{ steps.meta.outputs.version }}
+            LOOP_REVISION=${{ steps.meta.outputs.commit }}
+            LOOP_CREATED=${{ steps.meta.outputs.created }}
+
+      # 两个断言缺一不可：进程起来了（HTTP 200 + layers 字段），且前端产物真的进了镜像
+      # （首页标题来自 web/index.html，缺失时会落到 app.py 的"前端产物未构建"占位页）。
+      - name: Smoke-test the image
+        run: |
+          set -euo pipefail
+          docker rm -f loop-smoke >/dev/null 2>&1 || true
+          docker run -d --name loop-smoke -p 18000:8000 loop:smoke
+
+          ready=0
+          for _ in $(seq 1 40); do
+            if curl -fsS -m 3 http://127.0.0.1:18000/healthz -o /tmp/loop-healthz.json; then
+              ready=1
+              break
+            fi
+            sleep 3
+          done
+
+          if [ "$ready" != "1" ]; then
+            echo "::error::容器未在 120s 内响应 /healthz"
+            docker logs loop-smoke || true
+            exit 1
+          fi
+
+          cat /tmp/loop-healthz.json
+          grep -q '"layers"' /tmp/loop-healthz.json
+
+          index="$(curl -fsS -m 5 http://127.0.0.1:18000/)"
+          if ! printf '%s' "$index" | grep -q 'Loop 安全智能体控制台'; then
+            echo "::error::首页不是控制台，前端产物可能未进入镜像"
+            printf '%s' "$index" | head -c 500
+            docker logs loop-smoke || true
+            exit 1
+          fi
+
+          echo "镜像冒烟通过"
+
+      - name: Stop the smoke container
+        if: always()
+        run: docker rm -f loop-smoke >/dev/null 2>&1 || true
+
+      # 第二次构建复用上一步的层缓存；arm64 层则由 QEMU 补出来。
+      - name: Build and push the multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.DOCKERHUB_IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.DOCKERHUB_IMAGE }}:latest
+            ${{ env.DOCKERHUB_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
+            ${{ env.GHCR_IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.GHCR_IMAGE }}:latest
+            ${{ env.GHCR_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
+          build-args: |
+            LOOP_VERSION=${{ steps.meta.outputs.version }}
+            LOOP_REVISION=${{ steps.meta.outputs.commit }}
+            LOOP_CREATED=${{ steps.meta.outputs.created }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.meta.outputs.tag }}
+            org.opencontainers.image.title=loop
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.commit }}
+            org.opencontainers.image.licenses=MIT

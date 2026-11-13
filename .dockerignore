@@ -1,0 +1,43 @@
+# 构建上下文瘦身：镜像里需要的东西只有 pyproject.toml / uv.lock / README.md /
+# src/ 与（前端阶段编译出来的）web/dist。凭据、二进制与本地状态一律不进上下文。
+
+# ---- git / 编辑器 ----
+.git
+.gitignore
+.github
+
+# ---- python ----
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.egg-info
+dist
+build
+
+# ---- node ----
+web/node_modules
+web/dist
+web/.vite
+npm-debug.log*
+
+# ---- 凭据与本地生成物（keys/bin/artifacts 由 Dockerfile 在镜像内重建）----
+.env
+.env.local
+*.pem
+*.key
+keys
+bin
+artifacts
+
+# ---- 仅开发期需要 ----
+tests
+scripts
+docs
+deploy
+.playwright-cli
+.mwg
+.mwgrc
+docker-compose.yml

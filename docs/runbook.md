@@ -113,7 +113,71 @@ make e2e                            # 授权 → 渲染 → 交互回传 → 撤
 需要严格模式则 `LOOP_E2E_STRICT=1 make e2e`。此情形下用 `make demo` 完成
 API 级等价断言（授权 / 越权 / 撤销 / 网络门），不要误判为通过浏览器验证。
 
-## 7. 排错
+## 7. 容器镜像
+
+镜像由 `release.yml` 在 GitHub Release 发布（`published`）时构建，多架构
+（`linux/amd64` + `linux/arm64`），同时推送到两处：
+
+| Registry | 镜像 | tag |
+| --- | --- | --- |
+| DockerHub | `docker.io/<DOCKERHUB_USERNAME>/loop` | `<version>` / `latest` / `sha-<7 位提交>` |
+| GHCR | `ghcr.io/ariacompute/loop` | `<version>` / `latest` / `sha-<7 位提交>` |
+
+`<version>` 取自 release tag 去掉 `v` 前缀，不会回退 Dockerfile 的 `dev` 哨兵。
+发布前会先在 runner 上以 amd64 起容器做冒烟（`/healthz` 有响应且首页是控制台），
+冒烟失败则不推送任何 tag。
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
+# 控制台 http://127.0.0.1:8000 ，API 同端口，MCP 在容器内 9100
+```
+
+镜像内已构建前端产物（`/app/web/dist`），因此不再需要 `npm run dev`。
+
+### 安全姿态（务必先读）
+
+镜像**不含 tailcat 二进制**（`LOOP_TAILCAT_REF` 在仓库中仍是占位值），所以镜像
+显式设置 `LOOP_ALLOW_INSECURE_TUNNEL=1`：隧道退化为进程内回环代理，
+`/api/status` 的 `e2e_encrypted=false`。默认 `LOOP_AUTH_MODE=dev` 便于离线演示。
+
+需要真实 WireGuard E2E 时：
+
+```bash
+docker run --rm -p 8000:8000 \
+  -v "$PWD/bin/tailcat:/app/bin/tailcat:ro" \
+  -e LOOP_ALLOW_INSECURE_TUNNEL=0 \
+  -e LOOP_AUTH_MODE=keycloak -e LOOP_KC_URL=http://<keycloak>:8081 \
+  -e LOOP_TAILCAT_PSK \
+  -v "$PWD/keys/allowed_peers.txt:/app/keys/allowed_peers.txt:ro" \
+  ghcr.io/ariacompute/loop:latest
+```
+
+白名单与审计产物在镜像内位于 `/app/keys/allowed_peers.txt`（预置
+`peer-loop-agent-dev`）与 `/app/artifacts/audit.jsonl`，需要持久化审计时挂载
+`/app/artifacts`。
+
+### 本地构建
+
+```bash
+docker build -t loop:dev .
+docker run --rm -p 8000:8000 loop:dev
+```
+
+`.dockerignore` 已排除 `.git`、`.venv`、`web/node_modules`、`keys/`、`bin/`、
+`artifacts/`，镜像内自行重建白名单与审计目录。
+
+### 流水线所需 secrets
+
+| 名称 | 用途 |
+| --- | --- |
+| `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | 推送 DockerHub，token 需 write 权限 |
+| `GITHUB_TOKEN` | 推送 GHCR（依赖 workflow 的 `packages: write`） |
+
+CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查、pytest、
+前端构建 + `mwg:scan`（仅提示）与仓库策略检查（凭据不入库、前端零代码执行、
+A2UI `extra="forbid"`）。
+
+## 8. 排错
 
 ### Keycloak 起不来
 - 检查 `docker info`、镜像是否可拉取（`quay.io`）。

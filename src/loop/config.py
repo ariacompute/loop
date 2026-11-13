@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -68,7 +69,9 @@ class Settings:
     allowed_peers_file: str
     tc_port: int
 
-    # 端口与可观测
+    # 监听地址与端口
+    # 默认仅回环：本机演示不对外暴露；容器内由 LOOP_HOST=0.0.0.0 显式放开。
+    host: str
     api_port: int
     web_port: int
     mcp_port: int
@@ -137,6 +140,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tailcat_version_prefix=env.get("LOOP_TAILCAT_VERSION_PREFIX", "tailcat"),
         psk_env=env.get("LOOP_PSK_ENV", "LOOP_TAILCAT_PSK"),
         allowed_peers_file=env.get("LOOP_ALLOWED_PEERS_FILE", "./keys/allowed_peers.txt"),
+        host=env.get("LOOP_HOST", "127.0.0.1").strip(),
         tc_port=_get_int(env, "LOOP_TC_PORT", 9200),
         api_port=_get_int(env, "LOOP_API_PORT", 8000),
         web_port=_get_int(env, "LOOP_WEB_PORT", 5173),
@@ -169,6 +173,15 @@ def _validate(settings: Settings) -> None:
                 CONFIG_INVALID, f"端口冲突：{name} 与 {seen[port]} 都使用 {port}", 500
             )
         seen[port] = name
+
+    try:
+        ipaddress.ip_address(settings.host)
+    except ValueError as exc:
+        raise LoopError(
+            CONFIG_INVALID,
+            f"LOOP_HOST 必须是 IP 地址，当前为 {settings.host!r}（本机演示保持 127.0.0.1）",
+            500,
+        ) from exc
 
     if settings.auth_mode not in {"keycloak", "dev"}:
         raise LoopError(
