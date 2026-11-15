@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Activity, KeyRound, LogOut, Radio, ShieldOff, Sparkles, Workflow } from "lucide-react";
+import { Activity, KeyRound, LogOut, Radio, ShieldOff, Workflow } from "lucide-react";
 import { StatusPayload } from "../api/client";
 import { StatusBadge, BadgeTone } from "./StatusBadge";
 
@@ -31,9 +31,19 @@ export function TopBar({ status, tab, onTab, onRevoke, onLogout, busy }: TopBarP
     <header className="fixed inset-x-0 top-0 z-40 border-b border-white/[0.07] bg-ink-900/70 backdrop-blur-2xl">
       <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-4 px-4">
         <div className="flex items-center gap-2.5">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand-cyan via-brand-indigo to-brand-violet shadow-glow">
-            <Sparkles className="h-4 w-4 text-ink-950" strokeWidth={2.4} />
-          </span>
+          <svg
+            className="block h-8 w-8 shrink-0"
+            viewBox="1 1 62 62"
+            role="img"
+            aria-label="Aria Compute"
+          >
+            <rect x="1" y="1" width="62" height="62" rx="18" fill="#f5f5f5" />
+            <g fill="none" stroke="#0d0d0d" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 53 23 11" strokeWidth="8" />
+              <circle cx="41" cy="37" r="11" strokeWidth="6" />
+              <path d="M51 54V27" strokeWidth="6" />
+            </g>
+          </svg>
           <div className="leading-tight">
             <div className="text-[13px] font-semibold tracking-wide text-slate-100">LOOP</div>
             <div className="text-[10px] uppercase tracking-[0.22em] text-slate-400">secure agent loop</div>
