@@ -71,7 +71,7 @@
 
 ## ⌨️ 开发
 
-前置依赖：Python 3.12 + [uv](https://docs.astral.sh/uv/)、Node 20，以及可选的
+前置依赖：Python 3.12 + [uv](https://docs.astral.sh/uv/)、Node ≥20.19，以及可选的
 [Keycloak](https://www.keycloak.org/) 容器（固定 tag）。
 
 ```bash

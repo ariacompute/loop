@@ -7,7 +7,7 @@ UV ?= uv
 help:
 	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
 	@echo ""
-	@echo "  make setup     install backend/frontend deps and build tailcat"
+	@echo "  make setup     install backend/frontend deps and probe tailcat (degrades if unavailable)"
 	@echo "  make web-guidance  self-check and wire up modern Web guidance (needs Node >= 22)"
 	@echo "  make up       start Keycloak, tunnel, backend and frontend"
 	@echo "  make demo     API-level smoke test: auth -> orchestration -> two gates -> revocation"
@@ -24,7 +24,7 @@ sync:
 	$(UV) sync --extra dev
 
 web-install:
-	cd web && npm install
+	cd web && npm install --no-audit --no-fund --loglevel=error
 
 web-guidance: web-install
 	bash scripts/mwg-bootstrap.sh

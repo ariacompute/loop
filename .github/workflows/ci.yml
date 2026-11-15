@@ -101,7 +101,7 @@ jobs:
         uses: actions/checkout@v4
 
       # Node 22: the modern-web-guidance CLI that `npm run mwg:scan` depends on requires
-      # >= 22. The main pipeline itself only needs 20; we standardize on 22 to cover both.
+      # >= 22. Vite 8 needs >= 20.19; we standardize on 22 to cover both.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:

@@ -79,7 +79,7 @@ and proves a single security invariant:
 
 ## ⌨️ Develop
 
-Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node 20, and an
+Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node ≥20.19, and an
 optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 
 ```bash

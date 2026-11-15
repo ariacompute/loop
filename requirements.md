@@ -234,8 +234,8 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
   通知用 `popover` + `role="status"`；所有文本输入必须 IME 安全（表单隐式提交，
   禁止在 `keydown` 里直接拦截 Enter）；动效同时尊重系统 `prefers-reduced-motion`
   与手动开关。
-- **前端工具的降级**：指南 CLI 需 Node ≥ 22，缺失时 `scripts/mwg.sh` 只打印降级提示，
-  **不得**阻断 `make setup` / `make build` / CI 的主链路。
+- **前端工具链与降级**：Vite 8 需 Node ≥ 20.19；指南 CLI 需 Node ≥ 22，缺失时
+  `scripts/mwg.sh` 只打印降级提示，**不得**阻断 `make setup` / `make build` / CI 的主链路。
 - **依赖方向**：`config` 被只读；`mcp.guard` 是唯一双门实现；业务层不直接拼 tailcat 命令。
 - **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计与截图）。
 
@@ -267,7 +267,7 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
 - 审计写入为同步追加，未做轮转与外部采集。
 - 镜像只承载演示姿态：不带 tailcat（`e2e_encrypted=false`）、默认 `dev` 授权、
   MCP 端口不对外映射；多架构镜像靠 QEMU 构建，arm64 未经原生机器验证。
-- 指南 CLI 需要 Node ≥ 22（主链路只需 20）；本机没有更高版本时只能降级为文档约定，
+- 指南 CLI 需要 Node ≥ 22（主链路 Vite 8 需 ≥20.19）；本机没有更高版本时只能降级为文档约定，
   检索与回扫不可用。
 - `closedby`、`popover`、View Transitions 等新特性的回退分支目前只做过 Chrome 实测，
   WebKit / Firefox 依赖人工回归。

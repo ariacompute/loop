@@ -22,7 +22,7 @@ npm --prefix web run mwg:retrieve -- "dialog"       # 取回指南正文（多�
 npm --prefix web run mwg:scan                       # 旧式写法回扫
 ```
 
-**Node 版本**：`modern-web-guidance` 要求 Node ≥ 22，而 loop 主链路只依赖 Node 20。
+**Node 版本**：`modern-web-guidance` 要求 Node ≥ 22，而 loop 主链路（Vite 8）要求 Node ≥ 20.19。
 `scripts/mwg.sh` 会依次尝试 `LOOP_MWG_NODE`、当前 `node`、`~/.nvm/versions/node/*`、
 `/usr/local/n/versions/node/*`。都不可用时打印降级提示并以 0 退出——
 **指南缺失不阻断开发与构建**，但本文件的硬约束仍然有效。

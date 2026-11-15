@@ -26,7 +26,7 @@
 （令牌泄露但不在白名单 / 公钥在白名单但无合法令牌）都不得越权。
 
 - 后端：Python 3.12 + `uv` + FastAPI + uvicorn + pydantic v2 + PyJWT。
-- 前端：React + TypeScript + Vite 5 + Tailwind CSS 3.4.17。
+- 前端：React + TypeScript + Vite 8.3.8 + Tailwind CSS 3.4.17。
 - 授权服务：Keycloak 容器（固定 tag）；离线用 `LOOP_AUTH_MODE=dev`。
 - 无数据库、无持久化：会话、PKCE 暂存、撤销表都是进程内内存。
 
@@ -124,7 +124,7 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   `table tbody tr` 结构）；只允许追加 `aria-*`、`enterkeyhint` 等语义属性。
 - 样式优先复用 `index.css` 的 `glass` / `chip` / `btn-*` / `field`，不引入新设计 token
   与新的重依赖。
-- 工具链：指南 CLI 需要 **Node ≥ 22**，主链路只需 Node 20；`scripts/mwg.sh` 自动解析
+- 工具链：主链路（Vite 8）需 **Node ≥ 20.19**，指南 CLI 需 **Node ≥ 22**；`scripts/mwg.sh` 自动解析
   （`LOOP_MWG_NODE` → `node` → nvm → `/usr/local/n`），解析失败只降级提示，
   绝不阻断 `make setup` / `make build`。所有入口强制 `DISABLE_TELEMETRY=1`。
 - 已采纳的原生能力（改这些地方时不要退回手写实现）：`<dialog>` 事件详情、

@@ -26,8 +26,12 @@ if curl -fsS "http://127.0.0.1:$WEB_PORT/" >/dev/null 2>&1; then
   fail "Port $WEB_PORT is occupied: run make down first, or set LOOP_WEB_PORT=5174 and retry"
 fi
 
-if [ ! -x "${LOOP_TAILCAT_BIN:-./bin/tailcat}" ] && [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
-  warn "tailcat not found: falling back to the insecure loopback proxy (no WireGuard E2E, local demo only)"
+if [ ! -x "${LOOP_TAILCAT_BIN:-./bin/tailcat}" ] && ! command -v tailcat >/dev/null 2>&1; then
+  if [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
+    warn "tailcat not found: falling back to the insecure loopback proxy (no WireGuard E2E, local demo only)"
+  else
+    fail "tailcat not found: install a pinned binary, or export LOOP_ALLOW_INSECURE_TUNNEL=1 for a local demo (e2e_encrypted=false)"
+  fi
 fi
 
 if command -v docker >/dev/null 2>&1; then

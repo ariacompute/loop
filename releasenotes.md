@@ -14,7 +14,7 @@ Any single failing gate is a denial. A leaked token outside the allowlist, or an
 allowlisted peer without a token, cannot read anything.
 
 - Backend: Python 3.12, `uv`, FastAPI, uvicorn, pydantic v2, PyJWT.
-- Frontend: React + TypeScript + Vite 5 + Tailwind CSS 3.4.17.
+- Frontend: React + TypeScript + Vite 8.3.8 + Tailwind CSS 3.4.17.
 - Authorization: Keycloak container (pinned tag) or offline `LOOP_AUTH_MODE=dev`.
 - No database, no persistence: sessions, PKCE state and the revocation list are in memory.
 

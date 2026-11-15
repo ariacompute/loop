@@ -34,7 +34,7 @@ command -v npm >/dev/null || fail "npm not found; cannot install ${PKG}"
 
 if [ ! -d "$SRC/skills/${PKG}" ]; then
   say "web/ has no ${PKG}; running npm install"
-  (cd web && npm install --no-audit --no-fund) || fail "npm install failed"
+  (cd web && npm install --no-audit --no-fund --loglevel=error) || fail "npm install failed"
 fi
 
 [ -d "$SRC/skills/${PKG}" ] || fail "${SRC}/skills/${PKG} does not exist; installation may be incomplete"

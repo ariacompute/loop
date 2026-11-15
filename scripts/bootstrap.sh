@@ -21,18 +21,22 @@ command -v "$UV" >/dev/null || fail "uv not found; install from https://docs.ast
 command -v node >/dev/null || fail "node not found (needed for the front-end)"
 command -v docker >/dev/null 2>&1 || warn "docker not found: Keycloak mode will be unavailable; dev mode is a fallback"
 
+mkdir -p artifacts
+
 say "Syncing Python dependencies"
 "$UV" sync --extra dev
 
-say "Trying to install the official A2A SDK (optional; falls back to the built-in minimal subset on failure)"
+say "Checking for the official A2A SDK (optional; falls back to the built-in minimal subset)"
 if "$UV" run python -c "import a2a" 2>/dev/null; then
   say "a2a-sdk is available"
 else
-  warn "a2a-sdk install failed: the orchestration layer will use the built-in minimal A2A subset"
+  say "a2a-sdk not enabled (optional 'a2a' extra): using the built-in minimal A2A subset"
 fi
 
 say "Installing front-end dependencies"
-( cd web && npm install --no-audit --no-fund ) || fail "npm install failed"
+# modern-web-guidance needs Node >= 22 while the main pipeline only needs Node 20;
+# mwg.sh resolves its own runtime, so the install-time EBADENGINE notice is expected noise.
+( cd web && npm install --no-audit --no-fund --loglevel=error ) || fail "npm install failed"
 
 mkdir -p keys
 if [ ! -f keys/allowed_peers.txt ]; then
@@ -52,14 +56,22 @@ if [ -x bin/tailcat ]; then
 elif command -v tailcat >/dev/null 2>&1; then
   ln -sf "$(command -v tailcat)" bin/tailcat
   say "Linked system tailcat"
-else
+elif [ -f scripts/fetch-tailcat.sh ]; then
   say "Trying to build tailcat (ref=$REF)"
-  if bash scripts/fetch-tailcat.sh "$REF" >/dev/null 2>&1; then
+  if bash scripts/fetch-tailcat.sh "$REF" >/dev/null 2>&1 && [ -x bin/tailcat ]; then
     say "tailcat built: bin/tailcat"
-  elif [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
-    warn "Could not fetch tailcat; insecure loopback proxy allowed because LOOP_ALLOW_INSECURE_TUNNEL=1"
+  fi
+fi
+
+# A missing binary only blocks the encrypted tunnel at runtime (see tailcat/tunnel.py).
+# LOOP_TAILCAT_REF is still a placeholder, so setup must degrade with guidance instead of
+# breaking `make setup`; the secure path stays a hard error until a pinned binary exists.
+if [ ! -x bin/tailcat ]; then
+  warn "tailcat unavailable (LOOP_TAILCAT_REF=$REF): the secure tunnel stays disabled"
+  if [ "${LOOP_ALLOW_INSECURE_TUNNEL:-0}" = "1" ]; then
+    warn "'make up' will use the insecure loopback proxy (e2e_encrypted=false)"
   else
-    fail "Could not fetch tailcat. Build it at a pinned version per docs/runbook.md; for local demo set LOOP_ALLOW_INSECURE_TUNNEL=1"
+    warn "For a local demo, export LOOP_ALLOW_INSECURE_TUNNEL=1 before 'make up', or install a pinned bin/tailcat"
   fi
 fi
 

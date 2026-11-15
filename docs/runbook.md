@@ -5,7 +5,7 @@
 | 依赖 | 版本/说明 |
 | --- | --- |
 | Python | 3.12+，使用 `uv` 管理（本机无 pip 亦可） |
-| Node | 20+（前端） |
+| Node | ≥20.19（Vite 8 前端；指南 CLI 需 ≥22） |
 | Docker | 可选；Keycloak 模式需要，Compose v2 |
 | Go | 可选；从源码构建 tailcat 时需要 |
 
@@ -21,6 +21,9 @@ make down
 
 `make setup` 会：`uv sync`、`npm install`、创建 `keys/allowed_peers.txt` 与
 `keys/tailcat.psk`、尝试构建 `bin/tailcat`、探测 A2UI Python 包。
+`LOOP_TAILCAT_REF` 仍是占位值，拿不到二进制时只打印可执行的降级提示、**不阻断安装**；
+安全隧道在运行时仍是硬错误，`make up` 前需安装固定版本的 `bin/tailcat`，或显式
+`export LOOP_ALLOW_INSECURE_TUNNEL=1` 走不安全回环（状态标注 `e2e_encrypted=false`）。
 
 ## 3. 版本锁定
 
@@ -30,7 +33,7 @@ make down
 | a2a-sdk | `1.3.0` | `pyproject.toml` 可选 extra `a2a` |
 | FastAPI | `>=0.115` | 由 `uv.lock` 锁定实际版本 |
 | pydantic | `>=2.11` | v2 |
-| Vite | `5` | 前端 |
+| Vite | `8.3.8` | 前端（Rolldown；Node ≥20.19；`npm audit` 为 0） |
 | TypeScript | `5` | 前端 |
 | Tailwind CSS | `3.4.17` | 前端 |
 | tailcat | `LOOP_TAILCAT_REF`（tag/commit） | 必须固定；默认占位 `pin-in-runbook` |
@@ -206,6 +209,13 @@ A2UI `extra="forbid"`）。
 ### A2UI Python 包
 - 探测结论在 `artifacts/a2ui-probe.txt`；
   不可安装时使用内置最小 Transport 子集，属预期降级。
+
+### npm audit
+- 前端固定 Vite `8.3.8`（Rolldown）+ `@vitejs/plugin-react` `6.3.0`，
+  `npm --prefix web audit` 为 **0 vulnerabilities**；升级时需同步锁文件与插件版本。
+- `make setup` 用 `--no-audit --no-fund --loglevel=error` 避免把低于 22 的 Node 上
+  `modern-web-guidance`（可选 CLI）的 `EBADENGINE` 混进主链路日志；
+  需要复核时单独执行 `npm --prefix web audit`。
 
 ### 公共 DERP best-effort
 - tailcat 优先直连 UDP，失败才走中继；中继抖动会表现为首次连接变慢。

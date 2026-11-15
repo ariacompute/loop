@@ -11,7 +11,7 @@
 任一单独失效都是拒绝：令牌泄露但不在白名单、公钥在白名单但没有合法令牌，都读不到任何东西。
 
 - 后端：Python 3.12 + `uv` + FastAPI + uvicorn + pydantic v2 + PyJWT。
-- 前端：React + TypeScript + Vite 5 + Tailwind CSS 3.4.17。
+- 前端：React + TypeScript + Vite 8.3.8 + Tailwind CSS 3.4.17。
 - 授权服务：Keycloak 容器（固定 tag），离线可切 `LOOP_AUTH_MODE=dev`。
 - 无数据库、无持久化：会话、PKCE 暂存与撤销表都是进程内内存实现。
 
