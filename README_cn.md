@@ -78,7 +78,11 @@
 make setup  # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
 make up     # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
 make build  # tsc --noEmit && vite build（仅前端）
+make down   # 停止后端、前端与 Keycloak，清理 artifacts/ 下的 PID 文件
 ```
+
+再次启动前，或端口 8000 / 5173 已被占用时，先运行 `make down`：它会停止后端与 Vite
+开发服务器（若已启动 Keycloak 则一并停止容器），并清理 `artifacts/` 下的 PID 文件。
 
 没有 Keycloak 或没有 tailcat 二进制时仍可完整演示：
 

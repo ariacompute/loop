@@ -86,7 +86,12 @@ optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 make setup  # uv sync, npm install, prepare allowlist/PSK, build/probe tailcat
 make up     # Keycloak (optional) → backend (API + MCP + tunnel) → frontend
 make build  # tsc --noEmit && vite build (frontend only)
+make down   # stop backend, frontend and Keycloak; remove PID files under artifacts/
 ```
+
+Run `make down` before starting again, or if ports 8000 / 5173 are already occupied:
+it stops the backend and Vite dev server (plus the Keycloak container when present) and
+clears the PID files in `artifacts/`.
 
 No Keycloak or tailcat binary? The demo still runs end to end:
 
