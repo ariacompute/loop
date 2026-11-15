@@ -102,7 +102,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.ARIACOMPUTE_TOKEN }}
 
       # Build only, do not push: on smoke-test failure nothing has entered the registry.
       - name: Build the amd64 image locally for the smoke test
