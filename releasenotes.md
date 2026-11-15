@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-`loop` v0.1.0 is an end-to-end security PoC that chains four layers into one observable
+`loop` is an end-to-end security PoC that chains four layers into one observable
 interaction loop: **user consent → private network access → multi-agent delegation →
 data-driven UI**. It exists to prove one invariant, not to ship a platform:
 
