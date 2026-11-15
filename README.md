@@ -5,9 +5,6 @@
 
 **Agent OAuth + tailcat + A2A + A2UI — the end-to-end agent security framework.**
 
-Four layers, one observable interaction loop, one security invariant: a resource is
-reachable only when the **network gate** *and* the **authorization gate** both pass.
-
 **English** · [简体中文](./README_cn.md) · [Releases][releases] · [Issues][issues]
 
 [![][badge-release]][releases] [![][badge-ci]][ci] [![][badge-license]][license]
@@ -86,17 +83,17 @@ Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node 20, and an
 optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 
 ```bash
-make setup     # uv sync, npm install, prepare allowlist/PSK, build/probe tailcat
-make up        # Keycloak (optional) → backend (API + MCP + tunnel) → frontend
-make build     # tsc --noEmit && vite build (frontend only)
+make setup  # uv sync, npm install, prepare allowlist/PSK, build/probe tailcat
+make up     # Keycloak (optional) → backend (API + MCP + tunnel) → frontend
+make build  # tsc --noEmit && vite build (frontend only)
 ```
 
 No Keycloak or tailcat binary? The demo still runs end to end:
 
 ```bash
-export LOOP_AUTH_MODE=dev              # in-process HS256 issuer, real signature/scope/revoke checks
-export LOOP_ALLOW_INSECURE_TUNNEL=1    # loopback proxy instead of WireGuard; status shows e2e_encrypted=false
-make up                                # backend (API :8000 + MCP :9100 + tunnel) + Vite dev server (:5173)
+export LOOP_AUTH_MODE=dev            # in-process HS256 issuer, real signature/scope/revoke checks
+export LOOP_ALLOW_INSECURE_TUNNEL=1  # loopback proxy instead of WireGuard; status shows e2e_encrypted=false
+make up                              # backend (API :8000 + MCP :9100 + tunnel) + Vite dev server (:5173)
 ```
 
 Open the console at <http://127.0.0.1:5173>. The downgrade is always explicit — it is
@@ -150,10 +147,6 @@ so the detector surfaces real defects instead of the deliberate aesthetic.
   (needs the dev server and a Chromium; auto-detected from the Playwright cache)
 - `npm --prefix web run impeccable` / `impeccable:render` — lower-level scripts
 
-The initial render scan reported 50 issues: the 6 genuine `low-contrast` defects
-(`text-slate-500` → `text-slate-400`) were fixed, and the remaining 44 are sanctioned
-by the design-system contract in `web/.impeccable/config.json`.
-
 <div align="right">
 
 [![][back-to-top]](#readme-top)
@@ -166,18 +159,9 @@ loop ships as a single container image. Build it locally to try the production
 packaging:
 
 ```bash
-docker build -t loop:dev .                 # Node 22 builds the frontend → python 3.12 + uv frozen
-docker run --rm -p 8000:8000 loop:dev      # in-container LOOP_HOST=0.0.0.0; tunnel is the insecure loopback
+docker build -t loop:dev .             # Node 22 builds the frontend → python 3.12 + uv frozen
+docker run --rm -p 8000:8000 loop:dev  # in-container LOOP_HOST=0.0.0.0; tunnel is the insecure loopback
 ```
-
-The image must self-contain the frontend build (`/app/web/dist`) and run as a non-root
-user (uid 10001); its `HEALTHCHECK` only asserts HTTP 200 and never treats `ok=false`
-as a startup failure (the insecure tunnel reports that as expected).
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds and pushes the
-image only on a GitHub Release, and a publish tag must come from the release tag
-(`<version>` / `latest` / `sha-<7>`). Before pushing, an amd64 smoke check must pass:
-`/healthz` responds and the home page is the console; on failure no tag lands in the
-registry.
 
 <div align="right">
 

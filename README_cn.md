@@ -5,9 +5,6 @@
 
 **Agent OAuth + tailcat + A2A + A2UI — 端到端 Agent 安全框架。**
 
-四层能力，一条可观察的交互闭环，一个安全不变量：资源只有在**网络门**且
-**授权门**同时通过时才可访问。
-
 [English](./README.md) · **简体中文** · [发布页][releases] · [Issue][issues]
 
 [![][badge-release]][releases] [![][badge-ci]][ci] [![][badge-license]][license]
@@ -78,17 +75,17 @@
 [Keycloak](https://www.keycloak.org/) 容器（固定 tag）。
 
 ```bash
-make setup     # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
-make up        # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
-make build     # tsc --noEmit && vite build（仅前端）
+make setup  # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
+make up     # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
+make build  # tsc --noEmit && vite build（仅前端）
 ```
 
 没有 Keycloak 或没有 tailcat 二进制时仍可完整演示：
 
 ```bash
-export LOOP_AUTH_MODE=dev              # 进程内 HS256 签发，验签/scope/撤销均为真实判定
-export LOOP_ALLOW_INSECURE_TUNNEL=1    # 使用回环代理，状态显示 e2e_encrypted=false
-make up                                # 后端（API :8000 + MCP :9100 + 隧道）+ Vite 开发服务器（:5173）
+export LOOP_AUTH_MODE=dev            # 进程内 HS256 签发，验签/scope/撤销均为真实判定
+export LOOP_ALLOW_INSECURE_TUNNEL=1  # 使用回环代理，状态显示 e2e_encrypted=false
+make up                              # 后端（API :8000 + MCP :9100 + 隧道）+ Vite 开发服务器（:5173）
 ```
 
 控制台：<http://127.0.0.1:5173>。降级始终是**显式**的：出现在 `/api/status` 与控制台的
@@ -138,9 +135,6 @@ loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查�
   （需 dev server 与 Chromium；自动复用 Playwright 缓存）
 - `npm --prefix web run impeccable` / `impeccable:render` — 更底层的脚本
 
-初次渲染扫描报告 50 条问题：6 处真实的 `low-contrast` 缺陷（`text-slate-500` → `text-slate-400`）
-已修复，其余 44 处由 `web/.impeccable/config.json` 中的设计系统契约认可。
-
 <div align="right">
 
 [![][back-to-top]](#readme-top)
@@ -152,16 +146,9 @@ loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查�
 loop 以单个容器镜像交付。本地构建即可体验生产打包：
 
 ```bash
-docker build -t loop:dev .                 # Node 22 构建前端 → python 3.12 + uv frozen
-docker run --rm -p 8000:8000 loop:dev      # 容器内 LOOP_HOST=0.0.0.0；隧道为不安全回环
+docker build -t loop:dev .             # Node 22 构建前端 → python 3.12 + uv frozen
+docker run --rm -p 8000:8000 loop:dev  # 容器内 LOOP_HOST=0.0.0.0；隧道为不安全回环
 ```
-
-镜像必须自带前端产物（`/app/web/dist`）并以非 root（uid 10001）运行；其 `HEALTHCHECK`
-只判 HTTP 200，绝不会把 `ok=false` 当启动失败（不安全隧道下是预期值）。
-[`.github/workflows/release.yml`](.github/workflows/release.yml) 仅在 GitHub Release 发布时
-构建并推送镜像，发布 tag 必须来自 release tag（`<version>` / `latest` / `sha-<7>`）。
-推镜像前必须先 amd64 落地冒烟：`/healthz` 有响应且首页是控制台；冒烟失败时 registry 里
-不得出现任何 tag。
 
 <div align="right">
 
