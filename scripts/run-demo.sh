@@ -56,14 +56,17 @@ else
   warn "Docker unavailable: falling back to dev auth mode"
   export LOOP_AUTH_MODE=dev
 fi
+AUTH_MODE="${LOOP_AUTH_MODE:-$AUTH_MODE}"
 
 say "Starting backend (API $API_PORT / MCP $MCP_PORT / tunnel $TC_PORT)"
 ( cd "$ROOT" && LOOP_API_PORT="$API_PORT" LOOP_MCP_PORT="$MCP_PORT" LOOP_TC_PORT="$TC_PORT" \
   LOOP_WEB_PORT="$WEB_PORT" LOOP_AUTH_MODE="$AUTH_MODE" \
-  uv run python -m loop.app:main > artifacts/api.log 2>&1 & echo $! > artifacts/api.pid )
+  uv run python -m loop.app ) > "$ROOT/artifacts/api.log" 2>&1 &
+echo $! > "$ROOT/artifacts/api.pid"
 
 say "Starting front-end ($WEB_PORT)"
-( cd "$ROOT/web" && npm run dev -- --port "$WEB_PORT" --host 127.0.0.1 > ../artifacts/web.log 2>&1 & echo $! > ../artifacts/web.pid )
+( cd "$ROOT/web" && npm run dev -- --port "$WEB_PORT" --host 127.0.0.1 ) > "$ROOT/artifacts/web.log" 2>&1 &
+echo $! > "$ROOT/artifacts/web.pid"
 
 say "Waiting for backend health check…"
 for _ in $(seq 1 40); do

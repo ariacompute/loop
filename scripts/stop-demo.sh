@@ -25,7 +25,7 @@ kill_pid() {
 
 kill_pid artifacts/api.pid
 kill_pid artifacts/web.pid
-pkill -f "loop.app:main" 2>/dev/null || true
+pkill -f "python -m loop.app" 2>/dev/null || true
 pkill -f "vite" 2>/dev/null || true
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
