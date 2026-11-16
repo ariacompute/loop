@@ -188,8 +188,9 @@ CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend
 `web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`policy`
 （凭据/本地状态不入库、`web/src` 零代码执行、A2UI `extra="forbid"`）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
-与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-user>/loop`）
-与 GHCR（`ghcr.io/ariacompute/loop`）的 `linux/amd64,linux/arm64` 镜像。
+与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-namespace>/loop`，
+由登录名去掉 `+<robot>` 后缀、去空白、转小写得到）与 GHCR
+（`ghcr.io/ariacompute/loop`）的 `linux/amd64,linux/arm64` 镜像。
 
 ## 改动守则
 

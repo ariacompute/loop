@@ -4,9 +4,15 @@ name: Release
 # three registries:
 #
 #   DockerHub   docker.io/<DOCKERHUB_USERNAME>/loop:<version>  :latest  :sha-<commit>
-#   Quay.io     quay.io/<QUAY_USERNAME>/loop:<version>         :latest  :sha-<commit>
+#   Quay.io     quay.io/<QUAY_NAMESPACE>/loop:<version>        :latest  :sha-<commit>
 #   GHCR        ghcr.io/<owner>/<repo>:<version>               :latest  :sha-<commit>
 #
+# The image namespace is derived from the login name in the metadata step: whitespace is
+# stripped, a Quay robot suffix ("<namespace>+<robot>") is removed, and the result is
+# lowercased. OCI path components must be lowercase and cannot contain '+' or whitespace,
+# so feeding a raw login name straight into --tag yields "invalid reference format".
+# Login itself still uses the raw secret.
+
 # The order is deliberate: first `load: true` the linux/amd64 image on the runner, start
 # a container and smoke-test it (/healthz responds, the index is the console rather than a
 # placeholder page); only after that passes do we push the multi-arch image. A version that
@@ -19,9 +25,10 @@ name: Release
 # Required repo config (Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_USERNAME  DockerHub account / org name
 #   DOCKERHUB_TOKEN     DockerHub access token with write permission
-#   QUAY_USERNAME       Quay.io account / org name
+#   QUAY_USERNAME       Quay.io login name: org/user, or a robot "<namespace>+<robot>"
 #   QUAY_TOKEN          Quay.io access token with write permission
 #   GHCR uses the built-in GITHUB_TOKEN (relies on permissions.packages: write below)
+# The image is published under <QUAY_USERNAME before '+'>; no extra secret is needed.
 #
 # Image contents and security posture are in the Dockerfile header comment: no tailcat, the
 # tunnel is the insecure loopback proxy (e2e_encrypted=false); to enable real WireGuard E2E,
@@ -41,11 +48,8 @@ permissions:
   contents: read
   packages: write
 
-env:
-  DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/loop
-  QUAY_IMAGE: quay.io/${{ secrets.QUAY_USERNAME }}/loop
-  GHCR_IMAGE: ghcr.io/${{ github.repository }}
-
+# Image references are resolved once in the "Resolve release metadata" step so login
+# names and OCI image namespaces never get conflated.
 jobs:
   image:
     name: Build, smoke-test and push
@@ -54,27 +58,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Resolve release metadata
-        id: meta
-        env:
-          TAG_NAME: ${{ github.event.release.tag_name }}
-        run: |
-          set -euo pipefail
-          TAG="${TAG_NAME}"
-          if [ -z "$TAG" ]; then
-            echo "::error::release.tag_name is empty; refusing to publish a version-less image"
-            exit 1
-          fi
-          VERSION="${TAG#v}"
-          COMMIT="$(git rev-parse --short=7 HEAD)"
-          {
-            echo "tag=${TAG}"
-            echo "version=${VERSION}"
-            echo "commit=${COMMIT}"
-            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } >> "$GITHUB_OUTPUT"
-          echo "Publishing ${VERSION} (commit ${COMMIT})"
 
       - name: Check registry credentials
         env:
@@ -92,6 +75,68 @@ jobs:
             echo "::error::Missing secrets.QUAY_USERNAME or secrets.QUAY_TOKEN"
             exit 1
           fi
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          GHCR_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG_NAME}"
+          if [ -z "$TAG" ]; then
+            echo "::error::release.tag_name is empty; refusing to publish a version-less image"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'; then
+            echo "::error::Version '${VERSION}' is not a valid OCI tag; refusing to publish"
+            exit 1
+          fi
+          COMMIT="$(git rev-parse --short=7 HEAD)"
+
+          # A registry login name is not necessarily a valid OCI image namespace:
+          #   - Quay robot accounts are "<namespace>+<robot>" ('+' is illegal in a path)
+          #   - copy/pasted secrets often carry leading/trailing whitespace or newlines
+          #   - OCI path components must be lowercase
+          # Normalise the namespace used in --tag; logins keep the raw secret.
+          normalise_ns() {
+            local ns="$1"
+            ns="${ns//[[:space:]]/}"
+            ns="${ns%%+*}"
+            printf '%s' "$ns" | tr '[:upper:]' '[:lower:]'
+          }
+
+          DH_USER="$(normalise_ns "$DOCKERHUB_USERNAME")"
+          QUAY_USER="$(normalise_ns "$QUAY_USERNAME")"
+          GHCR_PATH="$(printf '%s' "$GHCR_REPOSITORY" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+
+          valid_ns() { printf '%s' "$1" | grep -Eq '^[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*$'; }
+          if [ -z "$DH_USER" ] || ! valid_ns "$DH_USER"; then
+            echo "::error::secrets.DOCKERHUB_USERNAME does not yield a valid image namespace"
+            exit 1
+          fi
+          if [ -z "$QUAY_USER" ] || ! valid_ns "$QUAY_USER"; then
+            echo "::error::secrets.QUAY_USERNAME does not yield a valid image namespace; use the org/user name (a '<namespace>+<robot>' login is reduced to its namespace)"
+            exit 1
+          fi
+          if ! printf '%s' "$GHCR_PATH" | grep -Eq '^[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*$'; then
+            echo "::error::github.repository does not yield a valid GHCR image path"
+            exit 1
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "commit=${COMMIT}"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "dockerhub_image=${DH_USER}/loop"
+            echo "quay_image=quay.io/${QUAY_USER}/loop"
+            echo "ghcr_image=ghcr.io/${GHCR_PATH}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing ${VERSION} (commit ${COMMIT})"
 
       # Multi-arch needs QEMU to run the arm64 npm / uv steps on an amd64 runner.
       - name: Set up QEMU
@@ -185,15 +230,15 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ env.DOCKERHUB_IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ env.DOCKERHUB_IMAGE }}:latest
-            ${{ env.DOCKERHUB_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
-            ${{ env.QUAY_IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ env.QUAY_IMAGE }}:latest
-            ${{ env.QUAY_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
-            ${{ env.GHCR_IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ env.GHCR_IMAGE }}:latest
-            ${{ env.GHCR_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
+            ${{ steps.meta.outputs.dockerhub_image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.dockerhub_image }}:latest
+            ${{ steps.meta.outputs.dockerhub_image }}:sha-${{ steps.meta.outputs.commit }}
+            ${{ steps.meta.outputs.quay_image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.quay_image }}:latest
+            ${{ steps.meta.outputs.quay_image }}:sha-${{ steps.meta.outputs.commit }}
+            ${{ steps.meta.outputs.ghcr_image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.ghcr_image }}:latest
+            ${{ steps.meta.outputs.ghcr_image }}:sha-${{ steps.meta.outputs.commit }}
           build-args: |
             LOOP_VERSION=${{ steps.meta.outputs.version }}
             LOOP_REVISION=${{ steps.meta.outputs.commit }}

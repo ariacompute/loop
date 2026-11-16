@@ -120,12 +120,17 @@ API 级等价断言（授权 / 越权 / 撤销 / 网络门），不要误判为�
 ## 7. 容器镜像
 
 镜像由 `release.yml` 在 GitHub Release 发布（`published`）时构建，多架构
-（`linux/amd64` + `linux/arm64`），同时推送到两处：
+（`linux/amd64` + `linux/arm64`），同时推送到三处：
 
 | Registry | 镜像 | tag |
 | --- | --- | --- |
 | DockerHub | `docker.io/<DOCKERHUB_USERNAME>/loop` | `<version>` / `latest` / `sha-<7 位提交>` |
+| Quay.io | `quay.io/<QUAY_NAMESPACE>/loop` | `<version>` / `latest` / `sha-<7 位提交>` |
 | GHCR | `ghcr.io/ariacompute/loop` | `<version>` / `latest` / `sha-<7 位提交>` |
+
+`<QUAY_NAMESPACE>` 由 `QUAY_USERNAME` 归一化得到：去掉首尾空白、去掉 Quay 机器人账号的
+`<namespace>+<robot>` 后缀、转小写。登录仍用原始 `QUAY_USERNAME`；若把带 `+` 的登录名
+直接拼进镜像 tag，buildx 会报 `invalid reference format`。
 
 `<version>` 取自 release tag 去掉 `v` 前缀，不会回退 Dockerfile 的 `dev` 哨兵。
 发布前会先在 runner 上以 amd64 起容器做冒烟（`/healthz` 有响应且首页是控制台），
@@ -175,6 +180,7 @@ docker run --rm -p 8000:8000 loop:dev
 | 名称 | 用途 |
 | --- | --- |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | 推送 DockerHub，token 需 write 权限 |
+| `QUAY_USERNAME` / `QUAY_TOKEN` | 推送 Quay.io，token 需 write 权限；登录名可为 `<namespace>+<robot>` |
 | `GITHUB_TOKEN` | 推送 GHCR（依赖 workflow 的 `packages: write`） |
 
 CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查、pytest、
