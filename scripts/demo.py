@@ -124,12 +124,23 @@ def main() -> None:
 
             events = round_trip("Collect one resource metric")
             names = [name for name, _ in events]
-            if "a2ui.create" not in names:
-                fail(f"did not receive a2ui.create: {names}")
+            for expected in ("a2ui.createSurface", "a2ui.updateDataModel", "a2ui.updateComponents"):
+                if expected not in names:
+                    fail(f"did not receive {expected}: {names}")
+            surfaces = [
+                data["createSurface"]["surfaceId"]
+                for name, data in events
+                if name == "a2ui.createSurface"
+            ]
+            if "main" not in surfaces or "insights" not in surfaces:
+                fail(f"expected main + insights surfaces: {surfaces}")
             done = [data for name, data in events if name == "done"]
             if not done or not done[-1].get("ok"):
                 fail(f"first orchestration round failed: {done}")
-            ok(f"orchestration + two gates + render: {len(events)} events, done={done[-1]}")
+            ok(
+                f"orchestration + two gates + v0.9 render: {len(events)} events, "
+                f"surfaces={surfaces}, done={done[-1]}"
+            )
 
             denied = round_trip("Write a note as a demo")
             denied_done = [data for name, data in denied if name == "done"]

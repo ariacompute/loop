@@ -49,7 +49,7 @@ and proves a single security invariant:
 | Authorization | OIDC / Keycloak + PKCE/DPoP-ready | user consent, explicit scope, revocable token |
 | Network | [tailcat](https://github.com/tailscale/tailcat) | out-of-band `tc...` address, WireGuard PSK, `--allow` allowlist |
 | Orchestration | A2A (Agent Card / Task) | capability discovery and delegation |
-| Presentation | A2UI (minimal transport subset) | UI as data, schema validation, component whitelist, zero code execution |
+| Presentation | A2UI v0.9 loop profile (multi-surface + data binding) | UI as data, strict schema validation, component whitelist, zero code execution |
 
 - **Dual-gate access control** — the network gate (peer key in the tailcat
   `--allow` allowlist) and the authorization gate (valid, unrevoked token with the
@@ -114,7 +114,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test        # pytest: 175 tests, 100% coverage, incl. dual-gate security assertions
+make test        # pytest: 192 tests, incl. A2UI v0.9 and dual-gate security assertions
 make demo        # API-level end-to-end smoke over real HTTP/SSE (6 assertions)
 make e2e         # browser flow: consent → stream → both two-gate denials → revoke (12 assertions)
 make impeccable  # front-end rendering check (source scan; optional live render scan)
@@ -195,7 +195,7 @@ This repository follows Harness Engineering:
 Deeper references live under [`docs/`](docs):
 
 - [docs/architecture.md](docs/architecture.md) — layered design and data flow
-- [docs/protocol.md](docs/protocol.md) — A2UI transport subset, SSE events, Agent Card
+- [docs/protocol.md](docs/protocol.md) — A2UI v0.9 loop profile, SSE events, Agent Card
 - [docs/security.md](docs/security.md) — four boundaries, threat model, audit fields
 - [docs/runbook.md](docs/runbook.md) — version pinning, ports, troubleshooting
 - [docs/web-guidance.md](docs/web-guidance.md) — authoritative frontend guidance, sourced from

@@ -47,7 +47,7 @@
 | 授权层 | OIDC / Keycloak + PKCE | 用户同意、显式 scope、可撤销令牌 |
 | 网络层 | [tailcat](https://github.com/tailscale/tailcat) | `tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单 |
 | 编排层 | A2A（Agent Card / Task） | 能力发现与委派 |
-| 呈现层 | A2UI 最小子集 | UI 即数据、schema 校验、组件白名单、零代码执行 |
+| 呈现层 | A2UI v0.9 loop profile（多 surface + 数据绑定） | UI 即数据、schema 强校验、组件白名单、零代码执行 |
 
 - **双门访问控制**——网络门（peer 公钥位于 tailcat `--allow` 白名单）与授权门
   （令牌合法、未撤销、具备所需 scope）必须**同时**通过；任一失效即拒绝。因此
@@ -104,9 +104,9 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test        # pytest：175 个用例，覆盖率 100%，含双门安全断言
+make test        # pytest：192 个用例，含 A2UI v0.9 与双门安全断言
 make demo        # API 级端到端冒烟（真实 HTTP/SSE，6 项断言）
-make e2e         # 浏览器流程：同意 → 流式渲染 → 双门负例 → 撤销（12 项断言）
+make e2e         # 浏览器流程：同意 → v0.9 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make impeccable  # 前端渲染检查（源码扫描；可选实时渲染扫描）
 ```
 

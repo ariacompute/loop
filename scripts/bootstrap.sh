@@ -79,7 +79,7 @@ say "Probing A2UI Python package availability (does not affect the main pipeline
 if "$UV" run python -c "import a2ui" 2>/dev/null; then
   echo "a2ui: SDK available (preferred)" > artifacts/a2ui-probe.txt
 else
-  echo "a2ui: not installable; falling back to built-in minimal Transport subset (four hard constraints unchanged)" > artifacts/a2ui-probe.txt
+  echo "a2ui: SDK not a hard dependency; using built-in v0.9 wire-compatible kernel (four hard constraints unchanged)" > artifacts/a2ui-probe.txt
 fi
 
 say "Done. Next step: make up"

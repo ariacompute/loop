@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .a2a import orchestrator_card, specialist_card
-from .a2ui import describe
+from .a2ui import ENVELOPE_KEYS, describe
 from .audit import redact
 from .config import load_settings
 from .errors import SESSION_MISSING, LoopError
@@ -138,7 +138,11 @@ def create_api_app(runtime: Runtime) -> FastAPI:
 
     @app.get("/api/catalog")
     async def catalog() -> dict[str, Any]:
-        return {"components": describe()}
+        return {
+            "version": "v0.9",
+            "operations": list(ENVELOPE_KEYS),
+            "components": describe(),
+        }
 
     @app.get("/api/audit")
     async def audit_tail(limit: int = 120) -> dict[str, Any]:
@@ -270,14 +274,23 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     async def events(request: Request) -> dict[str, Any]:
         session = _require_session(runtime, request)
         body = await request.json()
-        action = str((body or {}).get("action", "submit"))
-        value = str((body or {}).get("value", "")).strip()
+        body = body or {}
+        # Accept the official A2UI action envelope as well as the legacy action/value form.
+        action_payload = body.get("action")
+        if isinstance(action_payload, dict):
+            action = str(action_payload.get("name", "submit"))
+            context = action_payload.get("context") or {}
+            value = str(context.get("value", "")).strip()
+        else:
+            action = str(body.get("action", "submit"))
+            context = body.get("context") or {}
+            value = str(body.get("value", "")).strip()
         mapping = {"loop:refresh": "Re-collect one resource metric"}
         text = value or mapping.get(action, action)
         runtime.audit.record(
             layer="a2ui", action="event_received", decision="allow",
             subject=redact(session.access_token, "token"), reason_code="OK",
-            detail={"action": action},
+            detail={"action": action, "surface": body.get("surfaceId", "main"), "context_keys": sorted(context)},
         )
         channel = _register_stream(app)
         asyncio.create_task(_run_round(runtime, channel, session, text))

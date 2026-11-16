@@ -80,14 +80,19 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   校验签名、`iss`、`aud`、`exp`/`iat`、scope、`jti` 撤销表。
 - scope 默认只申请 `mcp:read`；`mcp:write` 仅用于演示「scope 不足即拒绝」的负例。
   委派动作由 AgentCard 能力白名单约束，`a2a:invoke` 只是控制台解释性条目。
-- A2UI 组件与属性必须命中 `a2ui/catalog.py` 白名单；消息模型 `extra="forbid"`，
+- A2UI 采用 v0.9 loop profile（wire 对齐官方 A2UI v0.9.1）：判别联合消息
+  （`createSurface`/`updateComponents`/`updateDataModel`/`deleteSurface`/`action`）、
+  平铺 props、多 surface + JSON Pointer 数据绑定；组件与属性必须命中 `a2ui/catalog.py`
+  白名单（前端 `web/src/a2ui/transport.ts` 同源镜像），全部模型 `extra="forbid"`，
   `seq` 严格递增，单消息 ≤40 组件，`Text` ≤2000 字符，`List` ≤50 项。
-- 渲染端只把字符串当文本节点，禁止 `dangerouslySetInnerHTML` / `eval` / `innerHTML` 拼接。
+- 绑定路径禁用原型链危险键；`visible` 仅布尔/单 path/path+equals 标量，无表达式求值。
+- 渲染端只把字符串当文本节点，禁止 `dangerouslySetInnerHTML` / `eval` / `innerHTML` 拼接；
+  按组件 id keyed patch 增量渲染，不整表重建。
 
 ### 降级规则
 - `tailcat` 二进制缺失或版本前缀不匹配：**硬错误**，除非显式
   `LOOP_ALLOW_INSECURE_TUNNEL=1`（此时使用回环代理，状态标注 `e2e_encrypted=false`）。
-- A2UI Python 包不可安装：降级为内置最小 Transport 子集，
+- A2UI 官方 Python 包不作为硬依赖：采用 wire 兼容 + 自实现 v0.9 强校验内核，
   「UI 即数据、强校验、白名单、零代码执行」四条硬约束不变。
 - 容器镜像不带 tailcat，因此默认就是显式不安全回环；要真实 E2E 需挂载二进制并关闭开关。
 
@@ -171,12 +176,12 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
+| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 12 项断言（无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
 CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、

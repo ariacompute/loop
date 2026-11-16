@@ -1,15 +1,30 @@
-"""Deterministic UI generator (no LLM dependency).
+"""Deterministic UI generator for the A2UI v0.9 loop profile (no LLM dependency).
 
-Converts orchestration results into an A2UI Transport message stream: placeholder first, then
-incremental updates, with strictly increasing seq. All components and properties are constrained
-by the catalog allow-list, and pass schema strict validation right after construction.
+Emits a sequence of validated envelope messages: createSurface -> updateDataModel
+-> updateComponents. All components and properties are constrained by the
+catalog and pass strict validation at construction time.
 """
 
 from __future__ import annotations
 
 from typing import Any, Iterable
 
-from .schema import A2UIComponent, A2UIMessage
+from .schema import (
+    A2UIComponent,
+    A2UIMessage,
+    CreateSurface,
+    DeleteSurface,
+    UpdateComponents,
+    UpdateDataModel,
+)
+
+MAIN_SURFACE = "main"
+INSIGHT_SURFACE = "insights"
+CATALOG_ID = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+
+
+def _comp(id: str, component: str, **props: Any) -> A2UIComponent:
+    return A2UIComponent(id=id, component=component, **props)
 
 
 class UiGenerator:
@@ -27,39 +42,64 @@ class UiGenerator:
         self._seq += 1
         return self._seq
 
-    def thinking(self, intent: str) -> A2UIMessage:
+    def thinking(self, intent: str) -> list[A2UIMessage]:
+        """Open the main surface with a thinking card and bound intent input."""
         subtitle = (intent or "Processing started").strip()[:240]
-        return A2UIMessage(
-            seq=self._next(),
-            op="create",
-            components=(
-                A2UIComponent(
-                    id="root",
-                    kind="Card",
-                    props={"title": "Loop Security Orchestration", "subtitle": subtitle, "tone": "info"},
-                    children=("flow-status", "intent-input"),
-                ),
-                A2UIComponent(
-                    id="flow-status",
-                    kind="Text",
-                    props={
-                        "text": "Establishing tunnel, verifying token and delegating to specialist agent…",
-                        "variant": "caption",
-                        "tone": "info",
-                    },
-                ),
-                A2UIComponent(
-                    id="intent-input",
-                    kind="Input",
-                    props={
-                        "label": "Append instruction",
-                        "placeholder": "e.g. collect metrics again",
-                        "name": "intent",
-                        "inputType": "text",
-                    },
+        return [
+            A2UIMessage(
+                seq=self._next(),
+                createSurface=CreateSurface(
+                    surfaceId=MAIN_SURFACE, catalogId=CATALOG_ID, sendDataModel=True
                 ),
             ),
-        )
+            A2UIMessage(
+                seq=self._next(),
+                updateDataModel=UpdateDataModel(
+                    surfaceId=MAIN_SURFACE,
+                    path="/workflow",
+                    value={"intent": subtitle, "phase": "thinking", "showBadge": False},
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                updateComponents=UpdateComponents(
+                    surfaceId=MAIN_SURFACE,
+                    components=(
+                        _comp(
+                            "root",
+                            "Card",
+                            title="Loop Security Orchestration",
+                            subtitle=subtitle,
+                            tone="info",
+                            children=("flow-status", "intent-input", "phase-badge"),
+                        ),
+                        _comp(
+                            "flow-status",
+                            "Text",
+                            text="Establishing tunnel, verifying token and delegating to specialist agent…",
+                            variant="caption",
+                            tone="info",
+                        ),
+                        _comp(
+                            "intent-input",
+                            "TextField",
+                            label="Append instruction",
+                            placeholder="e.g. collect metrics again",
+                            value={"path": "/workflow/intent"},
+                            name="intent",
+                            inputType="text",
+                        ),
+                        _comp(
+                            "phase-badge",
+                            "Badge",
+                            text={"path": "/workflow/phase"},
+                            tone="info",
+                            visible={"path": "/workflow/showBadge"},
+                        ),
+                    ),
+                ),
+            ),
+        ]
 
     def result(
         self,
@@ -75,62 +115,187 @@ class UiGenerator:
         if not items:
             items = ["(no metrics)"]
 
+        rows = [
+            {
+                "name": str(item.get("name", "unknown"))[:64],
+                "value": str(item.get("value", "-"))[:64],
+                "unit": str(item.get("unit", ""))[:32],
+            }
+            for item in metrics
+        ]
         summary = (
             f"Passed tunnel and two-gate checks; {source} returned {len(items)} results. "
             f"Intent: {intent.strip()[:80] or 'unnamed'}"
         )
-        messages = [
+
+        return [
             A2UIMessage(
                 seq=self._next(),
-                op="update",
-                components=(
-                    A2UIComponent(
-                        id="flow-status",
-                        kind="Text",
-                        props={"text": summary, "variant": "body", "tone": "success"},
+                updateDataModel=UpdateDataModel(
+                    surfaceId=MAIN_SURFACE,
+                    path="/metrics",
+                    value=rows[:50],
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                updateDataModel=UpdateDataModel(
+                    surfaceId=MAIN_SURFACE,
+                    path="/workflow",
+                    value={"intent": intent[:240], "phase": "complete", "showBadge": True},
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                updateComponents=UpdateComponents(
+                    surfaceId=MAIN_SURFACE,
+                    components=(
+                        _comp(
+                            "flow-status",
+                            "Text",
+                            text=summary,
+                            variant="body",
+                            tone="success",
+                        ),
+                        _comp(
+                            "metrics-card",
+                            "Card",
+                            title="Resource metrics",
+                            subtitle="Returned by the read-only MCP tool",
+                            tone="neutral",
+                            children=(
+                                "metrics-list",
+                                "metrics-table",
+                                "status-badge",
+                                "progress-bar",
+                                "refresh-btn",
+                                "metrics-tabs",
+                            ),
+                        ),
+                        _comp("metrics-list", "List", items=items, ordered=False),
+                        _comp(
+                            "metrics-table",
+                            "Table",
+                            columns=(
+                                {"key": "name", "label": "Metric"},
+                                {"key": "value", "label": "Value"},
+                                {"key": "unit", "label": "Unit"},
+                            ),
+                            rows={"path": "/metrics"},
+                            caption="Live data model binding from /metrics",
+                            tone="info",
+                        ),
+                        _comp("status-badge", "Badge", text="READ ONLY", tone="success"),
+                        _comp(
+                            "progress-bar",
+                            "Progress",
+                            label="Two-gate verification",
+                            value={"path": "/progress/value"},
+                            max=100,
+                            tone="success",
+                        ),
+                        _comp(
+                            "refresh-btn",
+                            "Button",
+                            label="Collect again",
+                            action="loop:refresh",
+                        ),
+                        _comp(
+                            "metrics-tabs",
+                            "Tabs",
+                            tabs=(
+                                {"id": "tab-data", "label": "Data", "content": "metrics-table"},
+                                {"id": "tab-raw", "label": "Raw", "content": "metrics-list"},
+                            ),
+                            active="tab-data",
+                            tone="neutral",
+                        ),
                     ),
                 ),
             ),
             A2UIMessage(
                 seq=self._next(),
-                op="create",
-                components=(
-                    A2UIComponent(
-                        id="metrics-card",
-                        kind="Card",
-                        props={"title": "Resource metrics", "subtitle": "Returned by the read-only MCP tool", "tone": "neutral"},
-                        children=("metrics-list", "refresh-btn"),
-                    ),
-                    A2UIComponent(
-                        id="metrics-list",
-                        kind="List",
-                        props={"items": items, "ordered": False},
-                    ),
-                    A2UIComponent(
-                        id="refresh-btn",
-                        kind="Button",
-                        props={"label": "Collect again", "action": "loop:refresh"},
+                updateDataModel=UpdateDataModel(
+                    surfaceId=MAIN_SURFACE, path="/progress/value", value=100
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                createSurface=CreateSurface(
+                    surfaceId=INSIGHT_SURFACE, catalogId=CATALOG_ID, sendDataModel=True
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                updateDataModel=UpdateDataModel(
+                    surfaceId=INSIGHT_SURFACE,
+                    path="/insight",
+                    value={"source": source, "count": len(items), "summary": summary[:240]},
+                ),
+            ),
+            A2UIMessage(
+                seq=self._next(),
+                updateComponents=UpdateComponents(
+                    surfaceId=INSIGHT_SURFACE,
+                    components=(
+                        _comp(
+                            "insight-card",
+                            "Card",
+                            title="Delegation insights",
+                            subtitle="Second surface, isolated data model",
+                            tone="info",
+                            children=("insight-source", "insight-summary", "insight-divider"),
+                        ),
+                        _comp(
+                            "insight-source",
+                            "Text",
+                            text={"path": "/insight/source"},
+                            variant="heading",
+                            tone="info",
+                        ),
+                        _comp(
+                            "insight-summary",
+                            "Text",
+                            text={"path": "/insight/summary"},
+                            variant="caption",
+                            tone="neutral",
+                        ),
+                        _comp("insight-divider", "Divider", tone="neutral"),
                     ),
                 ),
             ),
         ]
-        return messages
 
-    def denied(self, reason_code: str, message: str) -> A2UIMessage:
-        return A2UIMessage(
-            seq=self._next(),
-            op="update",
-            components=(
-                A2UIComponent(
-                    id="flow-status",
-                    kind="Text",
-                    props={
-                        "text": f"Request denied ({reason_code}): {message}",
-                        "variant": "body",
-                        "tone": "danger",
-                    },
+    def denied(self, reason_code: str, message: str) -> list[A2UIMessage]:
+        return [
+            A2UIMessage(
+                seq=self._next(),
+                updateDataModel=UpdateDataModel(
+                    surfaceId=MAIN_SURFACE,
+                    path="/workflow",
+                    value={"intent": "", "phase": "denied", "showBadge": True},
                 ),
             ),
+            A2UIMessage(
+                seq=self._next(),
+                updateComponents=UpdateComponents(
+                    surfaceId=MAIN_SURFACE,
+                    components=(
+                        _comp(
+                            "flow-status",
+                            "Text",
+                            text=f"Request denied ({reason_code}): {message}",
+                            variant="body",
+                            tone="danger",
+                        ),
+                    ),
+                ),
+            ),
+        ]
+
+    def close(self, surface_id: str = INSIGHT_SURFACE) -> A2UIMessage:
+        return A2UIMessage(
+            seq=self._next(), deleteSurface=DeleteSurface(surfaceId=surface_id)
         )
 
 

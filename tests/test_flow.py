@@ -37,20 +37,25 @@ async def _run(runtime, intent: str, token: str, peer: str):
     return result, events
 
 
+def _a2ui_events(events):
+    return [(name, data) for name, data in events if name.startswith("a2ui.")]
+
+
 async def test_full_flow_success(runtime, issued) -> None:
     peer = runtime.settings.agent_peer_key
     result, events = await _run(runtime, "Collect one resource metric", issued["access_token"], peer)
     assert result["ok"] is True
 
     names = [name for name, _ in events]
-    assert "a2ui.create" in names
-    assert "a2ui.update" in names
+    assert "a2ui.createSurface" in names
+    assert "a2ui.updateComponents" in names
+    assert "a2ui.updateDataModel" in names
     assert names[-1] == "done"
 
     state = A2UIStreamState()
-    for name, data in events:
-        if name.startswith("a2ui."):
-            state.apply(parse_message(data))
+    for name, data in _a2ui_events(events):
+        state.apply(parse_message(data))
+    assert "main" in state.surfaces
     assert "root" in state.components
     assert "metrics-card" in state.components
 
@@ -60,8 +65,10 @@ async def test_write_requires_scope(runtime, issued) -> None:
     result, events = await _run(runtime, "Write an ops note", issued["access_token"], peer)
     assert result["ok"] is False
     assert result["reason_code"] == "SCOPE_DENIED"
-    messages = [data for name, data in events if name.startswith("a2ui.")]
-    assert messages[-1]["components"][0]["props"]["tone"] == "danger"
+    ui = _a2ui_events(events)
+    last = ui[-1][1]["updateComponents"]["components"][0]
+    assert last["tone"] == "danger"
+    assert "SCOPE_DENIED" in last["text"]
 
 
 async def test_revoked_token_blocks_resources(runtime, issued) -> None:
@@ -89,8 +96,7 @@ async def test_write_note_succeeds_with_scope(runtime) -> None:
     peer = runtime.settings.agent_peer_key
     result, events = await _run(runtime, "Write an ops note", issued["access_token"], peer)
     assert result["ok"] is True
-    messages = [data for name, data in events if name.startswith("a2ui.")]
-    blob = _json.dumps(messages)
+    blob = _json.dumps(_a2ui_events(events))
     assert "Note written" in blob
 
 

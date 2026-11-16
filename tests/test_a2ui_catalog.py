@@ -1,4 +1,4 @@
-"""A2UI component catalog allow-list."""
+"""A2UI v0.9 component catalog allow-list."""
 
 from __future__ import annotations
 
@@ -11,6 +11,18 @@ def test_describe() -> None:
     assert kinds == set(catalog.ALLOWED_COMPONENTS)
     card = next(i for i in items if i["kind"] == "Card")
     assert "title" in card["props"]
+    assert card["structural"] == ["id", "component", "children", "visible"]
+
+
+def test_extended_components_present() -> None:
+    for kind in ("Table", "Progress", "Badge", "Tabs", "Form", "Column", "TextField", "Divider"):
+        assert kind in catalog.ALLOWED_COMPONENTS
+        assert kind in catalog.ALLOWED_PROPS
+
+
+def test_required_props() -> None:
+    assert "text" in catalog.REQUIRED_PROPS["Text"]
+    assert catalog.REQUIRED_PROPS["Table"] == frozenset({"columns", "rows"})
 
 
 def test_is_allowed() -> None:
@@ -25,3 +37,4 @@ def test_constants() -> None:
     assert "email" in catalog.INPUT_TYPES
     assert catalog.MAX_COMPONENTS_PER_MESSAGE == 40
     assert catalog.MAX_TEXT_LENGTH == 2000
+    assert catalog.MAX_TABLE_ROWS == 50

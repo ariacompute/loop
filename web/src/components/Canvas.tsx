@@ -1,16 +1,18 @@
 import clsx from "clsx";
 import { Layers, ShieldCheck } from "lucide-react";
-import { A2UIComponent } from "../a2ui/transport";
-import { A2UIRenderer, ActionHandler } from "../a2ui/renderer";
+import { SurfaceState } from "../a2ui/transport";
+import { A2UIRenderer, ActionHandler, DataChangeHandler } from "../a2ui/renderer";
 
 interface CanvasProps {
-  components: A2UIComponent[];
+  surfaces: SurfaceState[];
   messageCount: number;
   running: boolean;
   onAction: ActionHandler;
+  onDataChange: DataChangeHandler;
 }
 
-export function Canvas({ components, messageCount, running, onAction }: CanvasProps) {
+export function Canvas({ surfaces, messageCount, running, onAction, onDataChange }: CanvasProps) {
+  const componentCount = surfaces.reduce((total, surface) => total + surface.components.size, 0);
   return (
     <section className="glass grid-bg flex min-h-[420px] flex-col p-4">
       <div className="flex items-center justify-between">
@@ -23,6 +25,7 @@ export function Canvas({ components, messageCount, running, onAction }: CanvasPr
             <ShieldCheck className="h-3 w-3 text-state-ok" />
             data-only
           </span>
+          <span className="chip font-mono">{surfaces.length} surface</span>
           <span className="chip font-mono">{messageCount} msg</span>
           {running ? (
             <span className="flex items-center gap-1.5 rounded-full border border-brand-cyan/40 bg-brand-cyan/10 px-2 py-0.5 text-[10px] text-brand-cyan">
@@ -39,14 +42,13 @@ export function Canvas({ components, messageCount, running, onAction }: CanvasPr
           running && "ring-1 ring-brand-cyan/20"
         )}
       >
-        <A2UIRenderer components={components} onAction={onAction} />
+        <A2UIRenderer surfaces={surfaces} onAction={onAction} onDataChange={onDataChange} />
       </div>
 
       <p className="mt-2.5 text-[10.5px] leading-relaxed text-slate-400">
-        The host only recognizes allow-listed components (Card / Text / Button / Input / List); messages are
-        strictly validated with
-        <span className="font-mono text-slate-400"> extra=forbid </span>
-        and then patched by id — there is no template-evaluation or script-injection path.
+        Host renders only allow-listed components with flat props and JSON Pointer data bindings; every message is
+        validated with <span className="font-mono text-slate-400">extra=forbid</span> then patched by id —
+        no template evaluation or script-injection path. {componentCount} components across {surfaces.length} surface(s).
       </p>
     </section>
   );

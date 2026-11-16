@@ -38,17 +38,27 @@
 
 - 🪪 **AgentCard 是唯一能力凭据**：端点、能力、所需 scope、已声明 skill，白纸黑字。
 - 🎯 **只派 Card 上写过的活**：没声明就 `CAPABILITY_DENIED`，并以 `done{ok:false}` 收尾。
-- 👀 **过程可见**：先流式推「思考中」，专家结果再原地替换，不是憋到最后才吐。
+- 👀 **过程可见**：先建 `main` surface 再推思考态，专家结果按 id 原地 patch；
+  另有 `insights` surface 装委派摘要和原始载荷，不是憋到最后才吐。
 - 📮 **三头齐发**：专家经隧道调 MCP，固定带 `Authorization`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
 
 ---
 
 ## 🎨 五、呈现层
 
-- 🧱 **UI 是数据不是代码**：`create` / `update` / `delete`，`seq` 严格递增，`extra="forbid"`。
-- 🧾 **五类组件白名单**：`Card` / `Text` / `Button` / `Input` / `List`，属性逐项校验、长度封顶。
-- 🔍 **前端同源镜像校验**：未知组件、额外属性、悬空子引用、`seq` 回退——整条拒绝，不半渲染。
-- 🚫 **零代码执行**：字符串只当文本节点，没有 `eval`、没有 `dangerouslySetInnerHTML`。
+- 🧱 **UI 是数据不是代码**：A2UI **v0.9 loop profile**，wire 对齐官方 v0.9.1 信封——
+  判别联合消息（`createSurface` / `updateComponents` / `updateDataModel` /
+  `deleteSurface` / 出站 `action`），`seq` 严格递增当反重放扩展，`extra="forbid"`。
+- 🗂️ **多 surface + 数据绑定**：每个 surface 独立数据与组件表；JSON Pointer
+  （`/a/b` 绝对、`name` 列表相对）纯查表解析，输入 `value` 两向绑定，
+  `visible` 只认布尔 / 单 path / path+equals——**没有表达式求值** 🧮
+- 🧾 **13 类组件白名单**：`Card` / `Text` / `Button` / `TextField`/`Input` / `List` /
+  `Table` / `Progress` / `Badge` / `Tabs` / `Form` / `Column` / `Divider`，
+  属性逐项枚举校验、长度封顶，渲染成语义化 `table` / `tablist` / `progressbar` 🏷️
+- 🔍 **前端同源镜像校验**：未知组件、嵌套/旧式 `props`、额外属性、悬空引用、
+  未知 surface、`seq` 回退——整条拒绝，不半渲染。
+- ⚡ **keyed patch**：按组件 id 增量更新，不再整表重建；
+  零代码执行不变：字符串只当文本节点，没有 `eval`、没有 `dangerouslySetInnerHTML` 🚫
 
 ---
 
@@ -59,7 +69,7 @@
   意图输入、A2UI 画布、双门矩阵（徽标实时反映最近一次判定 allow/deny）、脱敏事件流。
 - 🧮 **授权与审计**：每条 scope 能做什么 / 不能做什么、撤销与移除对端、
   四象限用例、只读审计时间线。
-- ✨ **渐进渲染**：组件一条条淡入，按 `id` 增量 patch，尊重「减少动效」偏好。
+- ✨ **渐进渲染**：surface 一条条淡入，组件按 `id` 做 keyed patch，画布标出 surface 与绑定状态，尊重「减少动效」偏好。
 - 🪟 **原生浮层当家**：通知是 `popover`（进 top layer、真入退场、`role="status"`），
   事件详情是原生 `<dialog>`（焦点浏览器管、`Esc`/遮罩可关），切页跑 `startViewTransition`。
 - 🚀 **屏幕外先不算**：长列表用 `content-visibility` 延迟渲染，倒计时改 `scaleX` 合成层。
@@ -95,8 +105,8 @@
 
 - ⚙️ `make setup / up / demo / test / build / e2e / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
-- 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE。
-- 🎭 `make e2e`：12 项浏览器断言（含双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与双门徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 v0.9 多 surface 渲染（`main` + `insights`）。
+- 🎭 `make e2e`：13 项浏览器断言（含 v0.9 多 surface 与 Table/Badge/Tabs/Progress、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
   保持相对位置，控制台由 API 直接托管 📦
@@ -128,19 +138,20 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
+| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 12 项断言 |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件） |
 | 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / `extra="forbid"` | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 
-Python 测试套件现已扩到 **20 个文件、175 用例、语句覆盖率 100%** 🧪（原 45 例 / 76%）：
-模块、路由、错误分支与 `loop` 入口全部覆盖，安全不变量一个都没松 🔒
+Python 测试套件在 A2UI v0.9 重构后为 **192 用例** 🧪（原 175）：
+A2UI 测试按判别联合 / 多 surface 重写并新增 `test_a2ui_binding.py`，
+双门安全断言一个都没松 🔒
 
 额外还有一次真人（其实是无头）浏览器实测 🕵️：登录 → 编排 → 通知浮层弹出并自动消失 →
 审计页 `aria-current` → 原生详情对话框开、`Esc` 关，控制台 `errors: []`。
@@ -162,3 +173,5 @@ Python 测试套件现已扩到 **20 个文件、175 用例、语句覆盖率 10
   WebKit / Firefox 还得人工回归一遍。
 - 🔍 Impeccable 的渲染扫描要本机 Chromium；没有就自动降级只扫源码，
   Playwright 缓存或系统 Chrome 会被自动认出来复用 🧩
+- 🗂️ A2UI 走 v0.9.1 profile，v1.0 候选（`actionResponse` / `surfaceProperties`）还没纳入；
+  官方 Python 包不当硬依赖，渲染器仍在信任边界里自己实现 🔐

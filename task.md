@@ -1,9 +1,9 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 175 passed（覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 192 passed（A2UI v0.9 重构后）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
-> `make e2e` 12 项断言。
+> `make e2e` 13 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -201,6 +201,13 @@
 72. [x] 对比度修复与验证：深色背景上全部 `text-slate-500`(#64748b) → `text-slate-400`(#94A3B8)，
     覆盖 14 个文件（满足 WCAG AA 4.5:1，消除 6 处 `low-contrast` advisory）；初扫 50 条 →
     复扫源码 `[]`、渲染 0 findings
+
+## M12 — A2UI v0.9 loop profile 重构（服务端 + 前端）
+
+73. [x] 服务端协议：`catalog.py` 扩展至 13 类组件（新增 Table/Progress/Badge/Tabs/Form/Column/TextField/Divider）与平铺 props 白名单；`binding.py` 新增受限 JSON Pointer 解析、绑定求值、条件可见性与数据模型 upsert（禁原型链危险键）；`schema.py` 改为判别联合消息（createSurface/updateComponents/updateDataModel/deleteSurface/action）+ 多 surface + keyed patch，全部 `extra="forbid"`；`generator.py` 输出 main + insights 双 surface 消息流与数据绑定示例；`errors.py` 新增 `SEQ_INVALID`/`SURFACE_INVALID`/`BINDING_INVALID`
+74. [x] 编排与宿主：`orchestrator.py` 事件名改为 `a2ui.<kind>` 并发送 v0.9 消息流；`app.py` `/api/catalog` 暴露 version/operations、`/api/events` 接受官方 action 信封（兼容旧格式）
+75. [x] 前端：新增 `binding.ts`（与后端语义一致、零 eval）；`transport.ts` 镜像 v0.9 类型/白名单、多 surface keyed patch 与整条拒绝；`useStream.ts` 订阅新事件、管理 surface/dataModel/seq、支持官方 action 回传与两向绑定；`renderer.tsx` 扩展全组件集（数据绑定、条件可见性、IME 安全表单）；`Canvas.tsx`/`App.tsx` 适配多 surface
+76. [x] 测试与契约：重写 4 个 A2UI 测试文件、新增 `test_a2ui_binding.py`、更新 `test_flow.py`/`test_app_routes.py`；pytest 72→192 passed；`docs/protocol.md`/`requirements.md`/`AGENTS.md`/`task.md` 同步 v0.9；`scripts/demo.py` 断言多 surface、`e2e-flow.js` 新增 1 项 v0.9 渲染断言（13 项）
 
 ## 未做 / 后续可选
 

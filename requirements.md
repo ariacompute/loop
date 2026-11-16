@@ -17,8 +17,10 @@
   PSK 经环境变量注入；二进制缺失或版本不匹配时**硬错误**，除非显式允许不安全回环。
 - **编排层**：AgentCard 能力发现 → 按意图选择已声明 skill → 委派专家 Agent →
   聚合结果；未声明能力返回 `CAPABILITY_DENIED`。
-- **呈现层**：A2UI 最小 Transport 子集（create / update / delete），组件与属性白名单，
-  `extra="forbid"`，流式增量下发；宿主逐条校验后以原生组件渲染。
+- **呈现层**：A2UI v0.9 loop profile（对齐官方 wire 格式）：判别联合消息（createSurface /
+  updateComponents / updateDataModel / deleteSurface / action）、平铺组件属性、多 surface 与
+  JSON Pointer 数据绑定（含条件可见性）、扩展组件白名单、`extra="forbid"`、按 id keyed patch
+  增量下发；宿主逐条校验后以原生组件渲染，零代码执行。
 - **资源层**：MCP JSON-RPC 只读工具，所有调用经过唯一双门判定；写操作需 `mcp:write`（默认不授予）。
 - **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵（徽标反映最近一次判定结果）、脱敏事件流，
   支持撤销令牌、移除白名单对端、登出。
@@ -82,20 +84,33 @@
 
 ### 2.4 呈现层
 
-组件白名单（`src/loop/a2ui/catalog.py`，前端 `web/src/a2ui/transport.ts` 同源镜像）：
+组件白名单（`src/loop/a2ui/catalog.py`，前端 `web/src/a2ui/transport.ts` 同源镜像），
+v0.9 起 props 平铺在组件上（不再嵌套 `props`）：
 
-| kind | 允许 props | 约束 |
+| component | 允许 props（平铺） | 约束 |
 | --- | --- | --- |
-| `Card` | `title` `subtitle` `tone` | title ≤120，subtitle ≤240 |
-| `Text` | `text` `variant` `tone` | `text` 必填，≤2000 |
-| `Button` | `label` `action` `disabled` | label ≤60；action 仅小写字母/数字/`:_-.` |
-| `Input` | `label` `placeholder` `value` `name` `inputType` | 字符串 ≤200；`inputType ∈ text/number/password/email` |
-| `List` | `items` `ordered` | items ≤50，单项 ≤200 |
+| `Card` | `title` `subtitle` `tone` | title ≤120，subtitle ≤240；`children` 容器 |
+| `Text` | `text` `variant` `tone` | `text` 必填，≤2000，可绑定 |
+| `Button` | `label` `action` `disabled` `tone` | label ≤60；action 仅小写字母/数字/`:_-.` |
+| `TextField` / `Input` | `label` `placeholder` `value` `name` `inputType` | `value` 支持 `{"path"}` 两向绑定 |
+| `List` | `items` `ordered` `tone` | items ≤50，单项 ≤200，可绑定 |
+| `Table` | `columns` `rows` `caption` `tone` | columns ≤8（key+label），rows ≤50 标量对象或绑定 |
+| `Progress` | `value` `max` `label` `tone` | `role="progressbar"`，value 可绑定 |
+| `Badge` | `text` `tone` | 状态色 chip |
+| `Tabs` | `tabs` `active` `tone` | tabs ≤8（id+label+content） |
+| `Form` | `title` `submitLabel` `action` `children` | 原生表单隐式提交 |
+| `Column` / `Divider` | `children` / `tone` | 布局 / 分隔 |
 
-- `tone ∈ neutral/info/success/warning/danger`；`variant ∈ body/caption/heading`。
-- 单条消息 ≤40 个组件；组件 `id` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`。
-- `seq` 严格递增；`create` 不得重复、`update`/`delete` 目标必须存在；
-  `children` 引用必须已存在或同消息声明；props 只允许标量/字符串数组。
+- `tone ∈ neutral/info/success/warning/danger`；`variant ∈ body/caption/heading`；
+  `inputType ∈ text/number/password/email`。
+- 消息信封恰好一个操作键：`createSurface` / `updateComponents` / `updateDataModel` /
+  `deleteSurface` / `action`；`seq` 顶层严格递增（loop 扩展，反重放）。
+- 表面级数据模型：`updateDataModel` 用 JSON Pointer（`/a/b`）upsert，省略 `value` 为删除；
+  绑定值 `{"path": ...}` 支持根路径与列表相对路径；`visible` 仅布尔/单 path/path+equals 标量，
+  无表达式求值。
+- 单条 `updateComponents` ≤40 组件；组件 `id` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，消息内唯一；
+  `children` 引用必须已存在或同消息声明；`updateComponents` 按 id keyed patch，`remove` 目标必须存在。
+- 全部消息/组件/操作模型 `extra="forbid"`；路径段禁止危险键（原型链），越界即整条拒绝。
 - 客户端拒绝整条消息而非部分应用，拒绝原因可见，surface 保持上一条合法状态。
 
 ## 3. 双门安全不变量
@@ -150,7 +165,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 
 | event | data |
 | --- | --- |
-| `a2ui.create` / `a2ui.update` / `a2ui.delete` | A2UI Transport 消息 |
+| `a2ui.createSurface` / `a2ui.updateComponents` / `a2ui.updateDataModel` / `a2ui.deleteSurface` | A2UIMessage（v0.9 信封）；旧别名 `a2ui.create/update/delete` 保留兼容 |
 | `audit` | 单条审计事件 |
 | `tick` | `{ "ts": <float> }`，20s 心跳 |
 | `error` | `{ code, message, detail }` |
@@ -244,13 +259,13 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **175 passed（语句覆盖率 100%）**，分布于 20 个文件：app_routes 20 / verifier_extra 13 / tailcat_tunnel 12 / oauth_client 10 / verifier 9 / tailcat_binary 9 / flow 8 / config 8 / tailcat 7 / pkce 7 / mcp_server 7 / audit 6 / runtime 5 / guard 5 / address 5 / specialist 4 / guard_extra 4 / session 3 / pkce_extra 3 / errors 2 |
+| 单元 + 集成 | `uv run pytest -q` | **192 passed**，A2UI v0.9 重构后新增 `test_a2ui_binding` 与判别联合/多 surface 断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
-| API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+渲染、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **12 项断言**：控制台加载、授权、流式渲染（含指标行）、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
+| API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+v0.9 多 surface 渲染（main+insights）、越权拦截、撤销、网络门、健康 |
+| 浏览器 E2E | `make e2e` | **13 项断言**：控制台加载、授权、流式渲染（含指标行）、A2UI v0.9 多 surface 与 Table/Badge/Tabs/Progress 渲染、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、命中 `extra="forbid"` |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |

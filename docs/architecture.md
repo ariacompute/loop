@@ -47,7 +47,7 @@ flowchart TB
 | 授权 | `src/loop/oauth/` | PKCE、code 交换、JWKS 验签、撤销注册表 |
 | 网络 | `src/loop/tailcat/` | 二进制断言、地址解析、隧道进程封装 |
 | 编排 | `src/loop/a2a/` | Agent Card、专家智能体、编排器 |
-| 呈现 | `src/loop/a2ui/` | 白名单、强校验 schema、确定性生成器 |
+| 呈现 | `src/loop/a2ui/` | v0.9 profile：白名单 catalog、判别联合 schema、受限 JSON Pointer binding、多 surface 状态机、确定性生成器 |
 | 资源 | `src/loop/mcp/` | 双门 `guard.py`、JSON-RPC 端点 |
 | API | `src/loop/app.py` | 授权回调、SSE、事件回传、独立 MCP 服务 |
 
@@ -63,8 +63,11 @@ flowchart TB
 5. 专家智能体携 `Authorization: Bearer`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`
    经隧道调用 MCP 工具。
 6. `Guard` 判定：`network_gate ∧ auth_gate`；通过才执行工具。
-7. 编排器把结果转成 A2UI Transport 消息，经 SSE 增量回传。
-8. 前端逐条强校验并渲染；交互事件回传 `POST /api/events` 触发下一轮。
+7. 编排器把结果转成 A2UI v0.9 消息流（`createSurface` → `updateDataModel` → `updateComponents`，
+   多 surface：main + insights），经 SSE 按 `a2ui.<kind>` 增量回传。
+8. 前端逐条强校验：按 surface 维护组件表与数据模型，按组件 id keyed patch，
+   受限 JSON Pointer 解析绑定与条件可见性后以原生组件渲染；交互以官方 action 信封
+   （含解析后的 context）经 `POST /api/events` 回传触发下一轮。
 9. 撤销：`POST /api/revoke`（令牌）或 `POST /api/peers/remove`（公钥）。
 
 ## 4. 运行时拓扑

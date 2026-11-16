@@ -44,18 +44,27 @@
 - AgentCard 是唯一能力凭据：名称、端点、能力、所需 scope 与已声明 skill。
 - 编排器只能委派 Card 显式声明的 skill；越界返回 `CAPABILITY_DENIED`，
   并以 `done{ok:false}` 收尾。
-- 委派过程可见：先流式下发「思考中」surface，专家结果再原地替换。
+- 委派过程可见：先建立 `main` surface 再下发思考态，专家结果按 id 原地 patch；
+  另有 `insights` surface 承载委派摘要与原始载荷。
 - 专家 Agent 经隧道调用 MCP，固定携带 `Authorization`、`X-Loop-Peer-Key`、
   `X-Loop-Tunnel-Token` 三个头。
 
 ### 2.4 呈现层
 
-- A2UI 最小 Transport 子集：`create` / `update` / `delete`，`seq` 严格递增，
-  `extra="forbid"`，五类组件白名单（`Card` / `Text` / `Button` / `Input` / `List`），
-  逐属性校验并带长度上限。
-- 前端镜像同一份白名单，校验失败**整条拒绝**而非部分应用；未知组件、额外属性、
-  悬空子引用与 `seq` 回退都会给出可见原因。
-- 零代码执行：字符串只当文本节点渲染，无 `eval`、无 `dangerouslySetInnerHTML`、
+- A2UI **v0.9 loop profile**：wire 对齐官方 A2UI v0.9.1 信封——判别联合消息
+  （`createSurface` / `updateComponents` / `updateDataModel` / `deleteSurface` /
+  出站 `action`）、平铺组件属性、多 surface 隔离与 JSON Pointer 数据绑定；
+  `seq` 作为反重放的 loop 扩展严格递增，所有模型 `extra="forbid"`。
+- 受限绑定：绝对路径（`/a/b`）与列表相对路径（`name`）都是纯查表解析；输入 `value`
+  两向绑定、action `context` 发送前解析；`visible` 只接受布尔、单个 path 或 path+equals，
+  **无表达式求值**，并拒绝原型链危险键。
+- 扩展白名单：13 类组件（`Card` / `Text` / `Button` / `TextField`/`Input` / `List` /
+  `Table` / `Progress` / `Badge` / `Tabs` / `Form` / `Column` / `Divider`），
+  逐属性枚举校验与长度上限，渲染为语义化 HTML（`table`、`tablist`、`progressbar`）。
+- 前端镜像同一份白名单，校验失败**整条拒绝**而非部分应用；未知组件、嵌套/旧式 `props`、
+  额外属性、悬空引用、未知 surface 与 `seq` 回退都会给出可见原因。
+- 每个 surface 独立维护状态，按组件 id 做 keyed patch 增量更新，不再整表重建；
+  零代码执行不变：字符串只当文本节点渲染，无 `eval`、无 `dangerouslySetInnerHTML`、
   无 HTML 字符串拼接。
 
 ---
@@ -80,7 +89,8 @@
   AgentCard 能力、编排时间线、意图编排器、A2UI 渲染画布、双门矩阵（徽标实时反映最近一次判定 allow/deny）、脱敏事件流。
 - **授权与审计**：逐条 scope「能做什么 / 不能做什么」、撤销与会话控制、
   四象限双校验用例、只读审计时间线，以及逐条事件的详情查看。
-- 组件渐进流入并按 `id` 增量 patch；遵循减少动效偏好，`view-transition` 作为渐进增强。
+- A2UI surface 渐进流入、组件按 `id` 做 keyed patch 增量更新；画布显示每个 surface 的
+  标识与绑定数据状态。遵循减少动效偏好，`view-transition` 作为渐进增强。
 - 交互改用平台原生能力：通知是原生 `popover`（进入 top layer、真有入退场过渡、
   `role="status"`），事件详情用原生 `<dialog>`（焦点由浏览器限制，`Esc` 与遮罩可关），
   主视图切换跑在 `startViewTransition` 里。
@@ -112,7 +122,8 @@
 
 本版采纳：原生 `dialog` / `popover`、同文档视图过渡、屏幕外条目 `content-visibility`
 延迟渲染、IME 安全的表单隐式提交、`scaleX` 合成层倒计时进度条（`role="progressbar"`）、
-标准滚动条属性、`text-wrap: balance/pretty`，以及 `prefers-reduced-motion` 基线。
+标准滚动条属性、`text-wrap: balance/pretty`、`prefers-reduced-motion` 基线，
+以及 A2UI 的 keyed patch 增量渲染与受限 JSON Pointer 绑定解析（零 eval）。
 
 前端渲染检查另由 [Impeccable](https://www.impeccable.style)（`npx impeccable detect`）
 承担：它同时扫描源码与真实渲染页面，识别对比度、溢出、触控目标过小与品牌漂移。
@@ -130,9 +141,10 @@
   `web-guidance` 刻意不进 `setup`，registry 受限或只有 Node 20 时不会卡住主链路。
 - `make up` 拉起 Keycloak（可选）、隧道、API/MCP 服务与 Vite 开发服务器；
   端口被占用时直接失败，避免 vite 静默换端口导致 OAuth 回调跳错应用。
-- `make demo` 走真实 HTTP/SSE：同意、委派、双门、撤销、白名单移除全链路。
-- `make e2e` 驱动真实浏览器：同意、流式渲染、交互回传、撤销后拒绝；
-  无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
+- `make demo` 走真实 HTTP/SSE：同意、委派、双门、v0.9 多 surface 渲染（`main` + `insights`）、
+  撤销、白名单移除全链路。
+- `make e2e` 驱动真实浏览器：同意、v0.9 多 surface 流式渲染（Table / Badge / Tabs /
+  Progress）、交互回传、撤销后拒绝；无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
 - 容器镜像：多阶段构建（Node 22 构建 `web/dist` → python 3.12 按 `uv.lock` 执行
   `uv sync --frozen`），非 root（uid 10001），健康检查只判 HTTP 200。
   `/app/src/loop` 与 `/app/web/dist` 保持 `app.py` 推导静态目录所需的相对位置，
@@ -177,24 +189,25 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 175 passed（覆盖率 100%） |
+| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 12 项断言 |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件） |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、`extra="forbid"` 仍在 |
 | 镜像 | `docker build -t loop:dev .` 后打 `/healthz` 与 `/` | 200 且含 `layers`；控制台由镜像内产物提供 |
 | 发布 | `release.yml`（`release: published`） | 冒烟通过后才出现任何新 tag |
 
-`make demo` 断言：同意授权、编排 + 双门 + 渲染、写操作 scope 拒绝、撤销、
-白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染（含指标行）、
-双门徽标 allow、交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
+`make demo` 断言：同意授权、编排 + 双门 + v0.9 多 surface 渲染、写操作 scope 拒绝、
+撤销、白名单移除、健康检查。`make e2e` 断言：控制台加载、同意授权、指标流式渲染
+（含指标行）、A2UI v0.9 多 surface 与 Table/Badge/Tabs/Progress、双门徽标 allow、
+交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现已扩展为 **20 个文件、175 用例、语句覆盖率 100%**（原 45 例 / 76%）：
-全部模块、路由、错误分支与 `loop` 入口均被覆盖，且未放宽任何安全不变量。
+Python 测试套件在 A2UI v0.9 重构后为 **192 用例**（原 175）：A2UI 测试按判别联合 /
+多 surface 模型重写并新增 `test_a2ui_binding.py`，双门安全断言一条未松。
 
 另有一次浏览器实测（Chrome 157 经 CDP）覆盖：同意授权、发起编排、通知浮层弹出与
 自动关闭、审计页 `aria-current`、原生详情对话框打开与 `Esc` 关闭，控制台无报错。
@@ -218,3 +231,5 @@ Python 测试套件现已扩展为 **20 个文件、175 用例、语句覆盖率
   WebKit / Firefox 仍需人工回归。
 - 前端渲染检查（Impeccable）的渲染扫描需要本机 Chromium；无浏览器时自动降级为仅源码扫描，
   Playwright 缓存或系统 Chrome 会被自动探测复用。
+- A2UI 采用 v0.9.1 profile，v1.0 候选特性（`actionResponse` / `surfaceProperties`）尚未纳入；
+  官方 Python 包不作为硬依赖，渲染器仍在信任边界内自实现。

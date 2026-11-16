@@ -51,7 +51,7 @@ export default function App() {
   const reduceMotion = motionOff || systemReduceMotion;
 
   const { status, refresh } = useStatus(4000);
-  const { components, audits, running, error, denied, start, send, reset, messageCount } = useStream();
+  const { surfaces, audits, running, error, denied, start, send, updateData, reset, messageCount } = useStream();
 
   const authenticated = Boolean(status?.auth?.authenticated) && !status?.auth?.revoked;
 
@@ -108,12 +108,12 @@ export default function App() {
   );
 
   const handleAction = useCallback(
-    (action: string, value?: string) => {
+    (action: string, value?: string, context?: Record<string, unknown>, surfaceId?: string) => {
       if (!authenticated) {
         setNotice({ tone: "fail", text: "Authorization has expired; UI interaction was denied." });
         return;
       }
-      send(action, value);
+      send(action, value, context, surfaceId);
     },
     [authenticated, send]
   );
@@ -194,7 +194,7 @@ export default function App() {
             <div className="flex min-w-0 flex-col gap-3">
               <FlowTimeline status={status} running={running} messageCount={messageCount} lastError={error} />
               <Composer onRun={runIntent} running={running} authenticated={authenticated} error={error} />
-              <Canvas components={components} messageCount={messageCount} running={running} onAction={handleAction} />
+              <Canvas surfaces={surfaces} messageCount={messageCount} running={running} onAction={handleAction} onDataChange={updateData} />
             </div>
 
             <div className="flex flex-col gap-3">

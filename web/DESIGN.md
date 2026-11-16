@@ -55,3 +55,7 @@ stream and an A2UI render canvas into one viewport. That intent dictates:
 - **Contrast fix:** all `text-slate-500` (#64748b) on dark surfaces replaced with
   `text-slate-400` (#94A3B8) to satisfy WCAG AA 4.5:1. Resolves the 6 `low-contrast`
   advisories from the initial Impeccable render scan (viewport 1280×800).
+- **A2UI v0.9 extended components:** Table uses a semantic `<table>` with sticky-style header
+  and alternating row borders; Progress uses a gradient track with `role="progressbar"`;
+  Badge/Tabs reuse existing state-color tokens and `role="tablist"/"tab"`. All new visuals reuse
+  sanctioned brand/state tokens; no new color literals or ignore rules were required.

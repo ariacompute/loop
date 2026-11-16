@@ -1,7 +1,7 @@
 """A2A Orchestrator: receive intent -> discover capability -> delegate -> aggregate -> UI messages.
 
 Capability constraint: only skills explicitly declared on the specialist Card may be delegated;
-undeclared means CAPABILITY_DENIED.
+undeclared means CAPABILITY_DENIED. UI messages follow the A2UI v0.9 loop profile envelope.
 """
 
 from __future__ import annotations
@@ -9,8 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, TypeAlias
 
-from ..audit import AuditLog, redact
 from ..a2ui.generator import UiGenerator
+from ..a2ui.schema import A2UIMessage
+from ..audit import AuditLog, redact
 from .cards import AgentCard, choose_skill
 from .specialist import SpecialistAgent
 
@@ -23,6 +24,11 @@ class Orchestrator:
     specialist: SpecialistAgent
     specialist_card: AgentCard
     audit: AuditLog
+
+    async def _emit_messages(self, emit: Emit, messages: list[A2UIMessage]) -> int:
+        for message in messages:
+            await emit(f"a2ui.{message.kind}", message.to_wire())
+        return len(messages)
 
     async def handle(
         self, *, intent: str, token: str, peer_key: str, emit: Emit
@@ -40,14 +46,14 @@ class Orchestrator:
             detail={"agent": self.card.name, "intent": safe_intent[:80]},
         )
 
-        await emit("a2ui.create", generator.thinking(safe_intent).model_dump(mode="json"))
+        await self._emit_messages(emit, generator.thinking(safe_intent))
 
         skill = choose_skill(self.specialist_card, safe_intent)
         if skill is None:
-            await emit(
-                "a2ui.update",
-                generator.denied("CAPABILITY_DENIED", "Specialist has not declared a skill for this intent").model_dump(
-                    mode="json"
+            sent = await self._emit_messages(
+                emit,
+                generator.denied(
+                    "CAPABILITY_DENIED", "Specialist has not declared a skill for this intent"
                 ),
             )
             self.audit.record(
@@ -57,6 +63,14 @@ class Orchestrator:
                 subject=subject,
                 reason_code="CAPABILITY_DENIED",
                 detail={"target": self.specialist_card.name},
+            )
+            self.audit.record(
+                layer="a2ui",
+                action="render",
+                decision="allow",
+                subject=subject,
+                reason_code="CAPABILITY_DENIED",
+                detail={"messages": sent, "surface": "main"},
             )
             await emit("done", {"ok": False, "reason_code": "CAPABILITY_DENIED"})
             return {"ok": False, "reason_code": "CAPABILITY_DENIED"}
@@ -77,6 +91,12 @@ class Orchestrator:
         result = await self.specialist.run(skill, safe_intent, token)
 
         if not result.ok:
+            sent = await self._emit_messages(
+                emit,
+                generator.denied(
+                    result.reason_code, result.message or "Resource access failed"
+                ),
+            )
             self.audit.record(
                 layer="a2a",
                 action="delegate_result",
@@ -85,11 +105,13 @@ class Orchestrator:
                 reason_code=result.reason_code,
                 detail={"skill": skill.id, "tool": result.tool},
             )
-            await emit(
-                "a2ui.update",
-                generator.denied(
-                    result.reason_code, result.message or "Resource access failed"
-                ).model_dump(mode="json"),
+            self.audit.record(
+                layer="a2ui",
+                action="render",
+                decision="allow",
+                subject=subject,
+                reason_code=result.reason_code,
+                detail={"messages": sent, "surface": "main"},
             )
             await emit("done", {"ok": False, "reason_code": result.reason_code})
             return {"ok": False, "reason_code": result.reason_code}
@@ -103,8 +125,7 @@ class Orchestrator:
         messages = generator.result(
             safe_intent, metrics, source=self.specialist_card.name, note=note
         )
-        for message in messages:
-            await emit(f"a2ui.{message.op}", message.model_dump(mode="json"))
+        sent = await self._emit_messages(emit, messages)
 
         self.audit.record(
             layer="a2ui",
@@ -112,7 +133,7 @@ class Orchestrator:
             decision="allow",
             subject=subject,
             reason_code="OK",
-            detail={"messages": len(messages), "source": self.specialist_card.name},
+            detail={"messages": sent, "surfaces": ["main", "insights"], "source": self.specialist_card.name},
         )
-        await emit("done", {"ok": True, "messages": len(messages)})
+        await emit("done", {"ok": True, "messages": sent})
         return {"ok": True}

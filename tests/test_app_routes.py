@@ -50,7 +50,10 @@ def test_health_and_status(runtime) -> None:
 def test_catalog_cards_audit(runtime) -> None:
     app = create_api_app(runtime)
     client = TestClient(app)
-    assert client.get("/api/catalog").json()["components"]
+    catalog = client.get("/api/catalog").json()
+    assert catalog["version"] == "v0.9"
+    assert "createSurface" in catalog["operations"]
+    assert catalog["components"]
     cards = client.get("/api/cards").json()
     assert "orchestrator" in cards and "specialist" in cards and "peer_orchestrator" in cards
     audit = client.get("/api/audit").json()
@@ -156,8 +159,22 @@ def test_peers_remove_and_events(runtime) -> None:
     # re-add so subsequent tests are unaffected
     runtime.set_peers([runtime.settings.agent_peer_key])
 
-    events = client.post("/api/events", json={"action": "loop:refresh"}).json()
+    # Official A2UI action envelope with resolved context.
+    events = client.post(
+        "/api/events",
+        json={
+            "action": {
+                "name": "loop:refresh",
+                "surfaceId": "main",
+                "sourceComponentId": "refresh-btn",
+                "context": {"value": "collect metrics"},
+            },
+            "surfaceId": "main",
+        },
+    ).json()
     assert "stream_id" in events
+    # Legacy form still supported.
+    assert "stream_id" in client.post("/api/events", json={"action": "loop:refresh"}).json()
 
 
 def test_intent_requires_session(runtime) -> None:
@@ -178,7 +195,10 @@ def test_intent_and_stream(runtime) -> None:
         for line in r.iter_lines():
             lines.append(line)
     blob = "\n".join(lines)
-    assert "a2ui.create" in blob
+    assert "a2ui.createSurface" in blob
+    assert "a2ui.updateDataModel" in blob
+    assert "a2ui.updateComponents" in blob
+    assert '"version":"v0.9"' in blob
     assert "done" in blob
 
 
