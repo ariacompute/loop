@@ -1,23 +1,28 @@
 name: CI
 
-# The same gate set runs on every push to main and on every pull request. The four jobs
-# are independent and run in parallel:
+# The same gate set runs on every push to main, on every pull request and on manual
+# dispatch. The six jobs are independent and run in parallel:
 #
-#   lint      ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
-#   backend   uv sync --frozen --extra dev + uv run pytest -q (== `make test`)
-#   web       npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
-#   policy    repo hard conventions: no credentials/local state in VCS, zero code execution in
-#             the front end, A2UI strict schema validation.
+#   lint         ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
+#   backend      uv sync --frozen --extra dev + uv run pytest -q (== `make test`)
+#   web          npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
+#   policy       repo hard conventions: no credentials/local state in VCS, zero code execution in
+#                the front end, A2UI strict schema validation.
+#   e2e          Playwright browser flow (== `make e2e`) against a dev-auth, insecure-tunnel
+#                stack; LOOP_E2E_STRICT=1 turns a missing browser into a hard failure instead of
+#                a silent SKIP.
+#   impeccable   Impeccable source scan (== `make impeccable`); the render pass needs a dev
+#                server plus Chromium and remains a local/release check.
 #
 # Deliberately skipped:
 # - No `make demo`: it is an in-process API smoke test; the assertions it covers (two gates,
 #   revocation, allow-list removal) are already exercised on the same paths by
 #   tests/test_guard.py and tests/test_flow.py. Re-spinning services only adds time.
-# - No `make e2e`: needs Chromium and long-lived front/back ends; that is local/release
-#   acceptance (see docs/runbook.md).
 # - No image build: images are produced only by release.yml on publish; PRs do not do
 #   QEMU multi-arch builds.
-# - No secrets touched: all four jobs are read-only on the repo; tests bring their own dev
+# - No impeccable render pass in CI: it would need a second dev server + Chromium; that
+#   assertion stays local (see docs/runbook.md and web/DESIGN.md).
+# - No secrets touched: all six jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
 on:
@@ -197,3 +202,102 @@ jobs:
             exit 1
           fi
           echo "a2ui: extra=forbid constraint holds"
+
+  e2e:
+    name: E2E (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DISABLE_TELEMETRY: "1"
+      # Dev auth + explicit insecure loopback: no Keycloak container and no tailcat
+      # binary are needed. e2e_encrypted=false is the expected posture here.
+      LOOP_AUTH_MODE: dev
+      LOOP_ALLOW_INSECURE_TUNNEL: "1"
+      # e2e.sh prints SKIP and exits 0 when a browser or service is missing. CI must
+      # never mistake that for a passed browser run.
+      LOOP_E2E_STRICT: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The browser stack needs both environments: uv runs the backend, Node drives
+      # the Vite dev server and playwright-cli. Versions/caches match the jobs above.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install backend dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      # Same install path printed by the SKIP hints in scripts/e2e.sh and docs/runbook.md.
+      # If a missing shared library prevents the bundled Chromium from starting, add
+      # the Chromium OS dependencies here rather than relaxing LOOP_E2E_STRICT.
+      - name: Install Playwright CLI and Chromium
+        run: |
+          set -euo pipefail
+          npm install --global @playwright/cli
+          playwright-cli install-browser
+
+      # run-demo.sh backgrounds the API and Vite dev server. Keep start, test and stop
+      # in one shell so the trap tears both down even when an assertion fails.
+      - name: Browser end-to-end flow (12 assertions)
+        run: |
+          set -euo pipefail
+          trap 'make down' EXIT
+          make up
+          make e2e
+
+      - name: Upload e2e artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            artifacts/e2e-console.png
+            artifacts/e2e-open.log
+            artifacts/api.log
+            artifacts/web.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  impeccable:
+    name: Impeccable (source scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      # scripts/impeccable.sh without a URL runs only `impeccable detect src/ --json`
+      # (expected `[]`). The render pass needs a dev server plus Chromium and stays a
+      # local/release check, so CI does not spin up a second browser stack here.
+      - name: Impeccable source scan
+        run: make impeccable
