@@ -27,7 +27,7 @@ name: Release
 #   DOCKERHUB_TOKEN     DockerHub access token with write permission
 #   QUAY_USERNAME       Quay.io login name: org/user, or a robot "<namespace>+<robot>"
 #   QUAY_TOKEN          Quay.io access token with write permission
-#   GHCR uses the built-in GITHUB_TOKEN (relies on permissions.packages: write below)
+#   ARIACOMPUTE_TOKEN   GitHub PAT with packages:write, used to push to GHCR
 # The image is published under <QUAY_USERNAME before '+'>; no extra secret is needed.
 #
 # Image contents and security posture are in the Dockerfile header comment: no tailcat, the
@@ -41,7 +41,7 @@ on:
 # Publish only one version at a time: a new release cancels an in-progress older one, so
 # :latest is never overwritten by a late older version.
 concurrency:
-  group: release
+  group: release-images
   cancel-in-progress: true
 
 permissions:
@@ -164,7 +164,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.ARIACOMPUTE_TOKEN }}
 
       # Build only, do not push: on smoke-test failure nothing has entered the registry.
       - name: Build the amd64 image locally for the smoke test
