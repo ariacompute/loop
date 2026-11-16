@@ -107,8 +107,8 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   不得回退 Dockerfile 的 `dev` 哨兵；`latest` 只能由最新一次发布写入（`concurrency: release`）。
 - 推镜像前必须先 amd64 落地冒烟：`/healthz` 有响应且首页是控制台；
   冒烟失败时 registry 里不得出现任何 tag。
-- CI 全部 job 只读、不接触 secret；发布只用 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`
-  与内置 `GITHUB_TOKEN`（GHCR 需 `packages: write`）。
+- CI 全部 job 只读、不接触 secret；发布只用 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`、
+  `QUAY_USERNAME` / `QUAY_TOKEN` 与内置 `GITHUB_TOKEN`（GHCR 需 `packages: write`）。
 
 ### 前端约定（web guidance）
 - 前端权威指南是 `docs/web-guidance.md`，内容来自
@@ -188,8 +188,8 @@ CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend
 `web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`policy`
 （凭据/本地状态不入库、`web/src` 零代码执行、A2UI `extra="forbid"`）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
-与控制台首页，通过后再推 DockerHub（`<user>/loop`）与 GHCR（`ghcr.io/ariacompute/loop`）
-的 `linux/amd64,linux/arm64` 镜像。
+与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-user>/loop`）
+与 GHCR（`ghcr.io/ariacompute/loop`）的 `linux/amd64,linux/arm64` 镜像。
 
 ## 改动守则
 

@@ -1,10 +1,11 @@
 name: Release
 
 # Build and push the loop container image when a GitHub Release is published, writing to
-# two registries:
+# three registries:
 #
 #   DockerHub   docker.io/<DOCKERHUB_USERNAME>/loop:<version>  :latest  :sha-<commit>
-#   GHCR        ghcr.io/<owner>/<repo>:<version>              :latest  :sha-<commit>
+#   Quay.io     quay.io/<QUAY_USERNAME>/loop:<version>         :latest  :sha-<commit>
+#   GHCR        ghcr.io/<owner>/<repo>:<version>               :latest  :sha-<commit>
 #
 # The order is deliberate: first `load: true` the linux/amd64 image on the runner, start
 # a container and smoke-test it (/healthz responds, the index is the console rather than a
@@ -18,6 +19,8 @@ name: Release
 # Required repo config (Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_USERNAME  DockerHub account / org name
 #   DOCKERHUB_TOKEN     DockerHub access token with write permission
+#   QUAY_USERNAME       Quay.io account / org name
+#   QUAY_TOKEN          Quay.io access token with write permission
 #   GHCR uses the built-in GITHUB_TOKEN (relies on permissions.packages: write below)
 #
 # Image contents and security posture are in the Dockerfile header comment: no tailcat, the
@@ -40,6 +43,7 @@ permissions:
 
 env:
   DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/loop
+  QUAY_IMAGE: quay.io/${{ secrets.QUAY_USERNAME }}/loop
   GHCR_IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
@@ -76,10 +80,16 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          QUAY_USERNAME: ${{ secrets.QUAY_USERNAME }}
+          QUAY_TOKEN: ${{ secrets.QUAY_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${DOCKERHUB_USERNAME}" ] || [ -z "${DOCKERHUB_TOKEN}" ]; then
             echo "::error::Missing secrets.DOCKERHUB_USERNAME or secrets.DOCKERHUB_TOKEN"
+            exit 1
+          fi
+          if [ -z "${QUAY_USERNAME}" ] || [ -z "${QUAY_TOKEN}" ]; then
+            echo "::error::Missing secrets.QUAY_USERNAME or secrets.QUAY_TOKEN"
             exit 1
           fi
 
@@ -97,12 +107,19 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Login to Quay.io
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_TOKEN }}
+
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.ARIACOMPUTE_TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       # Build only, do not push: on smoke-test failure nothing has entered the registry.
       - name: Build the amd64 image locally for the smoke test
@@ -171,6 +188,9 @@ jobs:
             ${{ env.DOCKERHUB_IMAGE }}:${{ steps.meta.outputs.version }}
             ${{ env.DOCKERHUB_IMAGE }}:latest
             ${{ env.DOCKERHUB_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
+            ${{ env.QUAY_IMAGE }}:${{ steps.meta.outputs.version }}
+            ${{ env.QUAY_IMAGE }}:latest
+            ${{ env.QUAY_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
             ${{ env.GHCR_IMAGE }}:${{ steps.meta.outputs.version }}
             ${{ env.GHCR_IMAGE }}:latest
             ${{ env.GHCR_IMAGE }}:sha-${{ steps.meta.outputs.commit }}
