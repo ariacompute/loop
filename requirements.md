@@ -253,7 +253,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **157 passed**；新增 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog 断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `uv run pytest -q` | **173 passed，语句覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界与双门断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |

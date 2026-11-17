@@ -6,7 +6,7 @@
 - 🎨 呈现层换成 **A2UI 1.0 官方 core / catalog / expression / React renderer** 🧱：自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除
 - 🧮 官方 `@path` / `@call` 表达式由 core 求值，宿主只管 payload 上限、危险键、组件名与审计边界 🛡️
 - 🔌 接入 **MCP Apps + A2UI catalog** 🧰：工具结果/resource 里的 A2UI 消息可渲染，浏览器 MCP 调用由 `/api/mcp/call` 代理，双门判定仍只在 `mcp.guard` 🔐
-- ✅ 基线更新：pytest **157 passed**，`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
+- ✅ 基线更新：pytest **173 passed、语句覆盖率 100%**（1749 条语句，0 缺失），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
 
 > 一句话：**用户点头 → 私密隧道 → 多智能体接力 → 界面自动长出来**，
 > 而资源侧只认一句话——两张门票同时有效才开门。🎫🎫
@@ -58,12 +58,11 @@
   `a2ui-core` 与 `@a2ui/web_core` / `@a2ui/react` 🧩；旧 `seq` / 镜像白名单 / 受限 binding 已退役 🗑️
 - 🗂️ **多 surface + 官方表达式**：`@path` / `@call` 由官方 core 求值 🧮；宿主只管
   payload 上限、危险键、组件名与审计边界，渲染端没有 DOM 注入 🚫
-- 🧾 **13 类组件白名单**：`Card` / `Text` / `Button` / `TextField`/`Input` / `List` /
-  `Table` / `Progress` / `Badge` / `Tabs` / `Form` / `Column` / `Divider`，
-  属性逐项枚举校验、长度封顶，渲染成语义化 `table` / `tablist` / `progressbar` 🏷️
-- 🔍 **前端同源镜像校验**：未知组件、嵌套/旧式 `props`、额外属性、悬空引用、
-  未知 surface、`seq` 回退——整条拒绝，不半渲染。
-- ⚡ **keyed patch**：按组件 id 增量更新，不再整表重建；
+- 🧾 **官方 catalog 白名单**：组件与表达式由 BasicCatalog / MCP catalog 定义，
+  宿主只做 payload 上限、危险键、组件名检查与脱敏审计，不再自建镜像白名单 🏷️
+- 🧮 **官方 core 求值**：`{"@path"}` / `{"@call"}` 表达式与数据绑定由官方 core 负责，
+  前端交给 `@a2ui/react` 按组件订阅渲染，不再维护白名单镜像或 `seq` 校验。
+- ⚡ **增量渲染**：surface 状态由官方 core 按组件 id 增量维护，不再整表重建；
   零代码执行不变：字符串只当文本节点，没有 `eval`、没有 `dangerouslySetInnerHTML` 🚫
 
 ---
@@ -109,10 +108,11 @@
 
 ## 🧰 八、工程与交付
 
-- ⚙️ `make setup / up / demo / test / build / e2e / down / clean`，幂等、可重复。
+- ⚙️ `make setup / up / demo / test / build / e2e / screenshots / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
-- 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 v0.9 多 surface 渲染（`main` + `insights`）。
-- 🎭 `make e2e`：13 项浏览器断言（含 v0.9 多 surface 与 Table/Badge/Tabs/Progress、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 A2UI 1.0 多 surface 渲染（`main` / `insights` / `mcp-tool`）。
+- 🎭 `make e2e`：13 项浏览器断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 📸 `make screenshots`：自动截图 8 个控制台状态为 PNG，写入 `screenshots/en/`；脚本在 `screenshots/`，仅生成图被 gitignore，`make clean` 清理 ✨
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
   保持相对位置，控制台由 API 直接托管 📦
@@ -144,7 +144,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 157 passed（AG-UI 1.0 + A2UI 1.0 基线） |
+| 单元 + 集成 | `uv run pytest -q` | 173 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 基线） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
@@ -155,8 +155,8 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 
-Python 测试套件在 A2UI v0.9 重构后为 **192 用例** 🧪（原 175）：
-A2UI 测试按判别联合 / 多 surface 重写并新增 `test_a2ui_binding.py`，
+Python 测试套件现为 **173 用例、语句覆盖率 100%** 🧪（1749 条语句，0 缺失）：
+AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界与双门断言齐备，
 双门安全断言一个都没松 🔒
 
 额外还有一次真人（其实是无头）浏览器实测 🕵️：登录 → 编排 → 通知浮层弹出并自动消失 →
@@ -179,5 +179,5 @@ A2UI 测试按判别联合 / 多 surface 重写并新增 `test_a2ui_binding.py`�
   WebKit / Firefox 还得人工回归一遍。
 - 🔍 Impeccable 的渲染扫描要本机 Chromium；没有就自动降级只扫源码，
   Playwright 缓存或系统 Chrome 会被自动认出来复用 🧩
-- 🗂️ A2UI 走 v0.9.1 profile，v1.0 候选（`actionResponse` / `surfaceProperties`）还没纳入；
-  官方 Python 包不当硬依赖，渲染器仍在信任边界里自己实现 🔐
+- 🗂️ A2UI / AG-UI 都是锁定版本的 1.0 官方包；旧的 v0.9 自实现 wire 内核与渲染器已退役，
+  arm64 镜像还没在原生机器上跑过冒烟 🔐

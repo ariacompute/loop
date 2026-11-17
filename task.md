@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 192 passed（A2UI v0.9 重构后）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 173 passed（语句覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 13 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -232,6 +232,23 @@
     `e2e-flow.js` 更新为 A2UI 1.0 官方 catalog 断言；`bootstrap.sh` 改为硬依赖校验。
 83. [x] 文档：`requirements.md` / `AGENTS.md` / `docs/{protocol,security,architecture,runbook,web-guidance}.md`
     与发布说明同步 AG-UI 1.0 + A2UI 1.0。
+
+## M14 — AG-UI/A2UI 1.0 迁移后的覆盖率回填（本次）
+
+84. [x] `test_specialist.py` 补 `httpx.HTTPError` 分支与自持有客户端的 `aclose()`；
+    `test_a2ui_generator.py` 补空指标兜底与 `close()` 的 `deleteSurface` 消息；
+    `test_mcp_apps_catalog.py` 补 JSON 字符串内嵌 UI 消息与畸形 JSON 忽略路径。
+85. [x] `test_a2ui_expressions.py` 补宿主边界：指针深度、节点/列表上限、非 JSON 值、
+    消息形状、字节与组件数量上限，以及官方 core 对未知操作的拒绝。
+86. [x] `test_agui_runtime.py` 补 no-op `state({})`/`reasoning_end()`、文本与意图提取变体、
+    `ok=false` 拒绝路径与消费者提前关闭时的 `task.cancel()`；
+    `test_agui_server.py` 补畸形请求体 → `AGUI_INPUT_INVALID`。
+87. [x] `test_app_routes.py` 补 `/api/mcp/call` 的会话缺失、非法方法、双门放行与
+    `PEER_NOT_ALLOWED` 拒绝路径。
+88. [x] 验证：`uv run pytest -q --cov=loop` 173 passed、1749 语句 0 缺失（**100%**）；
+    `uvx --from ruff==0.13.0 ruff check src tests scripts` 零告警。
+    未放宽任何双门、scope 或 A2UI 校验；`AGENTS.md` / `requirements.md` / `README*.md` /
+    `docs/runbook.md` 的测试计数与覆盖率同步更新。
 
 ## 未做 / 后续可选
 

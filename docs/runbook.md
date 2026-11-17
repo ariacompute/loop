@@ -57,7 +57,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言）
 uv run pytest -q
-# 期望：157 passed
+# 期望：173 passed，语句覆盖率 100%
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo

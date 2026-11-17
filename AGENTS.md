@@ -48,7 +48,7 @@ src/loop/
   a2ui/         catalog.py  schema.py  generator.py
   mcp/          guard.py  server.py
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          20 个测试文件 / 157 用例。核心：test_app_routes /
+tests/          26 个测试文件 / 173 用例，语句覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors
@@ -150,7 +150,7 @@ make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL �
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
-make test          # pytest，期望 157 passed
+make test          # pytest，期望 173 passed，语句覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计与截图
@@ -179,7 +179,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 157 passed（AG-UI + A2UI 1.0 基线） |
+| 单元 + 集成 | `uv run pytest -q` | 173 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |

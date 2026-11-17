@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
-from ag_ui.core import RunAgentInput
+from ag_ui.core import RunAgentInput, UserMessage
 
 from loop.agui.events import A2UI_EVENT, AUDIT_EVENT, DONE_EVENT, AguiEventAdapter
-from loop.agui.runtime import AguiRuntime, _input_intent
+from loop.agui.runtime import AguiRuntime, _input_intent, _text_from_content
 from loop.errors import LoopError
 from loop.session import SessionState
 
@@ -141,3 +142,72 @@ async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     error_events = _events_from_sse("".join(chunks))
     assert AUDIT_EVENT in [event.get("name") for event in error_events[:-1]]
     assert error_events[-1]["type"] == "RUN_ERROR"
+
+
+async def test_adapter_noop_state_and_reasoning_end() -> None:
+    events: list[object] = []
+
+    async def emit(event: object) -> None:
+        events.append(event)
+
+    adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
+    await adapter.reasoning_end()
+    await adapter.state({})
+    assert events == []
+
+
+def test_text_from_content_variants() -> None:
+    assert _text_from_content("plain") == "plain"
+    assert _text_from_content(["a", {"text": "b"}, {"other": "c"}, 7]) == "a b"
+    assert _text_from_content({"not": "text"}) == ""
+
+
+def test_intent_from_action_mapping_and_messages() -> None:
+    refresh = RunAgentInput(
+        thread_id="t", run_id="r", messages=[], forwarded_props={"action": "loop:refresh"}
+    )
+    assert _input_intent(refresh) == "Re-collect one resource metric"
+
+    unknown = RunAgentInput(
+        thread_id="t", run_id="r", messages=[], forwarded_props={"action": "loop:unknown"}
+    )
+    assert _input_intent(unknown) == "loop:unknown"
+
+    user = UserMessage(id="m1", role="user", content="from message")
+    from_message = RunAgentInput(thread_id="t", run_id="r", messages=[user])
+    assert _input_intent(from_message) == "from message"
+
+    fallback = RunAgentInput(thread_id="t", run_id="r", messages=[])
+    assert _input_intent(fallback) == "Collect one resource metric"
+
+
+async def test_runtime_streams_denied_path(runtime, monkeypatch) -> None:
+    async def denied_handle(*, intent, token, peer_key, events):  # type: ignore[no-untyped-def]
+        return {"ok": False, "reason_code": "SCOPE_DENIED"}
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", denied_handle)
+    agui = AguiRuntime(runtime)
+    input = RunAgentInput(
+        thread_id="t", run_id="r", messages=[], forwarded_props={"intent": "Write a note"}
+    )
+    session = SessionState(session_id="s", access_token="token")
+    chunks = [chunk async for chunk in agui.stream(input, session)]
+    blob = "".join(chunks)
+    assert "Request denied (SCOPE_DENIED)" in blob
+    assert "RUN_FINISHED" in blob
+
+
+async def test_runtime_stream_cancels_worker_on_early_close(runtime, monkeypatch) -> None:
+    async def slow_handle(*, intent, token, peer_key, events):  # type: ignore[no-untyped-def]
+        await asyncio.sleep(30)
+        return {"ok": True}
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", slow_handle)
+    agui = AguiRuntime(runtime)
+    input = RunAgentInput(thread_id="t", run_id="r", messages=[])
+    session = SessionState(session_id="s", access_token="token")
+    stream = agui.stream(input, session)
+    first = await anext(stream)
+    assert "RUN_STARTED" in first
+    await stream.aclose()
+    await asyncio.sleep(0)

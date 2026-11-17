@@ -39,6 +39,18 @@ def test_agui_run_streams_official_events(runtime, monkeypatch) -> None:
     assert "RUN_FINISHED" in response.text
 
 
+def test_agui_run_rejects_invalid_input(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    client.get("/login", follow_redirects=False)
+    response = client.post(
+        "/api/agui/run",
+        content=b"not json",
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "AGUI_INPUT_INVALID"
+
+
 def test_mcp_proxy_lists_tools_and_reads_resource(runtime) -> None:
     client = TestClient(create_api_app(runtime))
     client.get("/login", follow_redirects=False)

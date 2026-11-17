@@ -156,9 +156,9 @@ reports real defects instead of the deliberate aesthetic. Run it with
 
 ## 6. Operations & Delivery
 
-- `make setup / web-guidance / up / demo / test / build / e2e / down / clean` — idempotent
-  by design; `web-guidance` stays out of `setup` so a restricted registry or Node 20 host
-  cannot block the main path.
+- `make setup / web-guidance / up / demo / test / build / e2e / screenshots / down / clean` —
+  idempotent by design; `web-guidance` stays out of `setup` so a restricted registry or
+  Node 20 host cannot block the main path.
 - `make up` starts Keycloak (optional), the tunnel, the API/MCP services and the Vite dev
   server; occupied ports fail fast instead of silently shifting the OAuth callback.
 - `make demo` drives real AG-UI HTTP/SSE through consent, delegation, dual gate, A2UI 1.0
@@ -168,6 +168,10 @@ reports real defects instead of the deliberate aesthetic. Run it with
   (`SCOPE_DENIED` on a write intent, `PEER_NOT_ALLOWED` after removing the allow-listed peer)
   and post-revocation denial; it prints SKIP when no browser is available and
   `LOOP_E2E_STRICT=1` turns that into a failure.
+- `make screenshots` replays the console flow and writes 8 PNG states into `screenshots/en/`
+  (unauthorized → authorized → metrics → both denials → audit quadrants → revoke → lost
+  authorization). The script lives in `screenshots/`, `LOOP_SHOT_LANG` switches the language
+  subdirectory, only generated PNGs are gitignored, and `make clean` removes them.
 - Container image: multi-stage build (Node 22 builds `web/dist` → python 3.12 installs from
   `uv.lock` with `uv sync --frozen`), non-root uid 10001, healthcheck that only asserts
   HTTP 200. `/app/src/loop` and `/app/web/dist` keep the layout `app.py` derives the static
@@ -216,7 +220,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 157 passed (AG-UI 1.0 + A2UI 1.0 baseline) |
+| Tests | `uv run pytest -q` | 173 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 baseline) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -235,9 +239,10 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **157 tests** after the AG-UI 1.0 + A2UI 1.0 migration:
-legacy v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression
-and MCP Apps catalog tests were added, while every dual-gate security assertion remains intact.
+The Python test suite now counts **173 tests at 100% statement coverage** (1749 statements,
+0 missed) after the AG-UI 1.0 + A2UI 1.0 migration: legacy v0.9 schema/binding tests were
+removed, and AG-UI event/runtime, official expression, MCP Apps catalog and host-boundary
+tests were added, while every dual-gate security assertion remains intact.
 
 An additional browser pass (Chrome 157 over CDP) covered consent, orchestration, the
 popover notification opening and auto-dismissing, the audit tab's `aria-current`, the

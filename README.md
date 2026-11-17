@@ -115,7 +115,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test        # pytest: 157 tests, incl. AG-UI 1.0, A2UI 1.0 and dual-gate assertions
+make test        # pytest: 173 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0 and dual-gate assertions
 make demo        # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e         # browser flow: consent → stream → both two-gate denials → revoke (13 assertions)
 make impeccable  # front-end rendering check (source scan; optional live render scan)

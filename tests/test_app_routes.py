@@ -141,6 +141,34 @@ def test_placeholder_when_no_dist(runtime, monkeypatch) -> None:
     assert "Front-end assets are not built" in resp.text
 
 
+def test_mcp_proxy_requires_session(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    resp = client.post("/api/mcp/call", json={"method": "tools/list"})
+    assert resp.status_code == 401
+    assert resp.json()["detail"]["code"] == "SESSION_MISSING"
+
+
+def test_mcp_proxy_tools_call_allow_and_deny(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    client.get("/login", follow_redirects=False)
+
+    invalid = client.post("/api/mcp/call", json={"method": "bogus"})
+    assert invalid.status_code == 400
+    assert invalid.json()["detail"]["code"] == "MCP_METHOD_INVALID"
+
+    body = {
+        "method": "tools/call",
+        "params": {"name": "loop.read_metrics", "arguments": {}},
+    }
+    allowed = client.post("/api/mcp/call", json=body).json()
+    assert allowed["structuredContent"]
+
+    client.post("/api/peers/remove")
+    denied = client.post("/api/mcp/call", json=body).json()
+    assert denied["isError"] is True
+    assert "PEER_NOT_ALLOWED" in denied["content"][0]["text"]
+
+
 def test_mcp_app_healthz(runtime) -> None:
     client = TestClient(create_mcp_app(runtime))
     assert client.get("/healthz").json()["ok"] is True

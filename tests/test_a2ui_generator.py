@@ -11,6 +11,7 @@ from loop.a2ui import (
     INSIGHT_SURFACE,
     MAIN_SURFACE,
     PROTOCOL_VERSION,
+    close,
     denied,
     result,
     thinking,
@@ -50,3 +51,15 @@ def test_generator_denied_is_valid() -> None:
     messages = denied("SCOPE_DENIED", "write requires mcp:write")
     validate_messages([*thinking("Write an ops note"), *messages])
     assert "SCOPE_DENIED" in json.dumps(messages)
+
+
+def test_generator_empty_metrics_and_close() -> None:
+    messages = thinking("ignored") + result("ignored", [], note=None)
+    assert "(no metrics)" in json.dumps(messages)
+    validate_messages(messages)
+
+    closed = close()
+    assert closed == [
+        {"version": PROTOCOL_VERSION, "deleteSurface": {"surfaceId": INSIGHT_SURFACE}}
+    ]
+    validate_messages(closed)

@@ -105,7 +105,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test        # pytest：157 个用例，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
+make test        # pytest：173 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
 make demo        # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
 make e2e         # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make impeccable  # 前端渲染检查（源码扫描；可选实时渲染扫描）

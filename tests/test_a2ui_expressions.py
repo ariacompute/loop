@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from loop.a2ui import BASIC_CATALOG_ID, validate_messages
+from loop.a2ui.security import _walk
 from loop.errors import LoopError
 
 
@@ -60,3 +61,52 @@ def test_text_length_limit_is_enforced() -> None:
     messages = _expression_surface("x" * 2001)
     with pytest.raises(LoopError):
         validate_messages(messages)
+
+
+def test_host_boundary_rejects_deep_and_large_payloads() -> None:
+    deep: dict = {"version": "1.0", "deleteSurface": {"surfaceId": "x"}}
+    node = deep["deleteSurface"]
+    for _ in range(13):
+        node["nested"] = {}
+        node = node["nested"]
+    with pytest.raises(LoopError):
+        validate_messages([deep])
+
+    many_nodes: dict = {
+        "version": "1.0",
+        "deleteSurface": {"surfaceId": "x", **{f"k{i}": "v" for i in range(401)}},
+    }
+    with pytest.raises(LoopError):
+        validate_messages([many_nodes])
+
+    big_list: dict = {
+        "version": "1.0",
+        "deleteSurface": {"surfaceId": "x", "items": [0] * 401},
+    }
+    with pytest.raises(LoopError):
+        validate_messages([big_list])
+
+    with pytest.raises(LoopError):
+        _walk({1, 2}, 0, [0])
+
+
+def test_host_boundary_rejects_wrong_message_shapes() -> None:
+    with pytest.raises(LoopError):
+        validate_messages("not a list")  # type: ignore[arg-type]
+    with pytest.raises(LoopError):
+        validate_messages([1])  # type: ignore[list-item]
+
+
+def test_host_boundary_rejects_oversized_message_and_components() -> None:
+    with pytest.raises(LoopError):
+        validate_messages([{"version": "1.0", "blob": "x" * 300_000}])
+    components = [{"id": f"c{i}", "component": "Text", "text": "x"} for i in range(41)]
+    with pytest.raises(LoopError):
+        validate_messages(
+            [{"version": "1.0", "updateComponents": {"surfaceId": "main", "components": components}}]
+        )
+
+
+def test_official_core_rejects_unknown_operation() -> None:
+    with pytest.raises(LoopError):
+        validate_messages([{"version": "1.0", "bogus": {}}])
