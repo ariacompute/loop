@@ -168,10 +168,12 @@ reports real defects instead of the deliberate aesthetic. Run it with
   (`SCOPE_DENIED` on a write intent, `PEER_NOT_ALLOWED` after removing the allow-listed peer)
   and post-revocation denial; it prints SKIP when no browser is available and
   `LOOP_E2E_STRICT=1` turns that into a failure.
-- `make screenshots` replays the console flow and writes 8 PNG states into `screenshots/en/`
-  (unauthorized → authorized → metrics → both denials → audit quadrants → revoke → lost
-  authorization). The script lives in `screenshots/`, `LOOP_SHOT_LANG` switches the language
-  subdirectory, only generated PNGs are gitignored, and `make clean` removes them.
+- `make screenshots` replays the console flow and writes 8 PNG states into both
+  `screenshots/en/` and `screenshots/zh/` (unauthorized → authorized → metrics → both denials
+  → audit quadrants → revoke → lost authorization). The script lives in `screenshots/`,
+  `zh/` uses localized filenames because the console UI is English-only, `LOOP_SHOT_LANGS`
+  can narrow the output directories. The en/zh PNGs are committed for the README tables,
+  and `make clean` leaves them intact.
 - Container image: multi-stage build (Node 22 builds `web/dist` → python 3.12 installs from
   `uv.lock` with `uv sync --frozen`), non-root uid 10001, healthcheck that only asserts
   HTTP 200. `/app/src/loop` and `/app/web/dist` keep the layout `app.py` derives the static

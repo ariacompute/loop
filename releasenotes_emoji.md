@@ -112,7 +112,7 @@
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
 - 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 A2UI 1.0 多 surface 渲染（`main` / `insights` / `mcp-tool`）。
 - 🎭 `make e2e`：13 项浏览器断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
-- 📸 `make screenshots`：自动截图 8 个控制台状态为 PNG，写入 `screenshots/en/`；脚本在 `screenshots/`，仅生成图被 gitignore，`make clean` 清理 ✨
+- 📸 `make screenshots`：自动截图 8 个控制台状态为 PNG，同时写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；快照入库供 README 引用，`make clean` 不删除 ✨
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
   保持相对位置，控制台由 API 直接托管 📦

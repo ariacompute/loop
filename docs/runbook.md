@@ -117,6 +117,38 @@ allow、交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后
 需要严格模式则 `LOOP_E2E_STRICT=1 make e2e`。此情形下用 `make demo` 完成
 API 级等价断言（授权 / 越权 / 撤销 / 网络门），不要误判为通过浏览器验证。
 
+### 自动截图
+
+自动截图复用与 `make e2e` 相同的浏览器与就绪前置条件（`make up` 需先运行）：
+
+```bash
+make screenshots                       # 同时写 PNG 到 screenshots/en/ 与 screenshots/zh/
+LOOP_SHOT_LANGS=en make screenshots    # 可选：只输出英文目录（兼容单数 LOOP_SHOT_LANG）
+```
+
+`make screenshots` 调用 `screenshots/screenshot.sh`，由 `screenshots/screenshot-flow.js`
+驱动 Chromium 依次捕获 8 个状态；每个状态在 `en/` 与 `zh/` 各保存一张 `.png`。
+控制台 UI 目前只有英文，`zh/` 采用本地化文件名：
+
+| # | 状态 | English | 简体中文 |
+| --- | --- | --- | --- |
+| 01 | 未授权控制台 | `01-unauthorized.png` | `01-未授权.png` |
+| 02 | 完成 OAuth 授权 | `02-authorized.png` | `02-已授权.png` |
+| 03 | A2UI 指标画布，双门 allow | `03-metrics-canvas.png` | `03-指标画布.png` |
+| 04 | 写操作触发 `SCOPE_DENIED` | `04-scope-denied.png` | `04-范围拒绝.png` |
+| 05 | 移除白名单对端后 `PEER_NOT_ALLOWED` | `05-peer-not-allowed.png` | `05-对端拒绝.png` |
+| 06 | 授权与审计页四象限矩阵 | `06-audit-quadrants.png` | `06-审计四象限.png` |
+| 07 | 撤销令牌提示 | `07-token-revoked.png` | `07-令牌已撤销.png` |
+| 08 | 撤销后 UI 失权 | `08-lost-authorization.png` | `08-授权已失效.png` |
+
+截图脚本与 en/zh PNG 快照都位于 `screenshots/` 并入库（README 直接引用）；
+`make clean` 不删除这些快照。缺浏览器同样打印 **SKIP** 并以 0 退出，
+`LOOP_E2E_STRICT=1 make screenshots` 可转为硬失败。
+
+流程末尾会移除白名单对端并撤销令牌，这些是后端进程内状态；**再次截图前需
+`make down && make up` 重置**（与 `make e2e` 相同）。脚本在检测到允许 peer 数为 0 时会
+直接报错并提示重置，避免产出半套截图。
+
 ## 7. 容器镜像
 
 镜像由 `release.yml` 在 GitHub Release 发布（`published`）时构建，多架构

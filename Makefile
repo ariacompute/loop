@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
 
-.PHONY: help setup sync web-install web-guidance tailcat up demo e2e test build down clean impeccable
+.PHONY: help setup sync web-install web-guidance tailcat up demo e2e screenshots test build down clean impeccable
 
 help:
 	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
@@ -12,6 +12,7 @@ help:
 	@echo "  make up       start Keycloak, tunnel, backend and frontend"
 	@echo "  make demo     API-level smoke test: auth -> orchestration -> two gates -> revocation"
 	@echo "  make e2e     Playwright browser end-to-end verification"
+	@echo "  make screenshots  auto-capture console states as PNG into screenshots/en + zh"
 	@echo "  make test    pytest unit and integration tests"
 	@echo "  make build   build front-end assets"
 	@echo "  make down    stop and clean up processes/containers"
@@ -40,6 +41,9 @@ demo:
 
 e2e:
 	bash scripts/e2e.sh
+
+screenshots:
+	bash screenshots/screenshot.sh
 
 test:
 	$(UV) run pytest -q

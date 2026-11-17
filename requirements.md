@@ -26,8 +26,8 @@
   工具结果与 UI resource 可携带 A2UI 1.0 消息，经 MCP catalog 在前端渲染。
 - **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵（徽标反映最近一次判定结果）、脱敏事件流，
   支持撤销令牌、移除白名单对端、登出。
-- **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、容器镜像、CI 门禁、
-  中英文档与发布说明。
+- **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、自动截图（PNG，输出到
+  `screenshots/en/`）、容器镜像、CI 门禁、中英文档与发布说明。
 - **前端指南**：以 `GoogleChrome/modern-web-guidance` 作为 `web/` 的唯一权威指南
   （遥测关闭、离线检索、`.mwgrc` 门控实验特性），并据此采用原生
   `dialog` / `popover` / View Transitions / `content-visibility` 等平台能力。
@@ -246,7 +246,8 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 - **前端工具链与降级**：Vite 8 需 Node ≥ 20.19；指南 CLI 需 Node ≥ 22，缺失时
   `scripts/mwg.sh` 只打印降级提示，**不得**阻断 `make setup` / `make build` / CI 的主链路。
 - **依赖方向**：`config` 被只读；`mcp.guard` 是唯一双门实现；业务层不直接拼 tailcat 命令。
-- **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计与截图）。
+- **可重复**：`make up` / `down` 幂等；`make clean` 只删生成物（`web/dist`、`.mwg`、审计产物），
+  `screenshots/` 下的 en/zh 快照作为 README 引用资源保留。
 
 ## 8. 验收标准
 
@@ -266,6 +267,13 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 
 E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRICT=1` 可转为硬失败。
 任何安全断言失败都不得通过「放宽判定」修复，只能修复实现。
+
+自动截图（`make screenshots`）复用同一套浏览器/就绪前置条件，自动走完未授权 → 授权 →
+指标画布 → `SCOPE_DENIED` → `PEER_NOT_ALLOWED` → 审计四象限 → 撤销 → 失权共 8 个状态，
+把 `.png` 写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；
+`LOOP_SHOT_LANGS` 可收窄输出目录。缺浏览器同样 SKIP，
+`LOOP_E2E_STRICT=1` 转硬失败。截图脚本与 en/zh PNG 快照均位于 `screenshots/` 并入库，
+README 直接引用；`make clean` 不删除这些快照。
 `lint` / `backend` / `web` / `policy` 四个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
 ## 9. 已知限制

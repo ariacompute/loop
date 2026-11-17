@@ -20,6 +20,7 @@
 **上手**
 
 - [✨ 功能](#-功能)
+- [📸 快照](#-快照)
 
 **构建与发布**
 
@@ -70,6 +71,36 @@
 
 </div>
 
+## 📸 快照
+
+控制台 —— 四层状态、实时双门判定与 A2UI 画布同屏呈现：
+
+![loop 控制台 —— 指标画布](screenshots/en/03-metrics-canvas.png)
+
+<details>
+<summary><kbd>全部 8 个状态 · English / 简体中文</kbd></summary>
+
+| # | 状态 | English | 简体中文 |
+| --- | --- | --- | --- |
+| 01 | 未授权控制台 | [PNG](screenshots/en/01-unauthorized.png) | [PNG](screenshots/zh/01-未授权.png) |
+| 02 | 已完成授权 | [PNG](screenshots/en/02-authorized.png) | [PNG](screenshots/zh/02-已授权.png) |
+| 03 | 指标画布（双门 allow） | [PNG](screenshots/en/03-metrics-canvas.png) | [PNG](screenshots/zh/03-指标画布.png) |
+| 04 | scope 不足（`SCOPE_DENIED`） | [PNG](screenshots/en/04-scope-denied.png) | [PNG](screenshots/zh/04-范围拒绝.png) |
+| 05 | 移除对端（`PEER_NOT_ALLOWED`） | [PNG](screenshots/en/05-peer-not-allowed.png) | [PNG](screenshots/zh/05-对端拒绝.png) |
+| 06 | 审计四象限 | [PNG](screenshots/en/06-audit-quadrants.png) | [PNG](screenshots/zh/06-审计四象限.png) |
+| 07 | 令牌已撤销 | [PNG](screenshots/en/07-token-revoked.png) | [PNG](screenshots/zh/07-令牌已撤销.png) |
+| 08 | 撤销后失权 | [PNG](screenshots/en/08-lost-authorization.png) | [PNG](screenshots/zh/08-授权已失效.png) |
+
+</details>
+
+截图由 `screenshots/screenshot.sh`（`make screenshots`，Playwright + Chromium）对着运行实例生成。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
 ## ⌨️ 开发
 
 前置依赖：Python 3.12 + [uv](https://docs.astral.sh/uv/)、Node ≥20.19，以及可选的
@@ -105,10 +136,11 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test        # pytest：173 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
-make demo        # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
-make e2e         # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
-make impeccable  # 前端渲染检查（源码扫描；可选实时渲染扫描）
+make test         # pytest：173 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
+make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
+make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
+make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）
+make impeccable   # 前端渲染检查（源码扫描；可选实时渲染扫描）
 ```
 
 `make e2e` 用真实 Chromium 跑通整条控制台流程，并通过 UI 端到端验证安全模型。若缺少

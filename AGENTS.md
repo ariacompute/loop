@@ -54,6 +54,7 @@ tests/          26 个测试文件 / 173 用例，语句覆盖率 100%。核心�
                 test_pkce(*) / test_session / test_audit / test_config / test_errors
 scripts/        bootstrap.sh、run-demo.sh、stop-demo.sh、demo.py、demo.sh、
                 e2e-flow.js、e2e.sh、mwg.sh、mwg-bootstrap.sh
+screenshots/    screenshot.sh、screenshot-flow.js：自动截图脚本；PNG 输出到 screenshots/en/ 与 screenshots/zh/
 deploy/keycloak/ realm-loop.json
 docs/           architecture / protocol / security / runbook / web-guidance
 .mwgrc          modern-web-guidance 特性门控（项目级，入库）
@@ -67,7 +68,8 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 ## 硬性约定
 
 ### 凭据与日志
-- `.env`、`keys/`、`bin/`、`artifacts/`、`.playwright-cli/` 一律 gitignore。
+- `.env`、`keys/`、`bin/`、`artifacts/`、`.playwright-cli/` 一律 gitignore；
+  `screenshots/` 下的截图脚本、en/zh 快照 PNG 与 `.gitkeep` 均入库（README 直接引用）。
 - 凭据只以**环境变量名**出现（如 `LOOP_PSK_ENV`），配置对象不保存明文。
 - 日志 / 审计 / 错误消息**不得**出现 token、PSK、公钥明文；只记录
   `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx` 形式的哈希前缀。
@@ -150,10 +152,11 @@ make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL �
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
+make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
 make test          # pytest，期望 173 passed，语句覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
-make clean         # down + 删除 web/dist、.mwg、审计与截图
+make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
 
 # 镜像（本地验证 / 发布同一条 Dockerfile）
 docker build -t loop:dev .                 # Node 22 构建前端 → python 3.12 + uv frozen
@@ -185,6 +188,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 basic catalog 多 surface 与 Tabs；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 自动截图 | `make screenshots` | 在 `screenshots/en/` 与 `screenshots/zh/` 各生成 8 张 PNG（未授权 → 失权全链路）；无浏览器 SKIP，`LOOP_SHOT_LANGS` 可收窄输出目录 |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
 CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、

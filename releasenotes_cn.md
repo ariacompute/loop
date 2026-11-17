@@ -156,9 +156,10 @@
   （`main` / `insights` / `mcp-tool`）、撤销、白名单移除全链路。
 - `make e2e` 驱动真实浏览器：同意、A2UI 1.0 官方 catalog 多 surface 与 Tabs 流式渲染、
   交互回传、两种双门负例与撤销后拒绝；无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
-- `make screenshots` 复走该流程并把 8 个状态写成 PNG 到 `screenshots/en/`（未授权 → 已授权 →
-  指标画布 → 两种双门拒绝 → 审计四象限 → 撤销 → 失权）。截图脚本位于 `screenshots/`，
-  `LOOP_SHOT_LANG` 可切换语言目录，仅生成的 PNG 被 gitignore，`make clean` 负责清理。
+- `make screenshots` 复走该流程并把 8 个状态同时写成 PNG 到 `screenshots/en/` 与
+  `screenshots/zh/`（未授权 → 已授权 → 指标画布 → 两种双门拒绝 → 审计四象限 → 撤销 → 失权）。
+  截图脚本位于 `screenshots/`；控制台界面仅英文，`zh/` 使用本地化文件名；
+  `LOOP_SHOT_LANGS` 可收窄输出目录；en/zh PNG 快照入库供 README 表格引用，`make clean` 不会删除。
 - 容器镜像：多阶段构建（Node 22 构建 `web/dist` → python 3.12 按 `uv.lock` 执行
   `uv sync --frozen`），非 root（uid 10001），健康检查只判 HTTP 200。
   `/app/src/loop` 与 `/app/web/dist` 保持 `app.py` 推导静态目录所需的相对位置，

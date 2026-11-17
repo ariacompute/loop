@@ -250,6 +250,18 @@
     未放宽任何双门、scope 或 A2UI 校验；`AGENTS.md` / `requirements.md` / `README*.md` /
     `docs/runbook.md` 的测试计数与覆盖率同步更新。
 
+## M15 — 自动截图（本次）
+
+89. [x] `screenshots/screenshot.sh` + `screenshots/screenshot-flow.js`：playwright-cli 驱动
+    Chromium 自动走完控制台 8 个状态（未授权、已授权、指标画布、`SCOPE_DENIED`、
+    `PEER_NOT_ALLOWED`、审计四象限、撤销、失权），每次同步写 PNG 到 `screenshots/en/`
+    与 `screenshots/zh/`（zh 用本地化文件名）；`LOOP_SHOT_LANGS` 可收窄目录，
+    缺浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败
+90. [x] `Makefile` 新增 `screenshots` 目标与帮助行；`screenshots/{en,zh}/.gitkeep` 与生成的
+    PNG 快照入库供 README 引用，`make clean` 不删除这些快照
+91. [x] 文档同步：`AGENTS.md` / `requirements.md` / `docs/runbook.md` / `README*.md`
+    与发布说明补充自动截图用法与产物路径
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
