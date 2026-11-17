@@ -60,21 +60,17 @@ allowlisted peer without a token, cannot read anything.
 
 ### 2.4 Presentation
 
-- A2UI **v0.9 loop profile**: wire-compatible with the official A2UI v0.9.1 envelope —
-  discriminated messages (`createSurface` / `updateComponents` / `updateDataModel` /
-  `deleteSurface` / outbound `action`), flat component props, multiple isolated surfaces
-  and JSON Pointer data bindings. `seq` stays strictly increasing as a loop extension
-  for replay protection, and every model is `extra="forbid"`.
-- Restricted bindings: absolute (`/a/b`) and list-relative (`name`) paths resolve by pure
-  lookup; input `value` is two-way bound, action `context` is resolved before send, and
-  `visible` accepts only a boolean, a single path or path+equals — **no expression
-  evaluation**. Prototype-chain keys are rejected.
-- Expanded allowlist: 13 widgets (`Card`, `Text`, `Button`, `TextField`/`Input`, `List`,
-  `Table`, `Progress`, `Badge`, `Tabs`, `Form`, `Column`, `Divider`) with per-prop enums,
-  length caps and semantic HTML (`table`, `tablist`, `progressbar`).
-- The client mirrors the same whitelist and rejects a whole message instead of applying it
-  partially; unknown kinds, nested/legacy `props`, extra fields, dangling references,
-  unknown surfaces and `seq` rollback are all refused with a visible reason.
+- **A2UI 1.0 official stack**: wire, catalog, data binding and expressions come from
+  `a2ui-core` / `a2ui-agent-sdk` on the server and `@a2ui/web_core` / `@a2ui/react` in the
+  browser. The loop-specific `seq`, mirrored whitelist and restricted binding engine are gone.
+- Official expressions (`@path`, `@call`) are evaluated by the official core; the host only
+  enforces payload size, node/depth limits, component names and prototype-chain key rejection.
+- MCP Apps: tool results and UI resources can carry A2UI 1.0 messages, rendered through the
+  official MCP catalog. Browser MCP calls are proxied through `/api/mcp/call`; every tool call
+  still goes through the single `mcp.guard` two-gate decision.
+- AG-UI 1.0 is the only runtime event transport: `RunAgentInput` plus run/steps/text/tool/
+  state/reasoning/activity/subagent/custom events over the official HTTP/SSE binding.
+  Custom `a2ui.*` / `audit` / `tick` / `done` SSE events have been removed.
 - Per-surface state is patched by component id (keyed patch) instead of replacing the whole
   component tree. Zero code execution still holds: strings are text nodes only, no `eval`,
   no `dangerouslySetInnerHTML`, no HTML string concatenation.
@@ -145,7 +141,7 @@ Adopted in this release: native `dialog` / `popover` overlays, same-document vie
 transitions, `content-visibility` deferral for off-screen rows, IME-safe implicit form
 submission, a composited `scaleX` countdown bar with `role="progressbar"`, standard
 scrollbar properties, `text-wrap: balance/pretty`, a `prefers-reduced-motion` baseline,
-plus keyed-patch A2UI rendering and restricted JSON Pointer binding resolution (zero eval).
+plus official A2UI React rendering with core-managed expressions and no DOM injection.
 
 Front-end rendering is also checked with [Impeccable](https://www.impeccable.style)
 (`npx impeccable detect`), which scans both source and a live rendered page for
@@ -165,10 +161,10 @@ reports real defects instead of the deliberate aesthetic. Run it with
   cannot block the main path.
 - `make up` starts Keycloak (optional), the tunnel, the API/MCP services and the Vite dev
   server; occupied ports fail fast instead of silently shifting the OAuth callback.
-- `make demo` drives real HTTP/SSE through consent, delegation, dual gate, v0.9 multi-surface
-  render (`main` + `insights`), revocation and allowlist removal.
-- `make e2e` drives a real browser through consent, v0.9 multi-surface streaming render
-  (Table / Badge / Tabs / Progress), interaction round-trip, both two-gate denials
+- `make demo` drives real AG-UI HTTP/SSE through consent, delegation, dual gate, A2UI 1.0
+  multi-surface render (`main` / `insights` / `mcp-tool`), revocation and allowlist removal.
+- `make e2e` drives a real browser through consent, A2UI 1.0 official-basic-catalog streaming
+  render (multiple surfaces + Tabs), interaction round-trip, both two-gate denials
   (`SCOPE_DENIED` on a write intent, `PEER_NOT_ALLOWED` after removing the allow-listed peer)
   and post-revocation denial; it prints SKIP when no browser is available and
   `LOOP_E2E_STRICT=1` turns that into a failure.
@@ -205,8 +201,8 @@ docker run --rm -p 8000:8000 \
 
 - CI gates (four parallel jobs): `ruff check`, `pytest -q`, `npm ci` + `tsc --noEmit &&
   vite build` with an advisory `mwg:scan`, and a policy job that fails on tracked
-  credentials, on any injection surface in `web/src`, or on a missing
-  `extra="forbid"` in the A2UI schema. CI touches no secrets.
+  credentials, on any injection surface in `web/src`, or on missing official
+  A2UI 1.0 / AG-UI 1.0 dependency anchors. CI touches no secrets.
 - Release sequence: `release: published` → amd64 image built with `load: true` → container
   smoke test (`/healthz` returns `layers`, `/` renders the console title) → only then the
   `linux/amd64,linux/arm64` push. `concurrency: release` keeps `:latest` from being
@@ -220,28 +216,28 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 192 passed (A2UI v0.9 refactor baseline) |
+| Tests | `uv run pytest -q` | 157 passed (AG-UI 1.0 + A2UI 1.0 baseline) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
 | Build | `make build` | typecheck + bundle OK |
 | API smoke | `make demo` | 6 assertions |
-| Browser E2E | `make e2e` | 13 assertions (incl. v0.9 surfaces and extended components) |
-| Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | no stray files, no injection surface, forbidden extras stay forbidden |
+| Browser E2E | `make e2e` | 13 assertions (incl. A2UI 1.0 official catalog surfaces and Tabs) |
+| Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'ag_ui' src/loop/agui`, `grep -rq 'a2ui.core' src/loop/a2ui` | no stray files, no injection surface, official protocol anchors present |
 | Image | `docker build -t loop:dev .` then `/healthz` and `/` | 200 with `layers`; console HTML served from the image |
 | Release | `release.yml` on `release: published` | tags appear only after the amd64 smoke passes |
 
-`make demo` asserts consent, orchestration + dual gate + v0.9 multi-surface render,
+`make demo` asserts consent, orchestration + dual gate + A2UI 1.0 multi-surface render,
 scope denial on write, revocation, allowlist removal and health. `make e2e` asserts console
-load, consent, streamed metrics render (with metric lines), A2UI v0.9 surfaces and
-Table/Badge/Tabs/Progress, the dual-gate badge reading allow, interaction round-trip, a
+load, consent, streamed metrics render (with metric lines), A2UI 1.0 official catalog surfaces
+and Tabs, the dual-gate badge reading allow, interaction round-trip, a
 write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed request denied
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **192 tests** after the A2UI v0.9 refactor (up from 175):
-the A2UI tests were rewritten for the discriminated-union/multi-surface model and
-`test_a2ui_binding.py` was added, while every dual-gate security assertion remains intact.
+The Python test suite now counts **157 tests** after the AG-UI 1.0 + A2UI 1.0 migration:
+legacy v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression
+and MCP Apps catalog tests were added, while every dual-gate security assertion remains intact.
 
 An additional browser pass (Chrome 157 over CDP) covered consent, orchestration, the
 popover notification opening and auto-dismissing, the audit tab's `aria-current`, the
@@ -269,6 +265,6 @@ This is a PoC, not a production deployment:
   exercised on Chrome only; WebKit and Firefox still need manual regression.
 - The Impeccable render scan needs a Chromium; it auto-detects the Playwright cache or a
   system browser, and degrades to a source-only scan when none is available.
-- The A2UI profile targets v0.9.1; v1.0 candidates (`actionResponse`, `surfaceProperties`)
-  are not included. The official Python package is not a hard dependency, so the renderer
-  stays self-implemented inside the trust boundary.
+- The A2UI profile targets official 1.0 with version-pinned official Python/npm packages.
+  The previous self-implemented v0.9 wire kernel and renderer fallback have been removed;
+  dependency drift is caught by lockfiles and CI policy checks.

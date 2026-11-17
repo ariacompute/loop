@@ -1,7 +1,7 @@
 """Orchestration layer: Agent Card, specialist agent and orchestrator."""
 
 from .cards import AgentCard, AgentSkill, choose_skill, orchestrator_card, specialist_card
-from .orchestrator import Emit, Orchestrator
+from .orchestrator import Orchestrator
 from .specialist import SpecialistAgent, SpecialistResult
 
 __all__ = [
@@ -11,7 +11,6 @@ __all__ = [
     "specialist_card",
     "choose_skill",
     "Orchestrator",
-    "Emit",
     "SpecialistAgent",
     "SpecialistResult",
 ]

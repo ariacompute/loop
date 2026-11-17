@@ -1,8 +1,8 @@
 #!/usr/bin/env python
-"""API-level end-to-end smoke test: auth -> orchestration -> two gates -> A2UI stream -> revoke / allow-list removal.
+"""API-level end-to-end smoke test over AG-UI 1.0 HTTP/SSE.
 
-Starts a real API + MCP service and a local tunnel on isolated ports, entirely over HTTP/SSE.
-No Keycloak is needed (dev auth mode by default), but verification, scope and revocation are real checks.
+Starts a real API + MCP service and a local tunnel on isolated ports. No Keycloak is
+needed (dev auth mode by default), but verification, scope and revocation are real checks.
 """
 
 from __future__ import annotations
@@ -68,19 +68,42 @@ def wait_port(port: int, timeout: float = 10.0) -> None:
 
 def consume(response: httpx.Response) -> list[tuple[str, dict]]:
     events: list[tuple[str, dict]] = []
-    current = None
     for line in response.iter_lines():
-        if line.startswith("event: "):
-            current = line[len("event: ") :].strip()
-        elif line.startswith("data: ") and current:
-            try:
-                data = json.loads(line[len("data: ") :])
-            except json.JSONDecodeError:
-                data = {"raw": line[len("data: ") :]}
-            events.append((current, data))
-            if current == "done":
-                break
+        if not line.startswith("data: "):
+            continue
+        try:
+            data = json.loads(line[len("data: ") :])
+        except json.JSONDecodeError:
+            continue
+        name = str(data.get("type", ""))
+        events.append((name, data))
+        if name == "RUN_FINISHED":
+            break
     return events
+
+
+def agui_body(intent: str, run_id: str) -> dict:
+    return {
+        "threadId": "demo-thread",
+        "runId": run_id,
+        "messages": [{"id": f"user-{run_id}", "role": "user", "content": intent}],
+        "forwardedProps": {"intent": intent},
+    }
+
+
+def done_payload(events: list[tuple[str, dict]]) -> dict | None:
+    for name, data in events:
+        if name == "CUSTOM" and data.get("name") == "loop:done":
+            return data.get("value") or {}
+    return None
+
+
+def a2ui_messages(events: list[tuple[str, dict]]) -> list[dict]:
+    messages: list[dict] = []
+    for name, data in events:
+        if name == "CUSTOM" and data.get("name") == "loop:a2ui":
+            messages.extend((data.get("value") or {}).get("messages", []))
+    return messages
 
 
 def main() -> None:
@@ -117,50 +140,54 @@ def main() -> None:
                 fail("still unauthenticated after login")
             ok(f"auth: subject={status['auth']['subject']} scopes={status['auth']['scopes']}")
 
+            rounds = {"n": 0}
+
             def round_trip(intent: str) -> list[tuple[str, dict]]:
-                created = client.post("/api/intent", json={"intent": intent}).json()
-                with client.stream("GET", created["stream_url"]) as response:
+                rounds["n"] += 1
+                with client.stream(
+                    "POST", "/api/agui/run", json=agui_body(intent, f"demo-{rounds['n']}")
+                ) as response:
                     return consume(response)
 
             events = round_trip("Collect one resource metric")
             names = [name for name, _ in events]
-            for expected in ("a2ui.createSurface", "a2ui.updateDataModel", "a2ui.updateComponents"):
+            for expected in ("RUN_STARTED", "TOOL_CALL_RESULT", "STATE_DELTA", "RUN_FINISHED"):
                 if expected not in names:
                     fail(f"did not receive {expected}: {names}")
+            messages = a2ui_messages(events)
             surfaces = [
-                data["createSurface"]["surfaceId"]
-                for name, data in events
-                if name == "a2ui.createSurface"
+                message["createSurface"]["surfaceId"]
+                for message in messages
+                if "createSurface" in message
             ]
             if "main" not in surfaces or "insights" not in surfaces:
                 fail(f"expected main + insights surfaces: {surfaces}")
-            done = [data for name, data in events if name == "done"]
-            if not done or not done[-1].get("ok"):
+            if not any(message.get("version") == "1.0" for message in messages):
+                fail("A2UI 1.0 messages were not streamed")
+            done = done_payload(events)
+            if not done or not done.get("ok"):
                 fail(f"first orchestration round failed: {done}")
             ok(
-                f"orchestration + two gates + v0.9 render: {len(events)} events, "
-                f"surfaces={surfaces}, done={done[-1]}"
+                f"orchestration + two gates + A2UI 1.0 render: {len(events)} AG-UI events, "
+                f"surfaces={surfaces}, done={done}"
             )
 
             denied = round_trip("Write a note as a demo")
-            denied_done = [data for name, data in denied if name == "done"]
-            if not denied_done or denied_done[-1].get("reason_code") != "SCOPE_DENIED":
-                fail(f"unauthorized write not rejected: {denied_done}")
+            if (done_payload(denied) or {}).get("reason_code") != "SCOPE_DENIED":
+                fail(f"unauthorized write not rejected: {done_payload(denied)}")
             ok("privilege escalation blocked: mcp:read token calling write tool rejected (SCOPE_DENIED)")
 
             client.post("/api/revoke")
             revoked = round_trip("Collect metrics again")
-            revoked_done = [data for name, data in revoked if name == "done"]
-            if not revoked_done or revoked_done[-1].get("reason_code") != "TOKEN_REVOKED":
-                fail(f"still accessible after revocation: {revoked_done}")
+            if (done_payload(revoked) or {}).get("reason_code") != "TOKEN_REVOKED":
+                fail(f"still accessible after revocation: {done_payload(revoked)}")
             ok("revocation effective: resource access rejected after token revocation (TOKEN_REVOKED)")
 
             client.get("/login", follow_redirects=False)
             client.post("/api/peers/remove")
             removed = round_trip("Collect one resource metric")
-            removed_done = [data for name, data in removed if name == "done"]
-            if not removed_done or removed_done[-1].get("reason_code") != "PEER_NOT_ALLOWED":
-                fail(f"still accessible after peer removed from allow-list: {removed_done}")
+            if (done_payload(removed) or {}).get("reason_code") != "PEER_NOT_ALLOWED":
+                fail(f"still accessible after peer removed from allow-list: {done_payload(removed)}")
             ok("network gate effective: access rejected after peer removed from allow-list (PEER_NOT_ALLOWED)")
 
             health = client.get("/healthz").json()

@@ -20,7 +20,7 @@ make down
 ```
 
 `make setup` 会：`uv sync`、`npm install`、创建 `keys/allowed_peers.txt` 与
-`keys/tailcat.psk`、尝试构建 `bin/tailcat`、探测 A2UI Python 包。
+`keys/tailcat.psk`、尝试构建 `bin/tailcat`、校验 A2UI 1.0 / AG-UI 1.0 官方依赖。
 `LOOP_TAILCAT_REF` 仍是占位值，拿不到二进制时只打印可执行的降级提示、**不阻断安装**；
 安全隧道在运行时仍是硬错误，`make up` 前需安装固定版本的 `bin/tailcat`，或显式
 `export LOOP_ALLOW_INSECURE_TUNNEL=1` 走不安全回环（状态标注 `e2e_encrypted=false`）。
@@ -57,9 +57,9 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言）
 uv run pytest -q
-# 期望：45 passed
+# 期望：157 passed
 
-# API 级端到端（真实 HTTP/SSE）
+# API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
 # 期望：授权 / 编排 / 越权拦截 / 撤销 / 网络门 / 健康 全部 ✓
 ```
@@ -72,7 +72,7 @@ make demo
 - `tests/test_guard.py::test_deny_revoked`
 - `tests/test_guard.py::test_deny_peer_not_allowed`
 - `tests/test_flow.py`（完整链路、能力拒绝、HTTP 双门）
-- `tests/test_a2ui_schema.py`（schema 拒绝路径）
+- `tests/test_a2ui_expressions.py`（官方表达式与宿主安全限制）
 
 ## 6. 前端与浏览器 E2E
 
@@ -185,7 +185,7 @@ docker run --rm -p 8000:8000 loop:dev
 
 CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查、pytest、
 前端构建 + `mwg:scan`（仅提示）与仓库策略检查（凭据不入库、前端零代码执行、
-A2UI `extra="forbid"`）。
+A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
 ## 8. 排错
 
@@ -212,9 +212,12 @@ A2UI `extra="forbid"`）。
 - `TOKEN_REVOKED`：已在 `/api/revoke` 撤销。
 - `PEER_NOT_ALLOWED`：peer 不在 `--allow` 白名单，或 `X-Loop-Tunnel-Token` 不匹配。
 
-### A2UI Python 包
-- 探测结论在 `artifacts/a2ui-probe.txt`；
-  不可安装时使用内置最小 Transport 子集，属预期降级。
+### A2UI / AG-UI 官方包
+- `artifacts/a2ui-probe.txt` 记录硬依赖校验结果，不再表示降级可用性；
+- 后端版本由 `uv.lock` 固定：`ag-ui-protocol==1.0.0`、`a2ui-core==0.6.0`、
+  `a2ui-agent-sdk==0.11.0`；版本不匹配先 `uv sync`；
+- 前端版本由 `web/package-lock.json` 固定：`@ag-ui/client`、`@a2ui/web_core`、
+  `@a2ui/react`、`@a2ui/catalog-mcp`；版本不匹配先 `npm --prefix web ci`。
 
 ### npm audit
 - 前端固定 Vite `8.3.8`（Rolldown）+ `@vitejs/plugin-react` `6.3.0`，

@@ -51,23 +51,18 @@ async page => {
     await page.getByRole('button', { name: 'Start orchestration' }).click();
   };
   await submit('Collect one internal resource metrics snapshot');
-  await expectText('Resource metrics');
+  await expectText('A2UI canvas');
   await expectText('Passed tunnel and two-gate checks');
   const metricLines = await page.locator('li', { hasText: '=' }).count();
   if (metricLines < 1) fail('no metric line rendered in the A2UI list');
   mark('A2UI streamed resource metrics with ' + metricLines + ' metric line(s)');
 
-  // v0.9 profile: multiple surfaces plus extended components (Table / Badge / Tabs / Progress).
+  // A2UI 1.0 official basic catalog: multiple surfaces + Tabs; expressions are evaluated by web-core.
   await expectText('surface:main');
   await expectText('surface:insights');
-  await expectText('Delegation insights');
-  if ((await page.getByRole('columnheader', { name: 'Metric' }).count()) < 1) {
-    fail('A2UI Table component did not render its Metric column');
-  }
   if ((await page.getByRole('tab').count()) < 2) fail('A2UI Tabs component did not render');
-  await expectText('READ ONLY');
   await expectText('Two-gate verification');
-  mark('A2UI v0.9 surfaces, Table/Badge/Tabs/Progress rendered');
+  mark('A2UI 1.0 official surfaces and Tabs rendered');
 
   await expectGate('allow');
   mark('two-gate badge shows allow on happy path');

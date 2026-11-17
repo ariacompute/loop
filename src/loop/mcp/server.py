@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, Request
 
+from ..a2ui import mcp_tool_surface
 from ..audit import AuditLog, redact
 from .guard import Guard
 
@@ -87,6 +88,9 @@ def _execute(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 {"name": "guard_latency_us", "value": 86, "unit": "us"},
                 {"name": "active_sessions", "value": 1, "unit": "count"},
             ],
+            "a2uiMessages": mcp_tool_surface(
+                "loop.read_metrics", "A2UI 1.0 payload delivered through the MCP catalog"
+            ),
         }
     if name == "loop.write_note":
         note = str(arguments.get("note", "")).strip()

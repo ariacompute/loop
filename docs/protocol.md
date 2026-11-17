@@ -1,141 +1,148 @@
-# 协议（A2UI v0.9 loop profile + 最小 A2A/MCP 子集）
+# 协议（AG-UI 1.0 + A2UI 1.0 + A2A/MCP 子集）
 
-本 PoC 的呈现层采用**对齐官方 A2UI v0.9.1 wire 格式的 loop profile**：判别联合消息信封、
-平铺组件属性、JSON Pointer 数据绑定、多 surface；在此之上保留 loop 的强校验 / 白名单 /
-零代码执行边界。A2A 与 MCP 仍为跑通闭环的最小子集。
+`loop` 的四层交互由三个开放协议承载：
 
-## 1. A2UI v0.9 Transport 消息
+- **AG-UI 1.0**：Agent 运行时与前端之间的标准事件流；
+- **A2UI 1.0**：Agent 生成的用户界面描述、catalog、表达式与渲染；
+- **A2A / MCP**：Agent 间能力发现与委派、Agent 到资源的工具/上下文访问。
 
-每个 SSE 事件承载一条消息信封：`version` 固定 `v0.9`，`seq` 严格递增（loop 扩展，
-官方信封无序号），且**恰好包含一个**操作键。
+旧的自定义 `a2ui.*` / `audit` / `tick` / `done` SSE 事件已经移除。
 
-```jsonc
-// 建 surface（官方 createSurface）
-{ "version": "v0.9", "seq": 1,
-  "createSurface": { "surfaceId": "main", "catalogId": "...basic/catalog.json", "sendDataModel": true } }
+## 1. AG-UI 1.0 传输
 
-// 更新数据模型（path 为 JSON Pointer；省略 value 表示删除该节点）
-{ "version": "v0.9", "seq": 2,
-  "updateDataModel": { "surfaceId": "main", "path": "/metrics", "value": [{ "name": "cpu", "value": 12, "unit": "%" }] } }
+### HTTP/SSE 绑定
 
-// 更新组件（按 id keyed patch；remove 删除组件）
-{ "version": "v0.9", "seq": 3,
-  "updateComponents": { "surfaceId": "main",
-    "components": [
-      { "id": "root", "component": "Card", "title": "Resource metrics", "children": ["metrics-table"] },
-      { "id": "metrics-table", "component": "Table",
-        "columns": [{ "key": "name", "label": "Metric" }], "rows": { "path": "/metrics" } }
-    ], "remove": [] } }
+前端以 `@ag-ui/client` 的 `HttpAgent` 向 `POST /api/agui/run` 发送 `RunAgentInput`；
+后端以 `ag_ui.encoder.EventEncoder` 输出标准 SSE（`data:` 行内为 AG-UI 事件 JSON）。
 
-// 删除 surface
-{ "version": "v0.9", "seq": 8, "deleteSurface": { "surfaceId": "insights" } }
-
-// 客户端 → 服务端动作（官方 action；context 已解析为标量）
-{ "version": "v0.9", "seq": 9,
-  "action": { "name": "loop:refresh", "surfaceId": "main", "sourceComponentId": "refresh-btn",
-              "context": { "value": "collect metrics" } } }
+```json
+{
+  "threadId": "demo-thread",
+  "runId": "demo-1",
+  "messages": [{ "id": "u1", "role": "user", "content": "Collect one resource metric" }],
+  "forwardedProps": { "intent": "Collect one resource metric" }
+}
 ```
 
-### 组件白名单（平铺 props，`src/loop/a2ui/catalog.py` 与 `web/src/a2ui/transport.ts` 同源）
+UI action 通过新一轮 `RunAgentInput.forwardedProps` 回传，不经过旧的 `/api/events`：
 
-| component | 允许的 props | 约束 |
+```json
+{
+  "threadId": "demo-thread",
+  "runId": "demo-2",
+  "messages": [{ "id": "u2", "role": "user", "content": "UI action" }],
+  "forwardedProps": {
+    "action": "loop:refresh",
+    "surfaceId": "main",
+    "value": "collect metrics",
+    "context": { "value": "collect metrics" }
+  }
+}
+```
+
+### 事件族
+
+| 事件族 | 代表事件 | loop 中的用途 |
 | --- | --- | --- |
-| `Card` | `title`(≤120) `subtitle`(≤240) `tone` | 容器，`children` 引用子组件 |
-| `Text` | `text`(≤2000，可绑定) `variant` `tone` | `text` 必填；variant ∈ body/caption/heading |
-| `Button` | `label`(≤60) `action`(安全 token) `disabled` `tone` | 点击回传 action |
-| `TextField` / `Input` | `label` `placeholder` `value` `name` `inputType` | value 支持 `{"path"}` 两向绑定 |
-| `List` | `items`(≤50 字符串数组，可绑定) `ordered` `tone` | 语义 `ul`/`ol` |
-| `Table` | `columns`(≤8，key+label) `rows`(≤50 对象数组或绑定) `caption` | 语义 table，单元格仅标量 |
-| `Progress` | `value`(标量或绑定) `max` `label` `tone` | `role="progressbar"` |
-| `Badge` | `text`(可绑定) `tone` | 状态色 chip |
-| `Tabs` | `tabs`(≤8，id+label+content) `active` `tone` | role=tab/tablist |
-| `Form` | `title` `submitLabel` `action` `children` | 原生表单隐式提交，IME 安全 |
-| `Column` | `children` | 垂直布局容器 |
-| `Divider` | `tone` | 分隔线 |
+| run | `RUN_STARTED` / `RUN_FINISHED` / `RUN_ERROR` | 开始、完成、失败 |
+| steps | `STEP_STARTED` / `STEP_FINISHED` | orchestrator / delegate 阶段 |
+| text | `TEXT_MESSAGE_START/CONTENT/END` | 给用户的结果摘要 |
+| tool | `TOOL_CALL_START/ARGS/END/RESULT` | MCP 工具调用与结果 |
+| state | `STATE_SNAPSHOT` / `STATE_DELTA` / `ACTIVITY_SNAPSHOT` | 双门状态与活动状态 |
+| reasoning | `REASONING_START` / `REASONING_MESSAGE_*` / `REASONING_END` | 能力选择解释 |
+| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` | A2A 专家委派 |
+| custom | `loop:a2ui` / `loop:audit` / `loop:done` | A2UI 消息、脱敏审计、结果码 |
 
-- `tone` ∈ neutral/info/success/warning/danger。
-- 单条 `updateComponents` ≤40 组件；组件 `id` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，消息内唯一。
-- `children` 可为字符串 id 数组，或 `{"path": "/list", "componentId": "row"}` 动态列表模板。
-- `visible` 只接受布尔、单个 `{"path": ...}` 或 `{"path": ..., "equals": <标量>}`，前端渲染前解析，
-  任何其它形态一律隐藏；**没有表达式求值**。
+`loop:a2ui` 的载荷是 `{ "messages": <A2UI 1.0 messages> }`；
+`loop:audit` 是 `{ "records": <AuditRecord[]> }`；
+`loop:done` 是 `{ "ok": bool, "reason_code": str, "messages": int }`。
 
-### 数据绑定（纯数据）
+## 2. A2UI 1.0 消息与 catalog
 
-| 形态 | 语义 |
+后端由 `a2ui-core` / `a2ui-agent-sdk` 生成并校验消息，前端由
+`@a2ui/web_core` / `@a2ui/react` 消费；不再有 loop 自实现的 `seq`、镜像白名单、
+`extra="forbid"` schema 或受限 binding。
+
+### wire 形态
+
+```json
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "main",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "sendDataModel": true,
+    "dataModel": { "workflow": { "intent": "Collect one resource metric" } },
+    "components": [
+      { "id": "root", "component": "Card", "child": "root__column_1" }
+    ]
+  }
+}
+```
+
+### 官方表达式
+
+A2UI 1.0 使用数据绑定与函数调用 AST：
+
+```json
+{ "@path": "/workflow/intent" }
+{ "@call": "formatString", "args": { "value": { "@path": "/workflow/summary" } } }
+```
+
+表达式由官方 core 求值；loop 只限制 payload 大小、节点数、深度和危险键，
+不再禁止表达式本身。危险键包括 `__proto__` / `constructor` / `prototype` /
+`__class__` / `__dict__`；越界即整条消息拒绝。
+
+### 宿主 catalog
+
+- 官方 BasicCatalog v1：`Card` / `Column` / `Text` / `Button` / `TextField` /
+  `List` / `Tabs` / `Divider` 等；
+- 官方 MCP catalog：`McpApp`、`callMcpTool` 及数据整形函数；
+- 前端在 `web/src/a2ui/catalog.tsx` 将两者合并为宿主 catalog，并注册 web components；
+- 组件 schema、属性校验、表达式求值由官方 core 负责。
+
+## 3. MCP Apps + A2UI catalog
+
+`loop.read_metrics` 的 JSON-RPC 结果内嵌 `a2uiMessages`；MCP catalog 可从
+tool result、UI resource 或 `application/a2ui+json` 资源中提取 A2UI 消息并交给
+web-core 渲染。
+
+浏览器不直接持有 peer key / tunnel token。`web/src/a2ui/catalog.tsx` 配置的 MCP
+客户端把 `listTools` / `readResource` / `tools/call` 代理到 `POST /api/mcp/call`，
+服务端仍调用唯一的 `loop.mcp.guard.Guard.verify_request` 做双门判定。
+
+## 4. A2A Agent Card
+
+编排器只能委派 AgentCard `skills` 中显式声明的 skill；否则返回 `CAPABILITY_DENIED`。
+委派过程通过 `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` 与 reasoning 事件呈现。
+
+## 5. MCP JSON-RPC
+
+独立端口 9100，方法 `tools/list` / `tools/call`。工具：
+
+| tool | scope |
 | --- | --- |
-| `{"path": "/a/b"}` | 从当前 surface 根解析的绝对值 |
-| `{"path": "name"}` | 动态列表行内相对值（列表模板作用域） |
-| `value` 上的绑定 | 两向绑定：用户输入写回 surface 数据模型 |
-| `action.context` 中的绑定 | 发送 action 前解析为标量 |
-| `rows` / `items` 上的绑定 | 动态列表：按 path 指向的数组展开 |
+| `loop.read_metrics` | `mcp:read` |
+| `loop.write_note` | `mcp:write` |
 
-路径段校验：仅 `[A-Za-z0-9_-]`，≤12 段，禁止 `__proto__`/`constructor`/`prototype` 等危险键；
-`parse_pointer` 拒绝即整条消息拒绝。
+必须携带 `Authorization`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`；
+失败只返回 `error.data.reason_code`，不泄露令牌细节。
 
-### 校验规则
+## 6. 宿主 HTTP 接口
 
-- 消息、组件、操作模型全部 `extra="forbid"`：任何额外字段直接拒绝（CI grep 锚点）。
-- 判别键必须恰好一个；`createSurface` 重复 surface、`updateComponents` 悬空 `children`、
-  不存在的 `remove` 目标、`updateDataModel`/`deleteSurface` 指向未知 surface → 整条拒绝。
-- `seq` 必须严格大于当前值；乱序返回 `SEQ_INVALID`。
-- 客户端拒绝整条消息而非部分应用，拒绝原因可见，surface 保持上一条合法状态。
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/agui/run` | AG-UI 1.0 run，返回标准 SSE |
+| `POST` | `/api/mcp/call` | MCP catalog 浏览器代理（服务端双门） |
+| `GET` | `/api/catalog` | A2UI 1.0 catalog 与 AG-UI 1.0 事件摘要 |
+| `GET` | `/api/status` / `/api/audit` / `/api/cards` | 状态、审计、AgentCard |
+| `GET` | `/login` / `/callback` | OAuth 授权入口与回调 |
+| `POST` | `/api/revoke` / `/api/peers/remove` / `/api/logout` | 撤销、移除白名单、登出 |
 
-### 错误码
+`/api/intent`、`/api/events`、`/api/stream/{id}` 已删除，不是兼容别名。
 
-| code | 含义 |
-| --- | --- |
-| `SCHEMA_INVALID` | 字段非法、超长、额外字段、悬空引用、嵌套 props |
-| `UNKNOWN_COMPONENT` | `component` 不在白名单 |
-| `SEQ_INVALID` | 序号非递增 |
-| `SURFACE_INVALID` | surface 重复 / 未知 |
-| `BINDING_INVALID` | 绑定路径非法或数据模型越界 |
+## 7. 审计
 
-## 2. SSE 事件
-
-| event | data |
-| --- | --- |
-| `a2ui.createSurface` / `a2ui.updateComponents` / `a2ui.updateDataModel` / `a2ui.deleteSurface` | `A2UIMessage` |
-| （兼容别名）`a2ui.create` / `a2ui.update` / `a2ui.delete` | 旧流在途消息，前端同样按 v0.9 解析 |
-| `audit` | `AuditEvent` |
-| `tick` | `{ "ts": 1700000000.0 }`（20s 心跳） |
-| `error` | `{ "code", "message", "detail" }` |
-| `done` | `{ "ok": bool, "reason_code"?, "messages"? }` |
-
-## 3. A2A Agent Card
-
-（同前版本，未变更。）编排器只能委派 `skills` 中显式声明的 skill；否则 `CAPABILITY_DENIED`。
-
-## 4. MCP JSON-RPC
-
-（同前版本，未变更。）工具分级：`loop.read_metrics` → `mcp:read`；`loop.write_note` → `mcp:write`。
-失败 `error.data.reason_code` ∈ 双门错误码集合。
-
-## 5. A2UI Python 包降级判定
-
-`scripts/bootstrap.sh` 探测官方包可安装性并写入 `artifacts/a2ui-probe.txt`。本 PoC 采用
-**wire 兼容 + 自实现强校验内核**：对齐官方 v0.9.1 消息与组件形状，但渲染器与校验完全自实现，
-不把官方 Python 包作为硬依赖（其可装性与信任边界均未纳入本 PoC）。四条硬约束不变：
-
-1. UI 是**数据**，不是代码；
-2. schema 强校验，额外字段拒绝；
-3. 组件与属性必须命中白名单；
-4. 渲染端零代码执行（无 `eval` / `dangerouslySetInnerHTML` / `innerHTML` 拼接）。
-
-## 6. 审计事件
-
-（同前版本，未变更。）`layer="a2ui"` 的 `render` 事件 detail 现含 `messages` 与 `surfaces`，不含绑定值内容。
-
-## 7. 宿主 HTTP 接口
-
-（13 条路由不变。）变更点：
-
-- `GET /api/catalog` → `{ "version": "v0.9", "operations": [...], "components": [...] }`。
-- `POST /api/events` 接受官方 `{ "action": { "name", "surfaceId", "context" }, "surfaceId" }`，
-  同时兼容旧 `{ "action": "<token>", "value" }`；`context` 的值由客户端解析后传入。
-
-### 客户端应用规则（`web/src/a2ui/transport.ts`）
-
-前端持有与 `a2ui/catalog.py` 对齐的白名单，在写入状态前逐条校验：version 为 `v0.9`、恰好一个操作键、
-组件 id/kind/平铺 props 合法、`children` 引用已存在或同消息声明、`seq` 严格递增；
-`createSurface` 建空 surface、`updateDataModel` upsert 数据、`updateComponents` 按 id keyed patch、
-`deleteSurface` 清理。拒绝时界面可见原因且 surface 保持上一条合法状态。
+审计字段不变：`ts / seq / layer / action / decision / subject / reason_code / detail`。
+A2UI 相关 `render` 事件只记录消息数量、surface、source 与 version；
+MCP catalog 相关事件只记录工具名、scope 与判定码，不记录绑定值或凭据。

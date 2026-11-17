@@ -1,21 +1,26 @@
-"""A2A Orchestrator: receive intent -> discover capability -> delegate -> aggregate -> UI messages.
+"""A2A Orchestrator: discover capability -> delegate -> aggregate -> A2UI 1.0.
 
-Capability constraint: only skills explicitly declared on the specialist Card may be delegated;
-undeclared means CAPABILITY_DENIED. UI messages follow the A2UI v0.9 loop profile envelope.
+Only skills explicitly declared on the specialist AgentCard may be delegated.
+All events are emitted through the AG-UI 1.0 event adapter.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, TypeAlias
+from typing import Any
 
-from ..a2ui.generator import UiGenerator
-from ..a2ui.schema import A2UIMessage
+from ..agui.events import AguiEventAdapter
+from ..a2ui import (
+    create_message_processor,
+    denied,
+    extract_messages,
+    result,
+    thinking,
+    validate_messages,
+)
 from ..audit import AuditLog, redact
 from .cards import AgentCard, choose_skill
 from .specialist import SpecialistAgent
-
-Emit: TypeAlias = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
 @dataclass
@@ -25,17 +30,24 @@ class Orchestrator:
     specialist_card: AgentCard
     audit: AuditLog
 
-    async def _emit_messages(self, emit: Emit, messages: list[A2UIMessage]) -> int:
-        for message in messages:
-            await emit(f"a2ui.{message.kind}", message.to_wire())
-        return len(messages)
+    async def _emit_ui(
+        self, events: AguiEventAdapter, validator: Any, messages: list[dict[str, Any]]
+    ) -> int:
+        validated = validate_messages(messages, validator)
+        await events.a2ui(validated)
+        return len(validated)
 
     async def handle(
-        self, *, intent: str, token: str, peer_key: str, emit: Emit
+        self,
+        *,
+        intent: str,
+        token: str,
+        peer_key: str,
+        events: AguiEventAdapter,
     ) -> dict[str, Any]:
-        generator = UiGenerator()
         subject = redact(peer_key, "peer")
         safe_intent = (intent or "").strip()
+        validator = create_message_processor()
 
         self.audit.record(
             layer="a2a",
@@ -45,17 +57,12 @@ class Orchestrator:
             reason_code="OK",
             detail={"agent": self.card.name, "intent": safe_intent[:80]},
         )
-
-        await self._emit_messages(emit, generator.thinking(safe_intent))
+        await events.step_started("delegate")
+        await events.subagent_started(self.specialist_card.name, "A2A skill delegation")
+        sent = await self._emit_ui(events, validator,thinking(safe_intent))
 
         skill = choose_skill(self.specialist_card, safe_intent)
         if skill is None:
-            sent = await self._emit_messages(
-                emit,
-                generator.denied(
-                    "CAPABILITY_DENIED", "Specialist has not declared a skill for this intent"
-                ),
-            )
             self.audit.record(
                 layer="a2a",
                 action="delegate",
@@ -64,16 +71,22 @@ class Orchestrator:
                 reason_code="CAPABILITY_DENIED",
                 detail={"target": self.specialist_card.name},
             )
+            sent += await self._emit_ui(
+                events,
+                validator,
+                denied("CAPABILITY_DENIED", "Specialist has not declared a skill for this intent"),
+            )
             self.audit.record(
                 layer="a2ui",
                 action="render",
                 decision="allow",
                 subject=subject,
                 reason_code="CAPABILITY_DENIED",
-                detail={"messages": sent, "surface": "main"},
+                detail={"messages": sent, "surface": "main", "version": "1.0"},
             )
-            await emit("done", {"ok": False, "reason_code": "CAPABILITY_DENIED"})
-            return {"ok": False, "reason_code": "CAPABILITY_DENIED"}
+            await events.subagent_finished(self.specialist_card.name, False)
+            await events.step_finished("delegate")
+            return {"ok": False, "reason_code": "CAPABILITY_DENIED", "messages": sent}
 
         self.audit.record(
             layer="a2a",
@@ -87,45 +100,62 @@ class Orchestrator:
                 "required_scope": skill.required_scope,
             },
         )
+        await events.reasoning(f"Selected skill {skill.id} from the specialist AgentCard.")
 
-        result = await self.specialist.run(skill, safe_intent, token)
+        result_data = await self.specialist.run(skill, safe_intent, token)
+        tool_arguments = {"note": safe_intent[:280]} if result_data.tool == "loop.write_note" else {}
+        await events.tool_call(
+            name=result_data.tool,
+            arguments=tool_arguments,
+            result={
+                "ok": result_data.ok,
+                "reason_code": result_data.reason_code,
+                "payload": result_data.payload,
+            },
+            ok=result_data.ok,
+        )
 
-        if not result.ok:
-            sent = await self._emit_messages(
-                emit,
-                generator.denied(
-                    result.reason_code, result.message or "Resource access failed"
-                ),
-            )
+        if not result_data.ok:
             self.audit.record(
                 layer="a2a",
                 action="delegate_result",
                 decision="deny",
                 subject=subject,
-                reason_code=result.reason_code,
-                detail={"skill": skill.id, "tool": result.tool},
+                reason_code=result_data.reason_code,
+                detail={"skill": skill.id, "tool": result_data.tool},
+            )
+            sent += await self._emit_ui(
+                events,
+                validator,
+                denied(result_data.reason_code, result_data.message or "Resource access failed"),
             )
             self.audit.record(
                 layer="a2ui",
                 action="render",
                 decision="allow",
                 subject=subject,
-                reason_code=result.reason_code,
-                detail={"messages": sent, "surface": "main"},
+                reason_code=result_data.reason_code,
+                detail={"messages": sent, "surface": "main", "version": "1.0"},
             )
-            await emit("done", {"ok": False, "reason_code": result.reason_code})
-            return {"ok": False, "reason_code": result.reason_code}
+            await events.subagent_finished(self.specialist_card.name, False)
+            await events.step_finished("delegate")
+            return {
+                "ok": False,
+                "reason_code": result_data.reason_code,
+                "messages": sent,
+            }
 
-        metrics = list(result.payload.get("metrics") or [])
+        mcp_ui_messages = extract_messages(result_data.payload)
+        if mcp_ui_messages:
+            sent += await self._emit_ui(events, validator,mcp_ui_messages)
+
+        metrics = list(result_data.payload.get("metrics") or [])
         note = None
-        if result.tool == "loop.write_note":
-            count = result.payload.get("total_notes", "?")
-            note = f"Note written; {count} notes in total"
+        if result_data.tool == "loop.write_note":
+            note = f"Note written; {result_data.payload.get('total_notes', '?')} notes in total"
 
-        messages = generator.result(
-            safe_intent, metrics, source=self.specialist_card.name, note=note
-        )
-        sent = await self._emit_messages(emit, messages)
+        ui_messages = result(safe_intent, metrics, source=self.specialist_card.name, note=note)
+        sent += await self._emit_ui(events, validator,ui_messages)
 
         self.audit.record(
             layer="a2ui",
@@ -133,7 +163,19 @@ class Orchestrator:
             decision="allow",
             subject=subject,
             reason_code="OK",
-            detail={"messages": sent, "surfaces": ["main", "insights"], "source": self.specialist_card.name},
+            detail={
+                "messages": sent,
+                "surfaces": ["main", "insights"],
+                "source": self.specialist_card.name,
+                "version": "1.0",
+            },
         )
-        await emit("done", {"ok": True, "messages": sent})
-        return {"ok": True}
+        await events.activity(
+            message_id=f"guard-{skill.id}",
+            activity_type="loop.twoGate",
+            content={"decision": "allow", "reason_code": "OK", "scope": skill.required_scope},
+        )
+        await events.state({"guard": {"decision": "allow", "reason_code": "OK"}})
+        await events.subagent_finished(self.specialist_card.name, True)
+        await events.step_finished("delegate")
+        return {"ok": True, "messages": sent}

@@ -1,24 +1,25 @@
-"""FastAPI composition: auth callback, SSE stream, event feedback, health and revocation, plus a standalone MCP service."""
+"""FastAPI composition: OAuth callback, AG-UI 1.0 run stream, health, revocation and MCP service."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .a2a import orchestrator_card, specialist_card
-from .a2ui import ENVELOPE_KEYS, describe
+from .agui.runtime import AguiRuntime
+from .agui.server import create_router as create_agui_router
+from .a2ui import describe, mcp_tool_surface
+from .mcp.server import _execute as mcp_execute
 from .audit import redact
 from .config import load_settings
 from .errors import SESSION_MISSING, LoopError
@@ -32,19 +33,6 @@ COOKIE_NAME = "loop_session"
 log = logging.getLogger("loop.app")
 
 
-@dataclass
-class StreamChannel:
-    stream_id: str
-    queue: asyncio.Queue = field(default_factory=asyncio.Queue)
-    done: bool = False
-    created_at: float = field(default_factory=time.time)
-
-
-def _sse(event: str, data: dict[str, Any]) -> str:
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    return f"event: {event}\ndata: {payload}\n\n"
-
-
 def _session_of(runtime: Runtime, request: Request) -> SessionState | None:
     return runtime.sessions.get(request.cookies.get(COOKIE_NAME))
 
@@ -56,42 +44,11 @@ def _require_session(runtime: Runtime, request: Request) -> SessionState:
     return session
 
 
-def _register_stream(app: FastAPI) -> StreamChannel:
-    import secrets
-
-    channel = StreamChannel(stream_id=secrets.token_urlsafe(12))
-    app.state.streams[channel.stream_id] = channel
-    return channel
-
-
-async def _run_round(
-    runtime: Runtime, channel: StreamChannel, session: SessionState, intent: str
-) -> None:
-    async def emit(event: str, data: dict[str, Any]) -> None:
-        await channel.queue.put((event, data))
-
-    try:
-        await runtime.orchestrator.handle(
-            intent=intent,
-            token=session.access_token,
-            peer_key=runtime.settings.agent_peer_key,
-            emit=emit,
-        )
-    except LoopError as exc:
-        await emit("error", exc.to_payload())
-    except Exception as exc:  # pragma: no cover - fallback
-        log.exception("Orchestration round exception")
-        await emit("error", {"code": "INTERNAL", "message": exc.__class__.__name__})
-    finally:
-        channel.done = True
-        await channel.queue.put(("__end__", {}))
-
-
 def create_api_app(runtime: Runtime) -> FastAPI:
     settings = runtime.settings
     app = FastAPI(title="Loop Security PoC", version="0.1.0")
     app.state.runtime = runtime
-    app.state.streams = {}
+    app.state.agui = AguiRuntime(runtime)
 
     app.add_middleware(
         CORSMiddleware,
@@ -138,10 +95,25 @@ def create_api_app(runtime: Runtime) -> FastAPI:
 
     @app.get("/api/catalog")
     async def catalog() -> dict[str, Any]:
+        catalog_snapshot = describe()
         return {
-            "version": "v0.9",
-            "operations": list(ENVELOPE_KEYS),
-            "components": describe(),
+            "a2ui": catalog_snapshot,
+            "components": catalog_snapshot["components"],
+            "agui": {
+                "version": "1.0",
+                "transport": "http-sse",
+                "endpoint": "/api/agui/run",
+                "events": [
+                    "RUN_STARTED", "RUN_FINISHED", "RUN_ERROR", "STEP_STARTED", "STEP_FINISHED",
+                    "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END",
+                    "TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_END", "TOOL_CALL_RESULT",
+                    "STATE_SNAPSHOT", "STATE_DELTA", "ACTIVITY_SNAPSHOT", "ACTIVITY_DELTA",
+                    "REASONING_START", "REASONING_MESSAGE_START", "REASONING_MESSAGE_CONTENT",
+                    "REASONING_MESSAGE_END", "REASONING_END", "SUBAGENT_STARTED",
+                    "SUBAGENT_FINISHED", "CUSTOM", "RAW",
+                ],
+                "customEvents": ["loop:a2ui", "loop:audit", "loop:done"],
+            },
         }
 
     @app.get("/api/audit")
@@ -260,76 +232,70 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         runtime.sessions.drop(session.session_id if session else None)
         return {"ok": True}
 
-    # ---- orchestration and streaming ----
-    @app.post("/api/intent")
-    async def intent(request: Request) -> dict[str, Any]:
-        session = _require_session(runtime, request)
-        body = await request.json()
-        text = str((body or {}).get("intent", "")).strip() or "Collect one resource metric"
-        channel = _register_stream(app)
-        asyncio.create_task(_run_round(runtime, channel, session, text))
-        return {"stream_id": channel.stream_id, "stream_url": f"/api/stream/{channel.stream_id}"}
-
-    @app.post("/api/events")
-    async def events(request: Request) -> dict[str, Any]:
+    # ---- MCP catalog proxy (server-side guard; browser never supplies peer proof) ----
+    @app.post("/api/mcp/call")
+    async def mcp_call(request: Request) -> dict[str, Any]:
         session = _require_session(runtime, request)
         body = await request.json()
         body = body or {}
-        # Accept the official A2UI action envelope as well as the legacy action/value form.
-        action_payload = body.get("action")
-        if isinstance(action_payload, dict):
-            action = str(action_payload.get("name", "submit"))
-            context = action_payload.get("context") or {}
-            value = str(context.get("value", "")).strip()
-        else:
-            action = str(body.get("action", "submit"))
-            context = body.get("context") or {}
-            value = str(body.get("value", "")).strip()
-        mapping = {"loop:refresh": "Re-collect one resource metric"}
-        text = value or mapping.get(action, action)
-        runtime.audit.record(
-            layer="a2ui", action="event_received", decision="allow",
-            subject=redact(session.access_token, "token"), reason_code="OK",
-            detail={"action": action, "surface": body.get("surfaceId", "main"), "context_keys": sorted(context)},
+        method = str(body.get("method", ""))
+        params = body.get("params") or {}
+
+        if method == "tools/list":
+            return {
+                "tools": [
+                    {
+                        "name": "loop.read_metrics",
+                        "description": "Return redacted resource metrics and an A2UI 1.0 payload.",
+                        "_meta": {"ui": {"resourceUri": "a2ui://loop/read-metrics"}},
+                    },
+                    {
+                        "name": "loop.write_note",
+                        "description": "Write a note (requires mcp:write).",
+                    },
+                ]
+            }
+        if method == "resources/read":
+            uri = str(params.get("uri", "a2ui://loop/read-metrics"))
+            return {
+                "contents": [
+                    {
+                        "uri": uri,
+                        "mimeType": "application/a2ui+json",
+                        "text": json.dumps(
+                            mcp_tool_surface("loop.read_metrics", "MCP UI resource via A2UI catalog"),
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                    }
+                ]
+            }
+        if method != "tools/call":
+            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"})
+
+        tool_name = str(params.get("name", ""))
+        scope = "mcp:write" if tool_name == "loop.write_note" else "mcp:read"
+        decision = await runtime.guard.verify_request(
+            runtime.settings.agent_peer_key, session.access_token, scope
         )
-        channel = _register_stream(app)
-        asyncio.create_task(_run_round(runtime, channel, session, text))
-        return {"stream_id": channel.stream_id, "stream_url": f"/api/stream/{channel.stream_id}"}
+        if not decision.allowed:
+            return {
+                "content": [{"type": "text", "text": f"DENIED {decision.reason_code}"}],
+                "isError": True,
+            }
+        payload = mcp_execute(tool_name, params.get("arguments") or {})
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                }
+            ],
+            "structuredContent": payload,
+        }
 
-    @app.get("/api/stream/{stream_id}")
-    async def stream(stream_id: str) -> StreamingResponse:
-        channel = app.state.streams.get(stream_id)
-        if channel is None:
-            raise HTTPException(status_code=404, detail={"code": "STREAM_NOT_FOUND"})
-
-        async def generator():
-            last_audit = 0
-            last_tick = time.time()
-            while True:
-                event: str | None
-                data: dict[str, Any]
-                try:
-                    event, data = await asyncio.wait_for(channel.queue.get(), timeout=0.4)
-                except asyncio.TimeoutError:
-                    event, data = None, {}
-                if event == "__end__":
-                    break
-                if event:
-                    yield _sse(event, data)
-                for record in runtime.audit.since(last_audit):
-                    last_audit = record.seq
-                    yield _sse("audit", record.to_dict())
-                if time.time() - last_tick > 20:
-                    last_tick = time.time()
-                    yield _sse("tick", {"ts": time.time()})
-                if channel.done and channel.queue.empty():
-                    break
-
-        return StreamingResponse(
-            generator(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
-        )
+    # ---- AG-UI 1.0 runtime ----
+    app.include_router(create_agui_router(app.state.agui))
 
     # ---- static front-end (optional) ----
     dist = Path(__file__).resolve().parents[2] / "web" / "dist"

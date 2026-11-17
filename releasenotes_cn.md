@@ -1,5 +1,18 @@
 # Loop 发布说明
 
+## 本次更新（AG-UI 1.0 + A2UI 1.0）
+
+- 传输层全量切换到 **AG-UI 1.0 官方 runtime**：`RunAgentInput`、run/steps/text/tool/state/
+  reasoning/activity/subagent/custom 事件族与官方 client SDK；旧的 `a2ui.*` / `audit` /
+  `tick` / `done` 自定义 SSE 事件及 `/api/intent`、`/api/events`、`/api/stream/{id}` 已删除。
+- 呈现层升级到 **A2UI 1.0 官方 core / catalog / expression / React renderer**；后端使用
+  `a2ui-core` / `a2ui-agent-sdk`，前端使用 `@a2ui/web_core` / `@a2ui/react`。
+  自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除。
+- 官方 `@path` / `@call` 表达式由 core 求值；宿主只保留 payload 上限、危险键、组件名检查与脱敏审计。
+- 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
+  浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
+- 测试基线更新为 **157 passed**；`make demo` 6 项、`make e2e` 13 项断言通过新协议。
+
 ## 一、总览
 
 `loop` 是一个**端到端安全 PoC**，把四层能力串成一条可观察的交互闭环：
@@ -51,13 +64,11 @@
 
 ### 2.4 呈现层
 
-- A2UI **v0.9 loop profile**：wire 对齐官方 A2UI v0.9.1 信封——判别联合消息
-  （`createSurface` / `updateComponents` / `updateDataModel` / `deleteSurface` /
-  出站 `action`）、平铺组件属性、多 surface 隔离与 JSON Pointer 数据绑定；
-  `seq` 作为反重放的 loop 扩展严格递增，所有模型 `extra="forbid"`。
-- 受限绑定：绝对路径（`/a/b`）与列表相对路径（`name`）都是纯查表解析；输入 `value`
-  两向绑定、action `context` 发送前解析；`visible` 只接受布尔、单个 path 或 path+equals，
-  **无表达式求值**，并拒绝原型链危险键。
+- A2UI **1.0 官方栈**：wire / catalog / 数据绑定 / 表达式全部来自 `a2ui-core`、
+  `a2ui-agent-sdk` 与 `@a2ui/web_core` / `@a2ui/react`；旧的 `seq`、镜像白名单、
+  受限 binding 与自实现 renderer 已移除。
+- 官方 `@path` / `@call` 表达式由 core 求值；宿主只做 payload 上限、危险键、
+  组件名与审计边界检查，渲染端仍无 DOM 注入。
 - 扩展白名单：13 类组件（`Card` / `Text` / `Button` / `TextField`/`Input` / `List` /
   `Table` / `Progress` / `Badge` / `Tabs` / `Form` / `Column` / `Divider`），
   逐属性枚举校验与长度上限，渲染为语义化 HTML（`table`、`tablist`、`progressbar`）。
@@ -176,7 +187,7 @@ docker run --rm -p 8000:8000 \
 
 - CI 四道并行门禁：`ruff check`、`pytest -q`、`npm ci` + `tsc --noEmit && vite build`
   （附 `mwg:scan` 仅提示）、以及 policy job——凭据入库、`web/src` 出现注入面、
-  A2UI 缺少 `extra="forbid"` 都会直接失败。CI 不接触任何 secret。
+  官方 A2UI 1.0 / AG-UI 1.0 依赖锚点缺失都会直接失败。CI 不接触任何 secret。
 - 发布顺序：`release: published` → amd64 `load` 构建 → 容器冒烟（`/healthz` 含 `layers`、
   `/` 渲染控制台标题）→ 才推 `linux/amd64,linux/arm64`。`concurrency: release`
   保证 `:latest` 不被迟到的旧版本覆盖。所需配置：`DOCKERHUB_USERNAME`、
@@ -189,14 +200,14 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
+| 单元 + 集成 | `uv run pytest -q` | 157 passed（AG-UI 1.0 + A2UI 1.0 基线） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件） |
-| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、`extra="forbid"` 仍在 |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs） |
+| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'a2ui.core' src/loop/a2ui`、`grep -rq 'ag_ui' src/loop/agui` | 无越界文件、无注入面、官方协议锚点存在 |
 | 镜像 | `docker build -t loop:dev .` 后打 `/healthz` 与 `/` | 200 且含 `layers`；控制台由镜像内产物提供 |
 | 发布 | `release.yml`（`release: published`） | 冒烟通过后才出现任何新 tag |
 

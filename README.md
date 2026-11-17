@@ -49,7 +49,8 @@ and proves a single security invariant:
 | Authorization | OIDC / Keycloak + PKCE/DPoP-ready | user consent, explicit scope, revocable token |
 | Network | [tailcat](https://github.com/tailscale/tailcat) | out-of-band `tc...` address, WireGuard PSK, `--allow` allowlist |
 | Orchestration | A2A (Agent Card / Task) | capability discovery and delegation |
-| Presentation | A2UI v0.9 loop profile (multi-surface + data binding) | UI as data, strict schema validation, component whitelist, zero code execution |
+| Transport | AG-UI 1.0 (official runtime + HTTP/SSE) | standard run/tool/state/reasoning/custom event stream |
+| Presentation | A2UI 1.0 (official core / catalog / React renderer) | UI as data, official expressions, component whitelist, no DOM injection |
 
 - **Dual-gate access control** — the network gate (peer key in the tailcat
   `--allow` allowlist) and the authorization gate (valid, unrevoked token with the
@@ -114,9 +115,9 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test        # pytest: 192 tests, incl. A2UI v0.9 and dual-gate security assertions
-make demo        # API-level end-to-end smoke over real HTTP/SSE (6 assertions)
-make e2e         # browser flow: consent → stream → both two-gate denials → revoke (12 assertions)
+make test        # pytest: 157 tests, incl. AG-UI 1.0, A2UI 1.0 and dual-gate assertions
+make demo        # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
+make e2e         # browser flow: consent → stream → both two-gate denials → revoke (13 assertions)
 make impeccable  # front-end rendering check (source scan; optional live render scan)
 ```
 
@@ -195,7 +196,7 @@ This repository follows Harness Engineering:
 Deeper references live under [`docs/`](docs):
 
 - [docs/architecture.md](docs/architecture.md) — layered design and data flow
-- [docs/protocol.md](docs/protocol.md) — A2UI v0.9 loop profile, SSE events, Agent Card
+- [docs/protocol.md](docs/protocol.md) — AG-UI 1.0, A2UI 1.0, MCP Apps, Agent Card
 - [docs/security.md](docs/security.md) — four boundaries, threat model, audit fields
 - [docs/runbook.md](docs/runbook.md) — version pinning, ports, troubleshooting
 - [docs/web-guidance.md](docs/web-guidance.md) — authoritative frontend guidance, sourced from

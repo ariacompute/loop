@@ -1,5 +1,13 @@
 # 🚀 Loop 发布说明
 
+## ✨ 本次更新：AG-UI 1.0 + A2UI 1.0
+
+- 🔄 传输层换成 **AG-UI 1.0 官方 runtime** 🧩：run / step / tool / state / reasoning / activity / subagent / custom 事件族全上，旧自定义 SSE 事件全部退役 🗑️
+- 🎨 呈现层换成 **A2UI 1.0 官方 core / catalog / expression / React renderer** 🧱：自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除
+- 🧮 官方 `@path` / `@call` 表达式由 core 求值，宿主只管 payload 上限、危险键、组件名与审计边界 🛡️
+- 🔌 接入 **MCP Apps + A2UI catalog** 🧰：工具结果/resource 里的 A2UI 消息可渲染，浏览器 MCP 调用由 `/api/mcp/call` 代理，双门判定仍只在 `mcp.guard` 🔐
+- ✅ 基线更新：pytest **157 passed**，`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
+
 > 一句话：**用户点头 → 私密隧道 → 多智能体接力 → 界面自动长出来**，
 > 而资源侧只认一句话——两张门票同时有效才开门。🎫🎫
 
@@ -46,12 +54,10 @@
 
 ## 🎨 五、呈现层
 
-- 🧱 **UI 是数据不是代码**：A2UI **v0.9 loop profile**，wire 对齐官方 v0.9.1 信封——
-  判别联合消息（`createSurface` / `updateComponents` / `updateDataModel` /
-  `deleteSurface` / 出站 `action`），`seq` 严格递增当反重放扩展，`extra="forbid"`。
-- 🗂️ **多 surface + 数据绑定**：每个 surface 独立数据与组件表；JSON Pointer
-  （`/a/b` 绝对、`name` 列表相对）纯查表解析，输入 `value` 两向绑定，
-  `visible` 只认布尔 / 单 path / path+equals——**没有表达式求值** 🧮
+- 🧱 **UI 是数据不是代码**：A2UI **1.0 官方栈**，wire / catalog / 表达式全部来自
+  `a2ui-core` 与 `@a2ui/web_core` / `@a2ui/react` 🧩；旧 `seq` / 镜像白名单 / 受限 binding 已退役 🗑️
+- 🗂️ **多 surface + 官方表达式**：`@path` / `@call` 由官方 core 求值 🧮；宿主只管
+  payload 上限、危险键、组件名与审计边界，渲染端没有 DOM 注入 🚫
 - 🧾 **13 类组件白名单**：`Card` / `Text` / `Button` / `TextField`/`Input` / `List` /
   `Table` / `Progress` / `Badge` / `Tabs` / `Form` / `Column` / `Divider`，
   属性逐项枚举校验、长度封顶，渲染成语义化 `table` / `tablist` / `progressbar` 🏷️
@@ -122,7 +128,7 @@
 - 🚧 镜像有意不带 tailcat，所以老实跑不安全回环并标注 `e2e_encrypted=false`；
   把二进制挂到 `/app/bin/tailcat`、把 `LOOP_ALLOW_INSECURE_TUNNEL` 关回 0，真加密就回来了 🔐
 - ✅ CI 四道门：`ruff` / `pytest` / `tsc + vite build + mwg:scan`（仅提示）/ policy
-  （凭据入库、`web/src` 注入面、A2UI 少了 `extra="forbid"` 都直接红）；
+  （凭据入库、`web/src` 注入面、官方 A2UI/AG-UI 依赖锚点缺失都直接红）；
   发布先 amd64 冒烟（`/healthz` 的 `layers` + 控制台标题）再推 DockerHub + GHCR 多架构 🚀
 - 🔑 发布只认三个凭据：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`、内置 `GITHUB_TOKEN`
   （GHCR 需 `packages: write`）；CI 一个 secret 都不碰 🙈
@@ -138,14 +144,14 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
+| 单元 + 集成 | `uv run pytest -q` | 157 passed（AG-UI 1.0 + A2UI 1.0 基线） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件） |
-| 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / `extra="forbid"` | 全绿 🔒 |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs） |
+| 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / 官方协议锚点 | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 

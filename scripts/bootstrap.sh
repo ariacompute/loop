@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install dependencies, prepare the allow-list/PSK, build tailcat, and probe A2UI Python package availability.
+# Install dependencies, prepare the allow-list/PSK, build tailcat, and verify official A2UI/AG-UI packages.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -75,11 +75,15 @@ if [ ! -x bin/tailcat ]; then
   fi
 fi
 
-say "Probing A2UI Python package availability (does not affect the main pipeline)"
-if "$UV" run python -c "import a2ui" 2>/dev/null; then
-  echo "a2ui: SDK available (preferred)" > artifacts/a2ui-probe.txt
-else
-  echo "a2ui: SDK not a hard dependency; using built-in v0.9 wire-compatible kernel (four hard constraints unchanged)" > artifacts/a2ui-probe.txt
-fi
+say "Verifying official A2UI 1.0 and AG-UI 1.0 dependencies"
+"$UV" run python -c "import a2ui, a2ui_agent, ag_ui.core, ag_ui.encoder" || {
+  echo "Official A2UI/AG-UI Python packages are required; run 'uv sync'." >&2
+  exit 1
+}
+{
+  echo "a2ui: official Python core required"
+  echo "ag-ui: official protocol required"
+  echo "frontend: @a2ui/web_core / @a2ui/react / @ag-ui/client required"
+} > artifacts/a2ui-probe.txt
 
 say "Done. Next step: make up"

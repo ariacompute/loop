@@ -17,11 +17,13 @@
   PSK 经环境变量注入；二进制缺失或版本不匹配时**硬错误**，除非显式允许不安全回环。
 - **编排层**：AgentCard 能力发现 → 按意图选择已声明 skill → 委派专家 Agent →
   聚合结果；未声明能力返回 `CAPABILITY_DENIED`。
-- **呈现层**：A2UI v0.9 loop profile（对齐官方 wire 格式）：判别联合消息（createSurface /
-  updateComponents / updateDataModel / deleteSurface / action）、平铺组件属性、多 surface 与
-  JSON Pointer 数据绑定（含条件可见性）、扩展组件白名单、`extra="forbid"`、按 id keyed patch
-  增量下发；宿主逐条校验后以原生组件渲染，零代码执行。
+- **传输层**：AG-UI 1.0 完整运行时（`RunAgentInput` + run/steps/text/tool/state/reasoning/
+  activity/subagent/custom 事件族 + 官方 client SDK），HTTP/SSE 绑定，不保留自定义 SSE 事件。
+- **呈现层**：A2UI 1.0 官方 core / catalog / expression / React renderer 为硬依赖；官方
+  `BasicCatalog` 与 MCP catalog 定义组件/函数白名单，官方 core 负责数据绑定与表达式求值；
+  loop 只保留 payload 规模、危险键、脱敏审计与宿主 widget 注册边界。
 - **资源层**：MCP JSON-RPC 只读工具，所有调用经过唯一双门判定；写操作需 `mcp:write`（默认不授予）。
+  工具结果与 UI resource 可携带 A2UI 1.0 消息，经 MCP catalog 在前端渲染。
 - **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵（徽标反映最近一次判定结果）、脱敏事件流，
   支持撤销令牌、移除白名单对端、登出。
 - **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、容器镜像、CI 门禁、
@@ -77,41 +79,28 @@
 - AgentCard 是**唯一能力凭据**：`name`、`version`、`endpoint`、`capabilities`、
   `required_scopes`、`skills[{id, name, required_scope}]`。
 - 编排器只能委派 Card 显式声明的 skill；未命中 → `CAPABILITY_DENIED`，
-  并同时以 A2UI `update` 与 `done` 告知前端。
+  并通过 AG-UI `CUSTOM(loop:a2ui)` 与 `RUN_FINISHED/CUSTOM(loop:done)` 告知前端。
 - 专家 Agent 调用资源时必须携带 `Authorization`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
 - 委派动作的授权由能力白名单约束，不额外做 token scope 判定；
   控制台展示的 `a2a:invoke` 是解释性条目，不是可申请 scope。
 
 ### 2.4 呈现层
 
-组件白名单（`src/loop/a2ui/catalog.py`，前端 `web/src/a2ui/transport.ts` 同源镜像），
-v0.9 起 props 平铺在组件上（不再嵌套 `props`）：
+A2UI 1.0 的 wire、组件 schema、catalog、数据绑定和表达式求值全部来自官方包；
+后端以 `a2ui-core` / `a2ui-agent-sdk` 生成与校验，前端以 `@a2ui/web_core` /
+`@a2ui/react` 维护 surface 状态并渲染。loop 的宿主边界（`src/loop/a2ui/catalog.py`
+与 `security.py`）只负责：
 
-| component | 允许 props（平铺） | 约束 |
-| --- | --- | --- |
-| `Card` | `title` `subtitle` `tone` | title ≤120，subtitle ≤240；`children` 容器 |
-| `Text` | `text` `variant` `tone` | `text` 必填，≤2000，可绑定 |
-| `Button` | `label` `action` `disabled` `tone` | label ≤60；action 仅小写字母/数字/`:_-.` |
-| `TextField` / `Input` | `label` `placeholder` `value` `name` `inputType` | `value` 支持 `{"path"}` 两向绑定 |
-| `List` | `items` `ordered` `tone` | items ≤50，单项 ≤200，可绑定 |
-| `Table` | `columns` `rows` `caption` `tone` | columns ≤8（key+label），rows ≤50 标量对象或绑定 |
-| `Progress` | `value` `max` `label` `tone` | `role="progressbar"`，value 可绑定 |
-| `Badge` | `text` `tone` | 状态色 chip |
-| `Tabs` | `tabs` `active` `tone` | tabs ≤8（id+label+content） |
-| `Form` | `title` `submitLabel` `action` `children` | 原生表单隐式提交 |
-| `Column` / `Divider` | `children` / `tone` | 布局 / 分隔 |
+- 固定官方协议版本 `1.0` 与官方 basic catalog ID；
+- 注册 MCP catalog（`McpApp` + `callMcpTool`）并允许工具结果携带 A2UI 消息；
+- 单消息 ≤256KB、≤40 组件、≤400 数据节点、JSON Pointer ≤12 段、字符串 ≤2000 字符；
+- 禁止 `__proto__` / `constructor` / `prototype` / `__class__` / `__dict__` 等危险键；
+- 审计只记录消息数量、surface、来源与判定码，不记录绑定值或凭据。
 
-- `tone ∈ neutral/info/success/warning/danger`；`variant ∈ body/caption/heading`；
-  `inputType ∈ text/number/password/email`。
-- 消息信封恰好一个操作键：`createSurface` / `updateComponents` / `updateDataModel` /
-  `deleteSurface` / `action`；`seq` 顶层严格递增（loop 扩展，反重放）。
-- 表面级数据模型：`updateDataModel` 用 JSON Pointer（`/a/b`）upsert，省略 `value` 为删除；
-  绑定值 `{"path": ...}` 支持根路径与列表相对路径；`visible` 仅布尔/单 path/path+equals 标量，
-  无表达式求值。
-- 单条 `updateComponents` ≤40 组件；组件 `id` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，消息内唯一；
-  `children` 引用必须已存在或同消息声明；`updateComponents` 按 id keyed patch，`remove` 目标必须存在。
-- 全部消息/组件/操作模型 `extra="forbid"`；路径段禁止危险键（原型链），越界即整条拒绝。
-- 客户端拒绝整条消息而非部分应用，拒绝原因可见，surface 保持上一条合法状态。
+官方 core 支持 `{"@path": ...}` 与 `{"@call": ...}` 表达式；loop 不再自建 binding，
+也不再维护前端镜像白名单。渲染端仍只允许字符串进入文本节点，禁止
+`eval` / `new Function` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
+官方 renderer 按组件 id 订阅节点状态，避免整树重建。
 
 ## 3. 双门安全不变量
 
@@ -142,7 +131,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | --- | --- | --- |
 | `GET` | `/healthz` | 四层健康聚合，`ok` 为各层 `ok` 的 AND |
 | `GET` | `/api/status` | 授权态（脱敏指纹）、网络态、四层健康、两份 AgentCard |
-| `GET` | `/api/catalog` | 组件白名单快照 |
+| `GET` | `/api/catalog` | A2UI 1.0 catalog 与 AG-UI 1.0 事件摘要 |
 | `GET` | `/api/audit?limit=` | 审计环形缓冲尾部（1–300 条） |
 | `GET` | `/api/cards` | 编排器 / 专家 AgentCard |
 | `GET` | `/login` | `dev` 直接签发；`keycloak` 302 至授权端点 |
@@ -150,9 +139,8 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | `POST` | `/api/revoke` | 撤销当前令牌（本地 + Keycloak） |
 | `POST` | `/api/peers/remove` | 移除 agent peer，验证网络门单独失效 |
 | `POST` | `/api/logout` | 丢弃本地会话 |
-| `POST` | `/api/intent` | 发起一轮编排，返回 `stream_id` / `stream_url` |
-| `POST` | `/api/events` | 交互回传（`action` / `value`）触发下一轮 |
-| `GET` | `/api/stream/{id}` | SSE：`a2ui.*`、`audit`、`tick`(20s)、`error`、`done` |
+| `POST` | `/api/agui/run` | AG-UI 1.0 `RunAgentInput` → HTTP/SSE 官方事件流 |
+| `POST` | `/api/mcp/call` | MCP catalog 的浏览器代理；工具调用在服务端经双门判定 |
 
 ### 4.2 MCP JSON-RPC（独立端口 9100）
 
@@ -160,16 +148,23 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
   `loop.write_note`（`mcp:write`）。
 - 必须携带三个头：`Authorization: Bearer`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
 - 每次 `tools/call` 独立过双门；失败返回 `error.data.reason_code`，不泄露令牌细节。
+- `loop.read_metrics` 结果内嵌 A2UI 1.0 消息，供 MCP catalog 渲染。
 
-### 4.3 SSE 事件
+### 4.3 AG-UI 1.0 事件
 
-| event | data |
-| --- | --- |
-| `a2ui.createSurface` / `a2ui.updateComponents` / `a2ui.updateDataModel` / `a2ui.deleteSurface` | A2UIMessage（v0.9 信封）；旧别名 `a2ui.create/update/delete` 保留兼容 |
-| `audit` | 单条审计事件 |
-| `tick` | `{ "ts": <float> }`，20s 心跳 |
-| `error` | `{ code, message, detail }` |
-| `done` | `{ ok, reason_code? }` |
+| 事件族 | 代表事件 | 用途 |
+| --- | --- | --- |
+| run | `RUN_STARTED` / `RUN_FINISHED` / `RUN_ERROR` | 运行生命周期 |
+| steps | `STEP_STARTED` / `STEP_FINISHED` | 编排阶段进度 |
+| text | `TEXT_MESSAGE_START/CONTENT/END` | 给用户的结果摘要 |
+| tool | `TOOL_CALL_START/ARGS/END/RESULT` | MCP 工具调用与结果 |
+| state | `STATE_SNAPSHOT` / `STATE_DELTA` / `ACTIVITY_SNAPSHOT` | 双门状态与活动状态 |
+| reasoning | `REASONING_START` / `REASONING_MESSAGE_*` / `REASONING_END` | 能力选择与决策解释 |
+| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` | A2A 专家委派 |
+| custom | `loop:a2ui` / `loop:audit` / `loop:done` | A2UI 1.0 消息、脱敏审计与结果码 |
+
+A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/client`
+订阅后交给 `@a2ui/web_core` 处理。
 
 ## 5. 错误码与降级
 
@@ -184,10 +179,9 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | `TAILCAT_MISSING` / `TAILCAT_VERSION_MISMATCH` | 网络层启动 |
 | `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话 |
 
-降级只允许两条，且都必须显式、可见、可回退：
-
-1. 无 tailcat 二进制 → `LOOP_ALLOW_INSECURE_TUNNEL=1` 回环代理，状态标注 `e2e_encrypted=false`；
-2. A2UI 官方 Python 包不可安装 → 内置最小 Transport 子集，四条硬约束不变。
+降级只保留一条：无 tailcat 二进制 → `LOOP_ALLOW_INSECURE_TUNNEL=1` 回环代理，
+状态标注 `e2e_encrypted=false`。A2UI 1.0 官方包与 AG-UI 1.0 官方包是硬依赖，
+不再提供 wire 兼容自实现降级；依赖版本由 `uv.lock` 与 `web/package-lock.json` 固定。
 
 ## 6. 容器与发布契约
 
@@ -223,7 +217,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | `lint` | `uvx --from ruff==0.13.0 ruff check src tests scripts`（ruff 不进 dev extra，避免污染 `uv.lock`） |
 | `backend` | `uv sync --frozen --extra dev` + `uv run pytest -q`（用例自带 dev 授权与不安全隧道夹具） |
 | `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
-| `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；A2UI 必须命中 `extra="forbid"` |
+| `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；必须命中官方 core 与 AG-UI 1.0 依赖锚点 |
 
 CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 pytest 同路径覆盖，
 后两者分别属本地验收与 release 职责。
@@ -235,8 +229,8 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 - **脱敏**：日志 / 审计 / 错误消息只出现 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`；
   禁止明文令牌、PSK、公钥、完整 `tc...` 地址与用户 PII。
 - **无持久化**：进程重启即丢失会话、撤销表与 PKCE 暂存；审计只追加 JSONL（环形 800 条）。
-- **性能**：JWKS 与撤销表只读快照，避免每请求打授权服务；SSE 单长连接增量推送；
-  前端按 `id` 做 keyed patch，避免整树重渲染。
+- **性能**：JWKS 与撤销表只读快照，避免每请求打授权服务；AG-UI HTTP/SSE 单长连接增量推送；
+  官方 core 按组件节点订阅状态，避免整树重渲染。
 - **前端硬约束**：零 `eval` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
   只有白名单组件、白名单属性会被渲染；e2e 选择器契约不可破坏。
 - **前端指南契约**：写 `web/` 前先 `mwg:search` → `mwg:retrieve`，改完跑 `mwg:scan`
@@ -259,14 +253,14 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **192 passed**，A2UI v0.9 重构后新增 `test_a2ui_binding` 与判别联合/多 surface 断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `uv run pytest -q` | **157 passed**；新增 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog 断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
-| API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+v0.9 多 surface 渲染（main+insights）、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **13 项断言**：控制台加载、授权、流式渲染（含指标行）、A2UI v0.9 多 surface 与 Table/Badge/Tabs/Progress 渲染、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
-| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'extra="forbid"' src/loop/a2ui/*.py` | 无越界文件、无注入面、命中 `extra="forbid"` |
+| API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+A2UI 1.0 多 surface 渲染（main/insights/mcp-tool）、越权拦截、撤销、网络门、健康 |
+| 浏览器 E2E | `make e2e` | **13 项断言**：控制台加载、授权、AG-UI 流式渲染（含指标行）、A2UI 1.0 官方 basic catalog 多 surface 与 Tabs、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
+| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 无越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |
 

@@ -7,7 +7,7 @@
 | 网络 | tailcat WireGuard E2E + PSK + `--allow` 公钥白名单 + 隧道本地令牌 | 仅白名单 peer 可连；无账号、无控制面、无公网暴露 |
 | 授权 | OIDC 同意页 + 显式 scope + 本地验签 + 撤销注册表 | 用户知情同意；仅最小权限；令牌可即时撤销 |
 | Agent | Agent Card 显式 skill + 每个 agent 各自 token | 仅能委派已声明能力；跨 agent 权限隔离 |
-| UI | schema `extra=forbid` + 组件/属性白名单 + 文本节点渲染 | agent 只能输出受控数据；零代码执行；防幻觉夹带 |
+| UI | A2UI 1.0 官方 core/catalog + 宿主 payload 限制 + 原生文本节点渲染 | agent 只能输出受控数据；表达式由官方 core 求值；无 DOM 注入 |
 
 ## 2. 双门语义（唯一判定点）
 
@@ -33,8 +33,10 @@ allowed = network_gate and auth_gate
 | 威胁 | 缓解 |
 | --- | --- |
 | 令牌被窃取重放 | 短时效（默认 300s）+ 本地撤销 + 建议生产启用 DPoP 发送方约束 |
-| 模型幻觉注入未知组件/属性 | schema 白名单 + `extra=forbid` + 渲染端只认白名单 |
-| 通过 `javascript:` action 注入 | `Button.action` 正则限制为小写 token |
+| 模型幻觉注入未知组件/属性 | 官方 catalog 组件白名单 + 宿主显式组件名检查 + 官方 core schema 校验 |
+| 表达式造成 CPU/内存放大 | payload 256KB / 40 组件 / 400 节点 / 12 段 / 2000 字符上限 |
+| 原型链污染 | 危险键在官方 core 之前被宿主安全层拒绝 |
+| 通过 `javascript:` action 注入 | 官方 renderer 只把 action 当事件名，不执行字符串代码 |
 | 授权服务不可用导致放行 | 验签失败即拒绝，不 fail-open |
 | 日志泄露凭据 | 主体统一哈希前缀脱敏；`.env`/`keys/` gitignore |
 | 越权写入 | 写入工具需 `mcp:write`，默认不授予 |
@@ -48,6 +50,21 @@ allowed = network_gate and auth_gate
 
 > 注意：OIDC 的 access token 在有效期内通常无法被授权服务单方面作废，
 > 因此本 PoC 用本地 `jti` 注册表补足即时撤销语义。
+
+## 4.1 A2UI 表达式与 MCP catalog 边界
+
+A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是允许的，
+“零表达式求值”旧约束已废止。安全边界改为：
+
+- 只有官方 core 求值，应用层不调用 `eval` / `new Function`；
+- 只有官方 BasicCatalog / MCP catalog 中的组件与函数可被渲染；
+- 危险键、payload 规模、节点数、路径深度由 `src/loop/a2ui/security.py` 在官方 core 之前检查；
+- 渲染端仍只把字符串写入文本节点，禁止 `innerHTML` / `dangerouslySetInnerHTML` 拼接；
+- MCP catalog 只解析和渲染工具结果中的 UI 数据，**不参与授权**。
+
+浏览器不持有 peer key / tunnel token。`@a2ui/catalog-mcp` 的客户端请求被代理到
+`POST /api/mcp/call`，服务端仍调用 `mcp.guard.Guard.verify_request`。
+任何新增工具或 UI resource 都不得绕开该判定。
 
 ## 5. 凭据约束
 

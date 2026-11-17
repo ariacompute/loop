@@ -33,7 +33,7 @@ export function StatusBar({
           ) : (
             <WifiOff className="h-3 w-3 text-slate-400" />
           )}
-          SSE {running ? "connected" : "idle"}
+          AG-UI {running ? "connected" : "idle"}
         </span>
         <span className="flex items-center gap-1.5">
           <Waves className={clsx("h-3 w-3", relayed ? "text-state-warn" : "text-brand-cyan")} />

@@ -1,55 +1,77 @@
 import clsx from "clsx";
-import { Layers, ShieldCheck } from "lucide-react";
-import { SurfaceState } from "../a2ui/transport";
-import { A2UIRenderer, ActionHandler, DataChangeHandler } from "../a2ui/renderer";
+import { Maximize2, MousePointerClick } from "lucide-react";
+import { A2UISurface } from "../a2ui/A2UISurface";
+import type { SurfaceView } from "../a2ui/useStream";
 
 interface CanvasProps {
-  surfaces: SurfaceState[];
+  surfaces: Map<string, SurfaceView>;
   messageCount: number;
   running: boolean;
-  onAction: ActionHandler;
-  onDataChange: DataChangeHandler;
+  onAction: (
+    action: string,
+    value?: string,
+    context?: Record<string, unknown>,
+    surfaceId?: string,
+  ) => void;
+  onDataChange: (surfaceId: string, path: string, value: unknown) => void;
 }
 
-export function Canvas({ surfaces, messageCount, running, onAction, onDataChange }: CanvasProps) {
-  const componentCount = surfaces.reduce((total, surface) => total + surface.components.size, 0);
+function EmptyCanvas({ running }: { running: boolean }) {
   return (
-    <section className="glass grid-bg flex min-h-[420px] flex-col p-4">
-      <div className="flex items-center justify-between">
+    <div className="flex h-full min-h-[420px] items-center justify-center bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.05),transparent_60%)]">
+      <div className="max-w-sm px-6 text-center">
+        <Maximize2 className="mx-auto h-7 w-7 text-slate-500" />
+        <p className="mt-3 text-[13px] font-medium text-slate-300">
+          {running ? "A2UI 1.0 surface is being assembled…" : "A2UI surface stands by"}
+        </p>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+          Results appear as native components rendered by the official A2UI React core and
+          basic catalog. Expressions are evaluated by the official web-core.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function Canvas({ surfaces, messageCount, running }: CanvasProps) {
+  const entries = Array.from(surfaces.entries());
+  return (
+    <section className="glass relative min-h-[540px] overflow-hidden">
+      <header className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2.5">
         <div className="panel-title">
-          <Layers className="h-3.5 w-3.5 text-brand-cyan" />
-          A2UI render canvas
+          <MousePointerClick className="h-3.5 w-3.5 text-brand-violet" />
+          A2UI canvas
+          <span className="ml-1.5 font-mono text-[9.5px] text-slate-500">official v1.0</span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="chip font-mono">
-            <ShieldCheck className="h-3 w-3 text-state-ok" />
-            data-only
-          </span>
-          <span className="chip font-mono">{surfaces.length} surface</span>
-          <span className="chip font-mono">{messageCount} msg</span>
-          {running ? (
-            <span className="flex items-center gap-1.5 rounded-full border border-brand-cyan/40 bg-brand-cyan/10 px-2 py-0.5 text-[10px] text-brand-cyan">
-              <span className="h-1.5 w-1.5 animate-pulseDot rounded-full bg-brand-cyan" />
-              streaming
-            </span>
-          ) : null}
+        <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
+          <span>{entries.length} surface{entries.length === 1 ? "" : "s"}</span>
+          <span className="text-slate-600">/</span>
+          <span>{messageCount} messages</span>
         </div>
-      </div>
+      </header>
 
-      <div
-        className={clsx(
-          "mt-3 flex-1 overflow-y-auto rounded-xl border border-white/[0.06] bg-ink-950/30 p-3",
-          running && "ring-1 ring-brand-cyan/20"
-        )}
-      >
-        <A2UIRenderer surfaces={surfaces} onAction={onAction} onDataChange={onDataChange} />
-      </div>
-
-      <p className="mt-2.5 text-[10.5px] leading-relaxed text-slate-400">
-        Host renders only allow-listed components with flat props and JSON Pointer data bindings; every message is
-        validated with <span className="font-mono text-slate-400">extra=forbid</span> then patched by id —
-        no template evaluation or script-injection path. {componentCount} components across {surfaces.length} surface(s).
-      </p>
+      {entries.length === 0 ? (
+        <EmptyCanvas running={running} />
+      ) : (
+        <div className="grid gap-3 p-4 xl:grid-cols-2">
+          {entries.map(([surfaceId, surface]) => (
+            <article key={surfaceId} className="min-w-0 rounded-xl border border-white/[0.07] bg-ink-950/50 p-3">
+              <div className="mb-2 flex items-center justify-between font-mono text-[9.5px] text-slate-500">
+                <span>surface:{surfaceId}</span>
+                <span>{surface.componentsModel.getAll().size} components</span>
+              </div>
+              <div
+                className={clsx(
+                  "a2ui-surface",
+                  "min-h-[180px] [&_button]:cursor-pointer [&_input]:min-h-[36px]"
+                )}
+              >
+                <A2UISurface surface={surface} />
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

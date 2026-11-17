@@ -31,11 +31,6 @@ export interface StatusPayload {
   cards: Record<string, unknown>;
 }
 
-export interface StreamHandle {
-  stream_id: string;
-  stream_url: string;
-}
-
 export interface AuditRecord {
   ts: string;
   seq: number;
@@ -66,13 +61,6 @@ export const removePeer = () =>
 export const logout = () => request<{ ok: boolean }>("/api/logout", { method: "POST" });
 
 export const loginHref = "/login";
-
-export const submitIntent = (intent: string) =>
-  request<StreamHandle>("/api/intent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ intent }),
-  });
 
 export const fetchAuditTail = (limit = 120) =>
   request<{ events: AuditRecord[] }>(`/api/audit?limit=${limit}`);

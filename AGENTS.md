@@ -6,7 +6,7 @@
 | --- | --- |
 | 行为契约 / 接口 / 验收标准 | `requirements.md` |
 | 已完成与待办的实施记录 | `task.md` |
-| 协议（A2UI / SSE / MCP / HTTP） | `docs/protocol.md` |
+| 协议（AG-UI / A2UI / MCP / HTTP） | `docs/protocol.md` |
 | 安全模型与威胁边界 | `docs/security.md` |
 | 启动、排错、版本固定、E2E | `docs/runbook.md` |
 | 架构图与数据流 | `docs/architecture.md` |
@@ -20,7 +20,8 @@
 1. **授权层**：Agent OAuth（OIDC + Authorization Code + PKCE + 显式 scope）
 2. **网络层**：tailcat（`tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单）
 3. **编排层**：A2A（AgentCard 能力发现 + Task 委派）
-4. **呈现层**：A2UI（UI as data、强校验、组件白名单、零代码执行）
+4. **传输层**：AG-UI 1.0（官方 runtime 事件流 + HTTP/SSE 绑定）
+5. **呈现层**：A2UI 1.0（官方 core/catalog/expression + React renderer）
 
 核心断言：资源侧必须**网络门 AND 授权门**同时通过才可访问；任一单独失效
 （令牌泄露但不在白名单 / 公钥在白名单但无合法令牌）都不得越权。
@@ -39,14 +40,15 @@ src/loop/
   errors.py     错误码常量与 LoopError
   session.py    会话 / PKCE 暂存（TTL 600s，内存）
   runtime.py    四层装配、layer_health()、白名单与隧道令牌
-  app.py        宿主 API（13 条路由）、SSE、独立 MCP 服务、静态前端
+  agui/         AG-UI 1.0 runtime、事件适配器与 HTTP/SSE 绑定
+  app.py        宿主 API、AG-UI run、MCP catalog 代理、独立 MCP 服务、静态前端
   oauth/        pkce.py  client.py  verifier.py  dev_provider.py
   tailcat/      binary.py  address.py  tunnel.py
   a2a/          cards.py  orchestrator.py  specialist.py
   a2ui/         catalog.py  schema.py  generator.py
   mcp/          guard.py  server.py
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          20 个测试文件 / 175 用例（覆盖率 100%）。核心：test_app_routes /
+tests/          20 个测试文件 / 157 用例。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors
@@ -80,20 +82,21 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   校验签名、`iss`、`aud`、`exp`/`iat`、scope、`jti` 撤销表。
 - scope 默认只申请 `mcp:read`；`mcp:write` 仅用于演示「scope 不足即拒绝」的负例。
   委派动作由 AgentCard 能力白名单约束，`a2a:invoke` 只是控制台解释性条目。
-- A2UI 采用 v0.9 loop profile（wire 对齐官方 A2UI v0.9.1）：判别联合消息
-  （`createSurface`/`updateComponents`/`updateDataModel`/`deleteSurface`/`action`）、
-  平铺 props、多 surface + JSON Pointer 数据绑定；组件与属性必须命中 `a2ui/catalog.py`
-  白名单（前端 `web/src/a2ui/transport.ts` 同源镜像），全部模型 `extra="forbid"`，
-  `seq` 严格递增，单消息 ≤40 组件，`Text` ≤2000 字符，`List` ≤50 项。
-- 绑定路径禁用原型链危险键；`visible` 仅布尔/单 path/path+equals 标量，无表达式求值。
-- 渲染端只把字符串当文本节点，禁止 `dangerouslySetInnerHTML` / `eval` / `innerHTML` 拼接；
-  按组件 id keyed patch 增量渲染，不整表重建。
+- AG-UI 1.0 是唯一运行时事件通道：`POST /api/agui/run` + 官方 client SDK；
+  禁止保留 `a2ui.*` / `audit` / `tick` / `done` 自定义 SSE 事件。
+- A2UI 采用官方 1.0 wire / schema / catalog / expression：后端 `a2ui-core` +
+  `a2ui-agent-sdk` 生成与校验，前端 `@a2ui/web_core` + `@a2ui/react` 处理与渲染。
+- 宿主边界只做 payload 上限、危险键防护、组件名检查与脱敏审计；
+  单消息 ≤256KB / ≤40 组件 / ≤400 节点 / 路径 ≤12 段 / 字符串 ≤2000 字符。
+- 官方 core 的 `{"@path": ...}` / `{"@call": ...}` 表达式允许使用；
+  `__proto__` / `constructor` / `prototype` / `__class__` / `__dict__` 等危险键禁止。
+- 渲染端只把字符串当文本节点，禁止 `dangerouslySetInnerHTML` / `eval` / `new Function` /
+  `innerHTML` 拼接；官方 renderer 按节点订阅，不整表重建。
 
 ### 降级规则
 - `tailcat` 二进制缺失或版本前缀不匹配：**硬错误**，除非显式
   `LOOP_ALLOW_INSECURE_TUNNEL=1`（此时使用回环代理，状态标注 `e2e_encrypted=false`）。
-- A2UI 官方 Python 包不作为硬依赖：采用 wire 兼容 + 自实现 v0.9 强校验内核，
-  「UI 即数据、强校验、白名单、零代码执行」四条硬约束不变。
+- A2UI 1.0 / AG-UI 1.0 官方包是**硬依赖**，由 lockfile 固定；不再维护 wire 兼容自实现降级。
 - 容器镜像不带 tailcat，因此默认就是显式不安全回环；要真实 E2E 需挂载二进制并关闭开关。
 
 ### 交付与镜像
@@ -145,9 +148,9 @@ make setup         # uv sync + npm install + tailcat + 白名单/PSK + A2UI 探�
 make web-guidance  # 自检并接入现代 Web 指南（需 Node >= 22，失败只降级）
 make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL 跑渲染扫描
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
-make demo          # API 级冒烟：6 项断言（真实 HTTP/SSE）
-make e2e           # 浏览器 E2E：12 项断言（含双门负例）；无浏览器打印 SKIP
-make test          # pytest，期望 175 passed（覆盖率 100%）
+make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
+make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
+make test          # pytest，期望 157 passed
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计与截图
@@ -176,17 +179,17 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 192 passed（A2UI v0.9 重构后基线） |
+| 单元 + 集成 | `uv run pytest -q` | 157 passed（AG-UI + A2UI 1.0 基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 13 项断言（含 v0.9 多 surface 与扩展组件；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 basic catalog 多 surface 与 Tabs；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
 CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、
 `web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`policy`
-（凭据/本地状态不入库、`web/src` 零代码执行、A2UI `extra="forbid"`）。
+（凭据/本地状态不入库、`web/src` 零代码执行、A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
 与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-namespace>/loop`，
 由登录名去掉 `+<robot>` 后缀、去空白、转小写得到）与 GHCR

@@ -65,8 +65,8 @@ npm --prefix web run mwg:scan                       # 旧式写法回扫
 | View Transitions（`document.startViewTransition`） | 主视图切换 | 同步切换 |
 | `content-visibility: auto` + `contain-intrinsic-size` | 事件与校验日志第 7 条起（首屏可见条目保持正常渲染） | 正常渲染（无副作用） |
 | IME-safe Enter 提交（原生表单隐式提交代替 `keydown`） | 意图输入框、A2UI TextField/Form 组件 | 无（这是正确性修复，不是增强） |
-| 按组件 id keyed patch（React key=id，不整表重建） | A2UI v0.9 `updateComponents` 增量渲染 | 无（React 原生 keyed 复用，无副作用） |
-| 受限 JSON Pointer 绑定解析（零 eval，白名单段） | A2UI 数据绑定 / 条件可见性 / 动态列表 | 无（纯数据查表；非法路径整条消息拒绝） |
+| 官方 core 节点订阅（React key=id，不整表重建） | A2UI 1.0 `@a2ui/react` 渲染 | 无（官方 renderer 只更新受影响节点） |
+| 官方 core 表达式求值 | A2UI 1.0 `@path` / `@call` 数据绑定 | 无（官方 core 求值；宿主限制 payload 与危险键） |
 | `transform: scaleX()` + `role="progressbar"` | 令牌剩余有效期 | 正常宽度变化（无副作用） |
 | `text-wrap: balance` / `pretty` | 标题与说明文字 | 浏览器自动折行 |
 | `prefers-reduced-motion` | 全局动效基线 | `.reduce-motion` 类仍可手动关闭 |
@@ -95,8 +95,8 @@ npm --prefix web run mwg:scan                       # 旧式写法回扫
   `Remove allow-listed peer`(button)，和 `table tbody tr` 的结构。只允许**追加**
   语义属性（`aria-current`、`enterkeyhint`、`aria-live`、`autofocus` 等）。
   e2e 断言集（见 `scripts/e2e-flow.js`）：控制台加载 → 授权完成 → 只读指标渲染
-  （含指标行）→ A2UI v0.9 多 surface（surface:main / surface:insights）与
-  Table/Badge/Tabs/Progress 渲染 → 双门徽标 allow → 交互反馈下一轮 → 写操作 SCOPE_DENIED 且徽标 deny
+  （含指标行）→ A2UI 1.0 官方 basic catalog 多 surface（surface:main / surface:insights）与
+  Tabs 渲染 → 双门徽标 allow → 交互反馈下一轮 → 写操作 SCOPE_DENIED 且徽标 deny
   → 读操作恢复 allow → 移除对端后 PEER_NOT_ALLOWED 且徽标 deny → 审计四象限 4 行
   → 撤销令牌 → UI 失去授权 → 后端 status 标记 revoked 且含 mcp:read。
 - 禁止把 token / PSK / 公钥明文写进 DOM、日志或错误提示。

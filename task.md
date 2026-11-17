@@ -209,6 +209,30 @@
 75. [x] 前端：新增 `binding.ts`（与后端语义一致、零 eval）；`transport.ts` 镜像 v0.9 类型/白名单、多 surface keyed patch 与整条拒绝；`useStream.ts` 订阅新事件、管理 surface/dataModel/seq、支持官方 action 回传与两向绑定；`renderer.tsx` 扩展全组件集（数据绑定、条件可见性、IME 安全表单）；`Canvas.tsx`/`App.tsx` 适配多 surface
 76. [x] 测试与契约：重写 4 个 A2UI 测试文件、新增 `test_a2ui_binding.py`、更新 `test_flow.py`/`test_app_routes.py`；pytest 72→192 passed；`docs/protocol.md`/`requirements.md`/`AGENTS.md`/`task.md` 同步 v0.9；`scripts/demo.py` 断言多 surface、`e2e-flow.js` 新增 1 项 v0.9 渲染断言（13 项）
 
+## M13 — AG-UI 1.0 + A2UI 1.0 官方包迁移（本次）
+
+77. [x] 版本锁定：`pyproject.toml` / `uv.lock` 固定 `ag-ui-protocol==1.0.0`、
+    `a2ui-core==0.6.0`、`a2ui-agent-sdk==0.11.0`；`web/package.json` /
+    `web/package-lock.json` 固定 `@ag-ui/client==1.0.4`、`@a2ui/web_core==0.15.0`、
+    `@a2ui/react==0.15.0`、`@a2ui/catalog-mcp==0.0.3`。
+78. [x] AG-UI runtime：新增 `src/loop/agui/{events,runtime,server}.py`，实现完整事件族
+    （run/steps/text/tool/state/reasoning/activity/subagent/custom）；`POST /api/agui/run`
+    以官方 `EventEncoder` 输出 HTTP/SSE；删除 `StreamChannel` / `_sse()` /
+    `/api/intent` / `/api/events` / `/api/stream/{id}` 与所有 `a2ui.*` 自定义事件。
+79. [x] A2UI 1.0 官方化：删除 `src/loop/a2ui/{schema,binding}.py` 与前端
+    `transport.ts` / `binding.ts` / `renderer.tsx`；生成器改用官方 builder；
+    `security.py` 保留 payload 上限、危险键与组件名检查；官方 core 负责表达式求值。
+80. [x] MCP Apps：MCP `loop.read_metrics` 结果内嵌 A2UI 1.0 消息；新增
+    `a2ui/mcp_catalog.py` 与 `POST /api/mcp/call` 浏览器代理；浏览器不持有 peer key，
+    所有工具调用仍经 `mcp.guard.Guard.verify_request` 双门判定。
+81. [x] 前端：新增 `agui/{client,events}.ts`、`a2ui/{catalog,A2UISurface}.tsx`；
+    `useStream.ts` 改由 `@ag-ui/client` 驱动，`Canvas.tsx` 使用官方 React renderer；
+    保留 e2e 选择器与深色仪表盘设计契约。
+82. [x] 测试与脚本：pytest 157 passed；`scripts/demo.py` 改为 AG-UI 事件解析并通过 6 项冒烟；
+    `e2e-flow.js` 更新为 A2UI 1.0 官方 catalog 断言；`bootstrap.sh` 改为硬依赖校验。
+83. [x] 文档：`requirements.md` / `AGENTS.md` / `docs/{protocol,security,architecture,runbook,web-guidance}.md`
+    与发布说明同步 AG-UI 1.0 + A2UI 1.0。
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
@@ -220,7 +244,6 @@
       `--platform=linux/arm64` 做一次 `/healthz` 冒烟
 - [ ] `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 需在仓库 Settings 中配置后首次发布才算打通
       （仓库内不保存任何凭据）
-- [ ] 用官方 `a2a-sdk` / `a2ui` 包替换内置最小实现（接口已收敛，替换面集中在 `a2a/`、`a2ui/`）
 - [ ] 前端新特性的多引擎回归：`closedby` 回退、无 `popover`、无 View Transitions
       三条降级分支目前只有 Chrome 实测，需补 WebKit / Firefox 手工或矩阵化验证
 - [ ] 需要注册的 Origin Trial 特性（`.mwgrc` 已放开检索）尚未纳入默认演示链路，

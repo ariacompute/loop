@@ -7,7 +7,7 @@ name: CI
 #   backend      uv sync --frozen --extra dev + uv run pytest -q (== `make test`)
 #   web          npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
 #   policy       repo hard conventions: no credentials/local state in VCS, zero code execution in
-#                the front end, A2UI strict schema validation.
+#                the front end, official A2UI 1.0 / AG-UI 1.0 dependency anchors.
 #   e2e          Playwright browser flow (== `make e2e`) against a dev-auth, insecure-tunnel
 #                stack; LOOP_E2E_STRICT=1 turns a missing browser into a hard failure instead of
 #                a silent SKIP.
@@ -192,16 +192,19 @@ jobs:
           fi
           echo "web/src: zero-code-execution constraint holds"
 
-      # The A2UI message model must be extra="forbid": hallucinated extra fields get
-      # rejected outright by the schema.
-      - name: A2UI schema forbids extra fields
+      # Official packages are hard dependencies; self-implemented fallback is gone.
+      - name: A2UI 1.0 and AG-UI 1.0 official packages required
         run: |
           set -euo pipefail
-          if ! grep -rq 'extra="forbid"' src/loop/a2ui/*.py; then
-            echo "::error::A2UI message model is missing extra=\"forbid\" (see docs/security.md)"
+          if ! grep -rq 'a2ui.core' src/loop/a2ui; then
+            echo "::error::A2UI official core anchor is missing (see docs/security.md)"
             exit 1
           fi
-          echo "a2ui: extra=forbid constraint holds"
+          if ! grep -rq 'ag_ui' src/loop/agui; then
+            echo "::error::AG-UI official protocol anchor is missing (see docs/protocol.md)"
+            exit 1
+          fi
+          echo "a2ui/agui: official protocol anchors hold"
 
   e2e:
     name: E2E (browser)
@@ -255,7 +258,7 @@ jobs:
 
       # run-demo.sh backgrounds the API and Vite dev server. Keep start, test and stop
       # in one shell so the trap tears both down even when an assertion fails.
-      - name: Browser end-to-end flow (12 assertions)
+      - name: Browser end-to-end flow (13 assertions)
         run: |
           set -euo pipefail
           trap 'make down' EXIT

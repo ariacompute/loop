@@ -1,229 +1,169 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  A2UIMessage,
-  ApplyResult,
-  OperationKind,
-  OPERATIONS,
-  SurfaceState,
-  applyMessage,
-} from "./transport";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SurfaceModel } from "@a2ui/web_core/v1_0";
+import type { ReactCatalogComponent } from "@a2ui/react";
+import { AuditRecord } from "../api/client";
+import { createAguiClient } from "../agui/client";
+import { a2uiMessages, auditRecords, eventError, isDoneEvent } from "../agui/events";
+import { createProcessor } from "./catalog";
 
-export interface AuditEvent {
-  ts: string;
-  seq: number;
-  layer: string;
-  action: string;
-  decision: string;
-  subject: string;
-  reason_code: string;
-  detail?: Record<string, unknown>;
+export type SurfaceView = SurfaceModel<ReactCatalogComponent>;
+
+export interface StreamState {
+  surfaces: Map<string, SurfaceView>;
+  audits: AuditRecord[];
+  running: boolean;
+  error: string | null;
+  denied: boolean;
+  messageCount: number;
+  start: (intent: string) => void;
+  send: (
+    action: string,
+    value?: string,
+    context?: Record<string, unknown>,
+    surfaceId?: string,
+  ) => void;
+  updateData: (surfaceId: string, path: string, value: unknown) => void;
+  reset: () => void;
 }
 
-export interface DoneInfo {
-  ok: boolean;
-  reason_code?: string;
-  messages?: number;
-}
+export function useStream(): StreamState {
+  const agentRef = useRef(createAguiClient());
+  const processorRef = useRef<ReturnType<typeof createProcessor> | null>(null);
+  const unsubscribeRef = useRef<{ unsubscribe: () => void } | null>(null);
+  const runningRef = useRef(false);
 
-function cloneSurfaces(source: Map<string, SurfaceState>): SurfaceState[] {
-  return Array.from(source.values()).map((surface) => ({
-    surfaceId: surface.surfaceId,
-    seq: surface.seq,
-    components: new Map(surface.components),
-    dataModel: { ...surface.dataModel },
-  }));
-}
-
-export function useStream() {
-  const [surfaces, setSurfaces] = useState<SurfaceState[]>([]);
-  const [audits, setAudits] = useState<AuditEvent[]>([]);
+  const [surfaces, setSurfaces] = useState<Map<string, SurfaceView>>(new Map());
+  const [audits, setAudits] = useState<AuditRecord[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<DoneInfo | null>(null);
   const [denied, setDenied] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
 
-  const stateRef = useRef<Map<string, SurfaceState>>(new Map());
-  const seqRef = useRef<number>(-1);
-  const sourceRef = useRef<EventSource | null>(null);
-
-  const closeSource = useCallback(() => {
-    if (sourceRef.current) {
-      sourceRef.current.close();
-      sourceRef.current = null;
-    }
+  const syncSurfaces = useCallback(() => {
+    const processor = processorRef.current;
+    setSurfaces(processor ? (new Map(processor.getSurfaces()) as Map<string, SurfaceView>) : new Map());
   }, []);
 
-  const resetState = useCallback(() => {
-    stateRef.current = new Map();
-    seqRef.current = -1;
-    setSurfaces([]);
+  const reset = useCallback(() => {
+    unsubscribeRef.current?.unsubscribe();
+    unsubscribeRef.current = null;
+    processorRef.current = null;
+    runningRef.current = false;
+    setSurfaces(new Map());
     setAudits([]);
-    setDone(null);
+    setRunning(false);
     setError(null);
     setDenied(false);
     setMessageCount(0);
+    agentRef.current.messages = [];
   }, []);
 
-  const subscribe = useCallback(
-    (streamId: string) => {
-      closeSource();
-      resetState();
+  useEffect(() => () => unsubscribeRef.current?.unsubscribe(), []);
+
+  const run = useCallback(
+    async (intent: string, forwardedProps: Record<string, unknown>) => {
+      if (runningRef.current) return;
+      runningRef.current = true;
       setRunning(true);
+      setError(null);
+      setDenied(false);
 
-      const source = new EventSource(`/api/stream/${streamId}`);
-      sourceRef.current = source;
-
-      const onMessage = (event: Event) => {
-        const payload = (event as MessageEvent).data;
-        if (typeof payload !== "string") return;
-        let message: A2UIMessage;
-        try {
-          message = JSON.parse(payload) as A2UIMessage;
-        } catch {
-          setError("Malformed UI message");
-          return;
-        }
-        if (typeof message.seq !== "number" || message.seq <= seqRef.current) {
-          setError(`Message seq went backwards: ${String(message.seq)}`);
-          return;
-        }
-        const result: ApplyResult = applyMessage(stateRef.current, message);
-        if (!result.ok) {
-          setError(result.reason ?? "UI message rejected");
-          return;
-        }
-        seqRef.current = message.seq;
-        setSurfaces(cloneSurfaces(stateRef.current));
-        setMessageCount((count) => count + 1);
-      };
-
-      for (const op of OPERATIONS) {
-        source.addEventListener(`a2ui.${op}`, onMessage);
-      }
-      // Legacy aliases for older streams still in flight.
-      source.addEventListener("a2ui.create", onMessage);
-      source.addEventListener("a2ui.update", onMessage);
-      source.addEventListener("a2ui.delete", onMessage);
-
-      source.addEventListener("audit", (event) => {
-        const payload = (event as MessageEvent).data;
-        if (typeof payload !== "string") return;
-        try {
-          const record = JSON.parse(payload) as AuditEvent;
-          setAudits((previous) => [record, ...previous].slice(0, 200));
-        } catch {
-          // Ignore malformed audit lines; never let them break the render loop.
-        }
+      const processor = createProcessor((action) => {
+        void run("UI action", {
+          action: action.name,
+          surfaceId: action.surfaceId,
+          value: String(action.context?.value ?? ""),
+          context: action.context,
+        });
       });
+      processorRef.current = processor;
+      syncSurfaces();
 
-      source.addEventListener("done", (event) => {
-        const payload = (event as MessageEvent).data;
-        if (typeof payload !== "string") return;
-        try {
-          const info = JSON.parse(payload) as DoneInfo;
-          setDone(info);
-          setDenied(info.ok === false);
-          setRunning(false);
-          source.close();
-        } catch {
-          setError("Malformed done event");
-        }
-      });
-
-      source.addEventListener("error", (event) => {
-        const payload = (event as MessageEvent).data;
-        if (typeof payload === "string") {
-          try {
-            const data = JSON.parse(payload) as { message?: string };
-            setError(data.message ?? "Stream error");
-          } catch {
-            setError("Stream error");
+      unsubscribeRef.current = agentRef.current.subscribe({
+        onEvent: ({ event }) => {
+          const payload = a2uiMessages(event);
+          if (payload.length) {
+            try {
+              processor.processMessages(payload as never);
+              syncSurfaces();
+              setMessageCount((count) => count + payload.length);
+            } catch (reason) {
+              setError(`A2UI validation failed: ${(reason as Error).message}`);
+            }
           }
-          setRunning(false);
-        }
+          const records = auditRecords(event);
+          if (records.length) {
+            setAudits((current) => [...current, ...records].slice(-120));
+            if (records.some((record) => record.decision === "deny")) setDenied(true);
+          }
+          const message = eventError(event);
+          if (message) setError(message);
+          const payloadDone = isDoneEvent(event)
+            ? (event as { value?: { ok?: boolean } }).value
+            : undefined;
+          if (payloadDone?.ok === false) setDenied(true);
+        },
       });
 
-      source.onerror = () => {
+      agentRef.current.messages = [
+        { id: `user-${Date.now()}`, role: "user", content: intent } as never,
+      ];
+      try {
+        await agentRef.current.runAgent({ forwardedProps: { intent, ...forwardedProps } });
+      } catch (reason) {
+        setError((reason as Error).message);
+      } finally {
+        unsubscribeRef.current?.unsubscribe();
+        unsubscribeRef.current = null;
+        runningRef.current = false;
         setRunning(false);
-        source.close();
-      };
+      }
     },
-    [closeSource, resetState]
+    [syncSurfaces],
   );
 
   const start = useCallback(
     (intent: string) => {
-      fetch("/api/intent", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intent }),
-      })
-        .then((response) => response.json())
-        .then((payload: { stream_id: string }) => subscribe(payload.stream_id))
-        .catch(() => setError("Failed to submit intent"));
+      reset();
+      void run(intent, {});
     },
-    [subscribe]
+    [reset, run],
   );
 
   const send = useCallback(
-    (action: string, value?: string, context?: Record<string, unknown>, surfaceId = "main") => {
-      fetch("/api/events", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: { name: action, surfaceId, context: context ?? (value ? { value } : {}) },
-          surfaceId,
-          value,
-        }),
-      })
-        .then((response) => response.json())
-        .then((payload: { stream_id: string }) => subscribe(payload.stream_id))
-        .catch(() => setError("Failed to send event"));
+    (action: string, value?: string, context?: Record<string, unknown>, surfaceId?: string) => {
+      void run("UI action", { action, value, context, surfaceId });
     },
-    [subscribe]
+    [run],
   );
 
-  /** Local two-way binding: update a surface data model without a round trip. */
-  const updateData = useCallback((surfaceId: string, path: string, value: unknown) => {
-    const surface = stateRef.current.get(surfaceId);
-    if (!surface) return;
-    // Import dynamically avoided; reuse applyMessage with an updateDataModel envelope.
-    const envelope: A2UIMessage = {
-      version: "v0.9",
-      seq: seqRef.current + 1,
-      updateDataModel: { surfaceId, path, value },
-    };
-    const result = applyMessage(stateRef.current, envelope);
-    if (result.ok) {
-      seqRef.current = envelope.seq;
-      setSurfaces(cloneSurfaces(stateRef.current));
-    }
-  }, []);
+  const updateData = useCallback(
+    (surfaceId: string, path: string, value: unknown) => {
+      try {
+        processorRef.current?.processMessages([
+          { version: "1.0", updateDataModel: { surfaceId, path, value } },
+        ] as never);
+        syncSurfaces();
+      } catch (reason) {
+        setError((reason as Error).message);
+      }
+    },
+    [syncSurfaces],
+  );
 
-  const reset = useCallback(() => {
-    closeSource();
-    resetState();
-    setRunning(false);
-  }, [closeSource, resetState]);
-
-  useEffect(() => () => closeSource(), [closeSource]);
-
-  return {
-    surfaces,
-    audits,
-    running,
-    error,
-    done,
-    denied,
-    messageCount,
-    start,
-    send,
-    updateData,
-    reset,
-  };
+  return useMemo(
+    () => ({
+      surfaces,
+      audits,
+      running,
+      error,
+      denied,
+      messageCount,
+      start,
+      send,
+      updateData,
+      reset,
+    }),
+    [surfaces, audits, running, error, denied, messageCount, start, send, updateData, reset],
+  );
 }
-
-export type { OperationKind };

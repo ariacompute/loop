@@ -3,7 +3,7 @@
 
 # loop
 
-**Agent OAuth + tailcat + A2A + A2UI — 端到端 Agent 安全框架。**
+**Agent OAuth + tailcat + A2A + AG-UI + A2UI — 端到端 Agent 安全框架。**
 
 [English](./README.md) · **简体中文** · [发布页][releases] · [Issue][issues]
 
@@ -34,8 +34,8 @@
 
 </details>
 
-`loop` 把四层能力——授权层（Agent OAuth）、网络层（tailcat）、编排层（A2A）、
-呈现层（A2UI）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
+`loop` 把五层能力——授权层（Agent OAuth）、网络层（tailcat）、编排层（A2A）、
+传输层（AG-UI）、呈现层（A2UI）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
 
 > 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
 > **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
@@ -47,7 +47,8 @@
 | 授权层 | OIDC / Keycloak + PKCE | 用户同意、显式 scope、可撤销令牌 |
 | 网络层 | [tailcat](https://github.com/tailscale/tailcat) | `tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单 |
 | 编排层 | A2A（Agent Card / Task） | 能力发现与委派 |
-| 呈现层 | A2UI v0.9 loop profile（多 surface + 数据绑定） | UI 即数据、schema 强校验、组件白名单、零代码执行 |
+| 传输层 | AG-UI 1.0（官方 runtime + HTTP/SSE） | 标准 run/tool/state/reasoning/custom 事件流 |
+| 呈现层 | A2UI 1.0（官方 core / catalog / React renderer） | UI 即数据、官方表达式、组件白名单、无 DOM 注入 |
 
 - **双门访问控制**——网络门（peer 公钥位于 tailcat `--allow` 白名单）与授权门
   （令牌合法、未撤销、具备所需 scope）必须**同时**通过；任一失效即拒绝。因此
@@ -56,8 +57,8 @@
   `aud`、`exp`/`iat`、scope 与 `jti` 撤销表全部在校验范围内，通过后才放行。
 - **按 scope 委派**——默认只申请 `mcp:read`；`mcp:write` 仅用于演示「scope 不足即拒绝」
   的负例。能力由 Agent Card 的能力白名单约束。
-- **A2UI，零代码执行**——组件与属性命中组件/属性白名单才进入状态；未知组件、
-  额外字段或悬空子引用在应用前即被拒绝并给出可见原因。渲染端零 `eval`、
+- **A2UI 1.0 官方 core**——组件与属性由官方 catalog 约束；宿主只做 payload 上限、
+  危险键和组件名检查。官方 core 负责表达式求值，渲染端零 `eval`、
   零 `dangerouslySetInnerHTML`，只把字符串当文本节点。
 - **显式、可观察的降级**——缺少 tailcat 二进制或 Keycloak 时，退回进程内 dev 签发方
   与不安全回环隧道，但仅在显式开启时生效（`LOOP_AUTH_MODE=dev`、
@@ -104,9 +105,9 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test        # pytest：192 个用例，含 A2UI v0.9 与双门安全断言
-make demo        # API 级端到端冒烟（真实 HTTP/SSE，6 项断言）
-make e2e         # 浏览器流程：同意 → v0.9 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
+make test        # pytest：157 个用例，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
+make demo        # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
+make e2e         # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make impeccable  # 前端渲染检查（源码扫描；可选实时渲染扫描）
 ```
 
@@ -125,7 +126,7 @@ scope 与撤销判定不变。
 | 合法 peer + 无 `mcp:write` 令牌调用写入 | 拒绝 `SCOPE_DENIED` |
 | 令牌已撤销 | 拒绝 `TOKEN_REVOKED` |
 | peer 移出白名单 | 拒绝 `PEER_NOT_ALLOWED` |
-| 未知组件 / 额外字段 / 非法属性 | A2UI schema 拒绝 |
+| 未知组件 / 危险键 / 超限 payload | A2UI 1.0 官方 core + 宿主安全层拒绝 |
 | Agent Card 未声明该 skill | 拒绝 `CAPABILITY_DENIED` |
 
 ### 前端渲染检查
@@ -181,7 +182,7 @@ MIT.
 更详细的参考在 [`docs/`](docs) 下：
 
 - [docs/architecture.md](docs/architecture.md) — 分层设计与数据流
-- [docs/protocol.md](docs/protocol.md) — A2UI 传输子集、SSE 事件、Agent Card
+- [docs/protocol.md](docs/protocol.md) — AG-UI 1.0、A2UI 1.0、MCP Apps、Agent Card
 - [docs/security.md](docs/security.md) — 四层边界、威胁模型、审计字段
 - [docs/runbook.md](docs/runbook.md) — 版本固定、端口、排错
 - [docs/web-guidance.md](docs/web-guidance.md) — 前端权威指南（来自
