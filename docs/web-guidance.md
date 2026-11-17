@@ -99,6 +99,10 @@ npm --prefix web run mwg:scan                       # 旧式写法回扫
   Tabs 渲染 → 双门徽标 allow → 交互反馈下一轮 → 写操作 SCOPE_DENIED 且徽标 deny
   → 读操作恢复 allow → 移除对端后 PEER_NOT_ALLOWED 且徽标 deny → 审计四象限 4 行
   → 撤销令牌 → UI 失去授权 → 后端 status 标记 revoked 且含 mcp:read。
+  A2UI 渲染出的断言目标（指标行、Tabs 按钮）由官方 basic catalog 的 Web Component DOM
+  决定：指标行是 `.a2ui-list-item-none`（仅在设置旧 `listStyle` 时才会是 `<li>`，
+  而 v1.0 List schema 不暴露该属性），Tabs 按钮是 `.a2ui-tab-button`（无 `role="tab"`）。
+  升级 `@a2ui/web_core` 时若这些断言失效，先核对渲染 DOM 再改 `scripts/e2e-flow.js`。
 - 禁止把 token / PSK / 公钥明文写进 DOM、日志或错误提示。
 
 ## 6. 提交前自检

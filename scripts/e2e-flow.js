@@ -53,14 +53,20 @@ async page => {
   await submit('Collect one internal resource metrics snapshot');
   await expectText('A2UI canvas');
   await expectText('Passed tunnel and two-gate checks');
-  const metricLines = await page.locator('li', { hasText: '=' }).count();
+  // The official A2UI 1.0 basic-catalog renderer emits template children as
+  // `<div class="a2ui-list-item-none">` (it only uses <li> when the legacy
+  // `listStyle` prop is set, which the v1.0 List schema does not expose).
+  // The old custom renderer used <li>; that selector is stale after M13.
+  const metricLines = await page.locator('.a2ui-list-item-none', { hasText: '=' }).count();
   if (metricLines < 1) fail('no metric line rendered in the A2UI list');
   mark('A2UI streamed resource metrics with ' + metricLines + ' metric line(s)');
 
   // A2UI 1.0 official basic catalog: multiple surfaces + Tabs; expressions are evaluated by web-core.
   await expectText('surface:main');
   await expectText('surface:insights');
-  if ((await page.getByRole('tab').count()) < 2) fail('A2UI Tabs component did not render');
+  // The official basic-catalog Tabs renderer emits plain <button class="a2ui-tab-button">
+  // elements with no `role="tab"`, so the old role-based selector no longer matches.
+  if ((await page.locator('.a2ui-tab-button').count()) < 2) fail('A2UI Tabs component did not render');
   await expectText('Two-gate verification');
   mark('A2UI 1.0 official surfaces and Tabs rendered');
 
