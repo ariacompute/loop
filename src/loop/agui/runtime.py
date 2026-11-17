@@ -76,6 +76,11 @@ class AguiRuntime:
         if recent:
             last_audit = recent[-1].seq
 
+        async def emit_audit() -> None:
+            await adapter.audit(
+                [record.to_dict() for record in self.runtime.audit.since(last_audit)]
+            )
+
         async def worker() -> None:
             ok = False
             reason_code = "OK"
@@ -97,17 +102,17 @@ class AguiRuntime:
                     await adapter.text("Request completed; A2UI 1.0 surfaces were streamed.")
                 else:
                     await adapter.text(f"Request denied ({reason_code}).")
+                await emit_audit()
                 await adapter.done(ok=ok, reason_code=reason_code)
             except LoopError as exc:
                 reason_code = exc.code
+                await emit_audit()
                 await adapter.error(exc.code, exc.message)
             except Exception as exc:  # pragma: no cover - defensive fallback
                 reason_code = "INTERNAL"
+                await emit_audit()
                 await adapter.error("INTERNAL", exc.__class__.__name__)
             finally:
-                await adapter.audit(
-                    [record.to_dict() for record in self.runtime.audit.since(last_audit)]
-                )
                 await queue.put(None)
 
         task = asyncio.create_task(worker())

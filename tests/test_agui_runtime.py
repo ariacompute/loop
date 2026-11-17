@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import json
+
 from ag_ui.core import RunAgentInput
 
 from loop.agui.events import A2UI_EVENT, AUDIT_EVENT, DONE_EVENT, AguiEventAdapter
 from loop.agui.runtime import AguiRuntime, _input_intent
+from loop.errors import LoopError
 from loop.session import SessionState
 
 
 def _type(event: object) -> str:
     value = getattr(event, "type", "")
     return str(getattr(value, "value", value))
+
+
+def _events_from_sse(blob: str) -> list[dict[str, object]]:
+    return [json.loads(line[6:]) for line in blob.splitlines() if line.startswith("data: ")]
 
 
 async def test_adapter_emits_full_event_families() -> None:
@@ -88,6 +95,14 @@ def test_intent_from_forwarded_props() -> None:
 
 async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     async def fake_handle(*, intent, token, peer_key, events):
+        runtime.audit.record(
+            layer="a2a",
+            action="stub",
+            decision="allow",
+            subject="peer:sha256:stub",
+            reason_code="OK",
+            detail={},
+        )
         await events.step_started("stub")
         await events.a2ui([{"version": "1.0", "deleteSurface": {"surfaceId": "x"}}])
         return {"ok": True, "reason_code": "OK"}
@@ -104,3 +119,25 @@ async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     assert "STEP_STARTED" in blob
     assert A2UI_EVENT in blob
     assert "RUN_FINISHED" in blob
+
+    events = _events_from_sse(blob)
+    names = [event.get("name") for event in events]
+    assert names.index(AUDIT_EVENT) < names.index(DONE_EVENT)
+    assert events[-1]["type"] == "RUN_FINISHED"
+
+    async def failing_handle(*, intent, token, peer_key, events):
+        runtime.audit.record(
+            layer="a2a",
+            action="stub",
+            decision="deny",
+            subject="peer:sha256:stub",
+            reason_code="SCOPE_DENIED",
+            detail={},
+        )
+        raise LoopError("SCOPE_DENIED", "denied")
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", failing_handle)
+    chunks = [chunk async for chunk in agui.stream(input, session)]
+    error_events = _events_from_sse("".join(chunks))
+    assert AUDIT_EVENT in [event.get("name") for event in error_events[:-1]]
+    assert error_events[-1]["type"] == "RUN_ERROR"

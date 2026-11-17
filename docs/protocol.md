@@ -57,6 +57,9 @@ UI action 通过新一轮 `RunAgentInput.forwardedProps` 回传，不经过旧�
 `loop:audit` 是 `{ "records": <AuditRecord[]> }`；
 `loop:done` 是 `{ "ok": bool, "reason_code": str, "messages": int }`。
 
+事件顺序约束：`CUSTOM(loop:audit)` 必须先于终态事件发出；`RUN_FINISHED` 或 `RUN_ERROR`
+必须是流的最后一个事件。官方 client 在收到终态事件后会拒绝后续 `CUSTOM`。
+
 ## 2. A2UI 1.0 消息与 catalog
 
 后端由 `a2ui-core` / `a2ui-agent-sdk` 生成并校验消息，前端由
