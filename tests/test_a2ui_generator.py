@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
+
+import pytest
 
 from loop.a2ui import (
     INSIGHT_SURFACE,
@@ -13,6 +16,7 @@ from loop.a2ui import (
     thinking,
     validate_messages,
 )
+from loop.errors import LoopError
 
 
 def test_generator_emits_valid_v1_surface() -> None:
@@ -26,6 +30,20 @@ def test_generator_emits_valid_v1_surface() -> None:
     assert MAIN_SURFACE in blob
     assert INSIGHT_SURFACE in blob
     assert '"@call":"formatString"' in blob
+
+    components = [
+        component
+        for message in messages
+        for payload in (message.get("createSurface") or {}, message.get("updateComponents") or {})
+        for component in payload.get("components", [])
+    ]
+    assert components
+    assert all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", component["id"]) for component in components)
+
+    invalid = json.loads(json.dumps(messages))
+    invalid[0]["createSurface"]["components"][0]["id"] = "root-flow_status"
+    with pytest.raises(LoopError):
+        validate_messages(invalid)
 
 
 def test_generator_denied_is_valid() -> None:

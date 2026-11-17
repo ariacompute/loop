@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from a2ui.core import MessageProcessor
@@ -19,6 +20,11 @@ from .catalog import (
     MAX_TEXT_LENGTH,
     basic_catalog,
 )
+
+# The browser-side A2UI core applies a UAX #31 identifier check to component ids.
+# Keep the server-side host boundary on the same ASCII-safe subset so an invalid
+# id is rejected before it reaches the renderer.
+COMPONENT_ID_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _walk(value: Any, depth: int, nodes: list[int]) -> None:
@@ -74,6 +80,13 @@ def validate_messages(
             name = component.get("component") if isinstance(component, dict) else None
             if name not in ALLOWED_COMPONENTS:
                 raise LoopError(SCHEMA_INVALID, f"Unknown A2UI component: {name}", 400)
+            component_id = component.get("id") if isinstance(component, dict) else None
+            if not isinstance(component_id, str) or not COMPONENT_ID_PATTERN.match(component_id):
+                raise LoopError(
+                    SCHEMA_INVALID,
+                    f"A2UI component id must be a valid identifier: {component_id!r}",
+                    400,
+                )
         _walk(message, 0, [0])
         try:
             validator.process_messages([message])

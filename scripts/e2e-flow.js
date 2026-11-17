@@ -16,7 +16,7 @@ async page => {
   // The right-hand "Two-gate check" panel exposes an allow/deny badge that
   // reflects the live decision (deny is driven by the last rejected request).
   // Locate it via its exact panel title, then walk up to the owning <section>
-  // (a case-insensitive substring match would also catch the canvas' flow-status
+  // (a case-insensitive substring match would also catch the canvas' flow_status
   // text "...two-gate checks..."). Wait for the badge to *become* the expected
   // value rather than reading it once, so we never race React's commit.
   const expectGate = async (expected) => {

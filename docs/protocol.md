@@ -102,7 +102,10 @@ A2UI 1.0 使用数据绑定与函数调用 AST：
   `List` / `Tabs` / `Divider` 等；
 - 官方 MCP catalog：`McpApp`、`callMcpTool` 及数据整形函数；
 - 前端在 `web/src/a2ui/catalog.tsx` 将两者合并为宿主 catalog，并注册 web components；
-- 组件 schema、属性校验、表达式求值由官方 core 负责。
+- 组件 schema、属性校验、表达式求值由官方 core 负责；
+- 组件 ID 必须是 UAX #31 兼容标识符。宿主边界采用 ASCII 安全子集
+  `^[A-Za-z_][A-Za-z0-9_]*$`，因为浏览器端 web-core 会比 Python core 更严格地拒绝
+  `flow-status` 这类带连字符的 ID。
 
 ## 3. MCP Apps + A2UI catalog
 

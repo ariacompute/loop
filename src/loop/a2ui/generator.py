@@ -69,16 +69,16 @@ def thinking(intent: str) -> list[dict[str, Any]]:
         id="root",
         child=Column(
             children=[
-                Text(id="flow-status", text="Establishing tunnel, verifying token and delegating to specialist agent…", variant="caption"),
+                Text(id="flow_status", text="Establishing tunnel, verifying token and delegating to specialist agent…", variant="caption"),
                 Text(
-                    id="flow-intent",
+                    id="flow_intent",
                     text=FunctionCall(
                         call="formatString", args={"value": DataBinding(path="/workflow/intent")}
                     ),
                     variant="body",
                 ),
                 TextField(
-                    id="intent-input",
+                    id="intent_input",
                     label="Append instruction",
                     placeholder="e.g. collect metrics again",
                     value=DataBinding(path="/workflow/intent"),
@@ -118,28 +118,28 @@ def result(
         child=Column(
             children=[
                 Text(
-                    id="flow-status",
+                    id="flow_status",
                     text=FunctionCall(
                         call="formatString", args={"value": DataBinding(path="/workflow/summary")}
                     ),
                     variant="body",
                 ),
                 List(
-                    id="metrics-list",
+                    id="metrics_list",
                     children=DynamicChildList(
                         path="/metrics/lines", template=Text(text=DataBinding(path="line"))
                     ),
                 ),
                 Tabs(
-                    id="metrics-tabs",
+                    id="metrics_tabs",
                     tabs=[
-                        TabItem(title="Data", child=Text(id="tab-data-text", text=DataBinding(path="/workflow/summary"))),
-                        TabItem(title="Raw", child=Text(id="tab-raw-text", text="READ ONLY")),
+                        TabItem(title="Data", child=Text(id="tab_data_text", text=DataBinding(path="/workflow/summary"))),
+                        TabItem(title="Raw", child=Text(id="tab_raw_text", text="READ ONLY")),
                     ],
                 ),
-                Text(id="progress-label", text="Two-gate verification", variant="caption"),
+                Text(id="progress_label", text="Two-gate verification", variant="caption"),
                 Button(
-                    id="refresh-btn",
+                    id="refresh_btn",
                     child=Text(text="Collect again"),
                     action=Action(event={"name": "loop:refresh"}),
                 ),
@@ -150,9 +150,9 @@ def result(
         id="root",
         child=Column(
             children=[
-                Text(id="insight-source", text=FunctionCall(call="formatString", args={"value": DataBinding(path="/insight/source")}), variant="body"),
-                Text(id="insight-summary", text=FunctionCall(call="formatString", args={"value": DataBinding(path="/insight/summary")}), variant="caption"),
-                Divider(id="insight-divider"),
+                Text(id="insight_source", text=FunctionCall(call="formatString", args={"value": DataBinding(path="/insight/source")}), variant="body"),
+                Text(id="insight_summary", text=FunctionCall(call="formatString", args={"value": DataBinding(path="/insight/summary")}), variant="caption"),
+                Divider(id="insight_divider"),
             ]
         ),
     )
@@ -180,7 +180,7 @@ def denied(reason_code: str, message: str) -> list[dict[str, Any]]:
         child=Column(
             children=[
                 Text(
-                    id="flow-status",
+                    id="flow_status",
                     text=f"Request denied ({reason_code}): {message}",
                     variant="body",
                 )
@@ -201,13 +201,13 @@ def mcp_tool_surface(name: str, summary: str) -> list[dict[str, Any]]:
         child=Column(
             children=[
                 Text(
-                    id="mcp-tool-name",
+                    id="mcp_tool_name",
                     text=FunctionCall(
                         call="formatString", args={"value": DataBinding(path="/tool/name")}
                     ),
                     variant="body",
                 ),
-                Text(id="mcp-tool-summary", text=summary[:240], variant="caption"),
+                Text(id="mcp_tool_summary", text=summary[:240], variant="caption"),
             ]
         ),
     )
