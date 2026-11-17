@@ -24,6 +24,7 @@ async def test_adapter_emits_full_event_families() -> None:
     await adapter.started(RunAgentInput(thread_id="t", run_id="r", messages=[]))
     await adapter.step_started("delegate")
     await adapter.subagent_started("specialist")
+    await adapter.subagent_started("failed-specialist")
     await adapter.reasoning("selected skill")
     await adapter.text("completed")
     await adapter.tool_call(name="loop.read_metrics", arguments={}, result={}, ok=True)
@@ -31,9 +32,33 @@ async def test_adapter_emits_full_event_families() -> None:
     await adapter.state({"guard": {"decision": "allow"}})
     await adapter.a2ui([{"version": "1.0", "deleteSurface": {"surfaceId": "x"}}])
     await adapter.audit([{"seq": 1}])
-    await adapter.subagent_finished("specialist", True)
+    await adapter.subagent_finished("specialist")
+    await adapter.subagent_error("failed-specialist", "denied", "CAPABILITY_DENIED")
     await adapter.step_finished("delegate")
     await adapter.done(ok=True)
+
+    started = next(
+        event
+        for event in events
+        if _type(event) == "SUBAGENT_STARTED" and getattr(event, "name", "") == "specialist"
+    )
+    finished = next(event for event in events if _type(event) == "SUBAGENT_FINISHED")
+    assert finished.subagent_run_id == started.subagent_run_id
+
+    failed_started = next(
+        event
+        for event in events
+        if _type(event) == "SUBAGENT_STARTED"
+        and getattr(event, "name", "") == "failed-specialist"
+    )
+    subagent_error = next(event for event in events if _type(event) == "SUBAGENT_ERROR")
+    assert subagent_error.subagent_run_id == failed_started.subagent_run_id
+    assert subagent_error.code == "CAPABILITY_DENIED"
+
+    before = len(events)
+    await adapter.subagent_finished("unknown")
+    await adapter.subagent_error("unknown", "ignored")
+    assert len(events) == before
 
     types = [_type(event) for event in events]
     assert "RUN_STARTED" in types

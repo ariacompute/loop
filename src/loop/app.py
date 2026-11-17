@@ -110,7 +110,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
                     "STATE_SNAPSHOT", "STATE_DELTA", "ACTIVITY_SNAPSHOT", "ACTIVITY_DELTA",
                     "REASONING_START", "REASONING_MESSAGE_START", "REASONING_MESSAGE_CONTENT",
                     "REASONING_MESSAGE_END", "REASONING_END", "SUBAGENT_STARTED",
-                    "SUBAGENT_FINISHED", "CUSTOM", "RAW",
+                    "SUBAGENT_FINISHED", "SUBAGENT_ERROR", "CUSTOM", "RAW",
                 ],
                 "customEvents": ["loop:a2ui", "loop:audit", "loop:done"],
             },

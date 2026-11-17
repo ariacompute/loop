@@ -84,7 +84,11 @@ class Orchestrator:
                 reason_code="CAPABILITY_DENIED",
                 detail={"messages": sent, "surface": "main", "version": "1.0"},
             )
-            await events.subagent_finished(self.specialist_card.name, False)
+            await events.subagent_error(
+                self.specialist_card.name,
+                "Specialist has not declared a skill for this intent",
+                "CAPABILITY_DENIED",
+            )
             await events.step_finished("delegate")
             return {"ok": False, "reason_code": "CAPABILITY_DENIED", "messages": sent}
 
@@ -137,7 +141,11 @@ class Orchestrator:
                 reason_code=result_data.reason_code,
                 detail={"messages": sent, "surface": "main", "version": "1.0"},
             )
-            await events.subagent_finished(self.specialist_card.name, False)
+            await events.subagent_error(
+                self.specialist_card.name,
+                result_data.message or "Resource access failed",
+                result_data.reason_code,
+            )
             await events.step_finished("delegate")
             return {
                 "ok": False,
@@ -176,6 +184,6 @@ class Orchestrator:
             content={"decision": "allow", "reason_code": "OK", "scope": skill.required_scope},
         )
         await events.state({"guard": {"decision": "allow", "reason_code": "OK"}})
-        await events.subagent_finished(self.specialist_card.name, True)
+        await events.subagent_finished(self.specialist_card.name)
         await events.step_finished("delegate")
         return {"ok": True, "messages": sent}

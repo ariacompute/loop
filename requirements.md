@@ -160,7 +160,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | tool | `TOOL_CALL_START/ARGS/END/RESULT` | MCP 工具调用与结果 |
 | state | `STATE_SNAPSHOT` / `STATE_DELTA` / `ACTIVITY_SNAPSHOT` | 双门状态与活动状态 |
 | reasoning | `REASONING_START` / `REASONING_MESSAGE_*` / `REASONING_END` | 能力选择与决策解释 |
-| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` | A2A 专家委派 |
+| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` / `SUBAGENT_ERROR` | A2A 专家委派 |
 | custom | `loop:a2ui` / `loop:audit` / `loop:done` | A2UI 1.0 消息、脱敏审计与结果码 |
 
 A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/client`

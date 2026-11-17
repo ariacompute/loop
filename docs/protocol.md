@@ -50,7 +50,7 @@ UI action 通过新一轮 `RunAgentInput.forwardedProps` 回传，不经过旧�
 | tool | `TOOL_CALL_START/ARGS/END/RESULT` | MCP 工具调用与结果 |
 | state | `STATE_SNAPSHOT` / `STATE_DELTA` / `ACTIVITY_SNAPSHOT` | 双门状态与活动状态 |
 | reasoning | `REASONING_START` / `REASONING_MESSAGE_*` / `REASONING_END` | 能力选择解释 |
-| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` | A2A 专家委派 |
+| subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` / `SUBAGENT_ERROR` | A2A 专家委派 |
 | custom | `loop:a2ui` / `loop:audit` / `loop:done` | A2UI 消息、脱敏审计、结果码 |
 
 `loop:a2ui` 的载荷是 `{ "messages": <A2UI 1.0 messages> }`；
@@ -114,7 +114,8 @@ web-core 渲染。
 ## 4. A2A Agent Card
 
 编排器只能委派 AgentCard `skills` 中显式声明的 skill；否则返回 `CAPABILITY_DENIED`。
-委派过程通过 `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` 与 reasoning 事件呈现。
+委派过程通过 `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` / `SUBAGENT_ERROR` 与 reasoning 事件呈现。
+三类子代理事件必须复用同一个 `subagent_run_id`，否则官方 client 会拒绝该事件流。
 
 ## 5. MCP JSON-RPC
 

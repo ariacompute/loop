@@ -28,6 +28,7 @@ from ag_ui.core import (
     StateDeltaEvent,
     StepFinishedEvent,
     StepStartedEvent,
+    SubagentErrorEvent,
     SubagentFinishedEvent,
     SubagentFinishedSuccessOutcome,
     SubagentStartedEvent,
@@ -63,6 +64,10 @@ class AguiEventAdapter:
         self._reasoning_id = _id("reason")
         self._text_open = False
         self._reasoning_open = False
+        # AG-UI tracks active subagents by `subagent_run_id`. STARTED, FINISHED and
+        # ERROR must all carry the same id, otherwise the official client rejects
+        # the stream when it closes an unknown invocation.
+        self._subagent_run_ids: dict[str, str] = {}
         self.message_count = 0
 
     async def started(self, input: RunAgentInput) -> None:
@@ -82,22 +87,40 @@ class AguiEventAdapter:
         await self._emit(StepFinishedEvent(type=EventType.STEP_FINISHED, step_name=name))
 
     async def subagent_started(self, name: str, description: str = "") -> None:
+        subagent_run_id = _id("subagent")
+        self._subagent_run_ids[name] = subagent_run_id
         await self._emit(
             SubagentStartedEvent(
                 type=EventType.SUBAGENT_STARTED,
-                subagent_run_id=_id("subagent"),
+                subagent_run_id=subagent_run_id,
                 name=name,
                 description=description,
             )
         )
 
-    async def subagent_finished(self, name: str, ok: bool) -> None:
+    async def subagent_finished(self, name: str) -> None:
+        subagent_run_id = self._subagent_run_ids.pop(name, None)
+        if subagent_run_id is None:
+            return
         await self._emit(
             SubagentFinishedEvent(
                 type=EventType.SUBAGENT_FINISHED,
-                subagent_run_id=_id("subagent"),
-                result={"name": name, "ok": ok},
-                outcome=SubagentFinishedSuccessOutcome() if ok else None,
+                subagent_run_id=subagent_run_id,
+                result={"name": name, "ok": True},
+                outcome=SubagentFinishedSuccessOutcome(),
+            )
+        )
+
+    async def subagent_error(self, name: str, message: str, code: str = "SUBAGENT_FAILED") -> None:
+        subagent_run_id = self._subagent_run_ids.pop(name, None)
+        if subagent_run_id is None:
+            return
+        await self._emit(
+            SubagentErrorEvent(
+                type=EventType.SUBAGENT_ERROR,
+                subagent_run_id=subagent_run_id,
+                message=message,
+                code=code,
             )
         )
 
