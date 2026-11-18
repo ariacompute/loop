@@ -354,6 +354,8 @@
       大屏 favicon 用内联空图标；单测补 catalog 事件与 CORS 断言
 - [x] `README.md` / `README_cn.md` 严格对齐：章节、表格、代码块与链接结构一致，补齐协议版本、
       DPoP-ready、A2UI 校验边界与大屏 smoke 说明
+- [x] CI 修复：`test_static_frontend_branches` 显式构造有/无 `web/dist` 两条路径，
+      不再依赖开发者本机是否跑过 `make build`；`ci.yml` E2E 步骤名同步为 24 assertions
 - [x] 验收：浏览器 E2E **24 项全绿、页面与大屏控制台 0 error**；`make test` 376 passed、
       语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
 

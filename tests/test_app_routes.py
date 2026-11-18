@@ -134,16 +134,33 @@ def test_peers_remove(runtime) -> None:
     runtime.set_peers([runtime.settings.agent_peer_key])
 
 
-def test_placeholder_when_no_dist(runtime, monkeypatch) -> None:
-    class _FakePath(Path):
+def test_static_frontend_branches(runtime, monkeypatch, tmp_path) -> None:
+    class _MissingPath(Path):
         def resolve(self, *a, **k):  # type: ignore[override]
             return Path("/tmp/a/b/c/d/loop-no-such-dist-root")
 
-    monkeypatch.setattr("loop.app.Path", _FakePath)
+    monkeypatch.setattr("loop.app.Path", _MissingPath)
     client = TestClient(create_api_app(runtime))
     resp = client.get("/")
     assert resp.status_code == 200
     assert "Front-end assets are not built" in resp.text
+
+    # The built-assets branch must not depend on whether the developer ran `make build`
+    # locally: create a throwaway dist tree and point the app at it explicitly.
+    root = tmp_path / "loop"
+    dist = root / "web" / "dist"
+    dist.mkdir(parents=True)
+    (dist / "index.html").write_text("<h1>built console</h1>", encoding="utf-8")
+
+    class _BuiltPath(Path):
+        def resolve(self, *a, **k):  # type: ignore[override]
+            return root / "src" / "loop" / "app.py"
+
+    monkeypatch.setattr("loop.app.Path", _BuiltPath)
+    built = TestClient(create_api_app(runtime))
+    resp = built.get("/")
+    assert resp.status_code == 200
+    assert "built console" in resp.text
 
 
 def test_mcp_proxy_requires_session(runtime) -> None:
