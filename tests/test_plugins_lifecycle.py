@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from loop.errors import PLUGIN_INVALID, LoopError
+from loop.errors import LoopError
 from loop.plugins.lifecycle import Lifecycle
 
 

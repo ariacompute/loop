@@ -227,8 +227,6 @@ def four_element(answer: Any) -> list[dict[str, Any]]:
     no HTML, no eval — so the rendering stays inside the host boundary.
     """
     data = answer.to_dict() if hasattr(answer, "to_dict") else dict(answer)
-    conclusion = data.get("conclusion", {})
-    confidence = float(data.get("confidence", 0.0))
     degraded = bool(data.get("degraded", False))
     generated = bool(data.get("generated", True))
     badge = "AI 生成" if generated else "人工"

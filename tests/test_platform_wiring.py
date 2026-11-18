@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from loop.app import create_api_app
 from loop.app_platform import get_answer, put_answer
 from loop.components.envelope import assemble_envelope
-from loop.config import Settings, load_settings
+from loop.config import load_settings
 from loop.plugins.manifest import REQUIRED_GATES
 
 

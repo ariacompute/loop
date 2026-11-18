@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
 from loop.a2a.cards import AgentSkill, orchestrator_card
 from loop.a2a.orchestrator import Orchestrator
 from loop.a2a.specialist import SpecialistAgent, SpecialistResult
