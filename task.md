@@ -352,6 +352,8 @@
       浏览器在 smoke 后才关闭；不可达时仅提示，不阻断主流程
 - [x] 修复：`/api/catalog` 补齐 envelope/gate 自定义事件声明；CORS 放行 ops-screen 源，
       大屏 favicon 用内联空图标；单测补 catalog 事件与 CORS 断言
+- [x] `README.md` / `README_cn.md` 严格对齐：章节、表格、代码块与链接结构一致，补齐协议版本、
+      DPoP-ready、A2UI 校验边界与大屏 smoke 说明
 - [x] 验收：浏览器 E2E **24 项全绿、页面与大屏控制台 0 error**；`make test` 376 passed、
       语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
 

@@ -64,10 +64,11 @@ observable interaction loop, and proves a single security invariant:
 - **Scope-aware delegation** — defaults to `mcp:read`; `mcp:write` exists only to
   demonstrate the "insufficient scope → denied" case. Skills are constrained by the
   Agent Card capability allowlist.
-- **A2UI, zero code execution** — components and props are validated against a
-  widget/prop whitelist before they enter state; unknown kinds, extra fields or
-  dangling child references are rejected with a visible reason. The renderer never
-  evaluates strings (no `eval` / `dangerouslySetInnerHTML`).
+- **A2UI, zero code execution** — components and props are validated against the
+  official widget/prop whitelist before they enter state; unknown kinds, extra fields,
+  dangling child references, dangerous keys and oversized payloads are rejected with a
+  visible reason. Official core evaluates expressions; the renderer never evaluates
+  strings (no `eval` / `dangerouslySetInnerHTML`).
 - **Explicit, observable degradation** — a missing tailcat binary or Keycloak falls
   back to an in-process dev issuer and an insecure loopback tunnel, but only when
   explicitly enabled (`LOOP_AUTH_MODE=dev`, `LOOP_ALLOW_INSECURE_TUNNEL=1`). The
@@ -144,7 +145,7 @@ Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node ≥20.19, an
 optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 
 ```bash
-make setup         # uv sync, npm install (console + ops-screen), allowlist/PSK, tailcat
+make setup         # uv sync, npm install (console + ops-screen), allowlist/PSK, tailcat probe
 make up            # Keycloak (optional) → backend (API + MCP + tunnel) → console frontend
 make backends-up   # optional PostgreSQL + agentmem services (compose profile)
 make build         # console: tsc --noEmit && vite build
@@ -190,7 +191,9 @@ present, the script prints **SKIP** and exits 0; set `LOOP_E2E_STRICT=1` to turn
 into a hard failure. On failure it writes `artifacts/e2e-console.png`. The same offline
 env (`LOOP_AUTH_MODE=dev`, `LOOP_ALLOW_INSECURE_TUNNEL=1`) works for the browser flow
 too — only the issuer and the network substrate are replaced; the dual gate, scope and
-revocation checks are unchanged.
+revocation checks are unchanged. When `LOOP_E2E_SCREEN_URL` points at a running ops-screen
+(default `http://127.0.0.1:4173`), the script also smoke-checks its heading, core metrics
+and mode toggle; otherwise that step is skipped.
 
 ### What gets asserted
 
@@ -201,7 +204,7 @@ revocation checks are unchanged.
 | valid peer + token without `mcp:write` | denied `SCOPE_DENIED` |
 | revoked token | denied `TOKEN_REVOKED` |
 | peer removed from allowlist | denied `PEER_NOT_ALLOWED` |
-| unknown component / extra field / arbitrary prop | rejected by A2UI schema |
+| unknown component / extra field / dangerous key / oversized payload | rejected by A2UI 1.0 official core + host safety layer |
 | skill not declared in Agent Card | denied `CAPABILITY_DENIED` |
 
 ### Front-end rendering checks

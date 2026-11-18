@@ -36,7 +36,7 @@
 </details>
 
 `loop` 把五层能力——授权层（Agent OAuth）、网络层（tailcat）、编排层（A2A）、
-传输层（AG-UI）、呈现层（A2UI）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
+传输层（AG-UI 1.0）、呈现层（A2UI 1.0）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
 
 > 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
 > **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
@@ -45,7 +45,7 @@
 
 | 层 | 技术 | 职责 |
 | --- | --- | --- |
-| 授权层 | OIDC / Keycloak + PKCE | 用户同意、显式 scope、可撤销令牌 |
+| 授权层 | OIDC / Keycloak + PKCE/DPoP-ready | 用户同意、显式 scope、可撤销令牌 |
 | 网络层 | [tailcat](https://github.com/tailscale/tailcat) | `tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单 |
 | 编排层 | A2A（Agent Card / Task） | 能力发现与委派 |
 | 传输层 | AG-UI 1.0（官方 runtime + HTTP/SSE） | 标准 run/tool/state/reasoning/custom 事件流 |
@@ -58,9 +58,9 @@
   `aud`、`exp`/`iat`、scope 与 `jti` 撤销表全部在校验范围内，通过后才放行。
 - **按 scope 委派**——默认只申请 `mcp:read`；`mcp:write` 仅用于演示「scope 不足即拒绝」
   的负例。能力由 Agent Card 的能力白名单约束。
-- **A2UI 1.0 官方 core**——组件与属性由官方 catalog 约束；宿主只做 payload 上限、
-  危险键和组件名检查。官方 core 负责表达式求值，渲染端零 `eval`、
-  零 `dangerouslySetInnerHTML`，只把字符串当文本节点。
+- **A2UI，零代码执行**——组件与属性在进入状态前按官方组件/属性白名单校验；未知类型、
+  额外字段、悬空子节点引用、危险键与超限 payload 都会以可见原因拒绝。官方 core 负责
+  表达式求值，渲染器从不求值字符串（无 `eval` / `dangerouslySetInnerHTML`）。
 - **显式、可观察的降级**——缺少 tailcat 二进制或 Keycloak 时，退回进程内 dev 签发方
   与不安全回环隧道，但仅在显式开启时生效（`LOOP_AUTH_MODE=dev`、
   `LOOP_ALLOW_INSECURE_TUNNEL=1`）。降级出现在 `/api/status` 中，安全语义**不会**被放宽。
@@ -126,7 +126,7 @@
 [Keycloak](https://www.keycloak.org/) 容器（固定 tag）。
 
 ```bash
-make setup         # uv sync、前端依赖（控制台 + 大屏）、白名单/PSK、构建或探测 tailcat
+make setup         # uv sync、前端依赖（控制台 + 大屏）、白名单/PSK、tailcat 探测
 make up            # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 控制台前端
 make backends-up   # 可选 PostgreSQL + agentmem 服务（compose profile）
 make build         # 控制台：tsc --noEmit && vite build
@@ -168,7 +168,8 @@ make impeccable   # 前端渲染检查（源码扫描；可选实时渲染扫描
 浏览器或必要的系统库，脚本会打印 **SKIP** 并以 0 退出；设置 `LOOP_E2E_STRICT=1` 可将其
 转为硬失败。失败时写入 `artifacts/e2e-console.png`。离线环境变量（`LOOP_AUTH_MODE=dev`、
 `LOOP_ALLOW_INSECURE_TUNNEL=1`）同样适用于浏览器流程——只替换签发方与网络底座，双门、
-scope 与撤销判定不变。
+scope 与撤销判定不变。若 `LOOP_E2E_SCREEN_URL` 指向正在运行的运维大屏（默认
+`http://127.0.0.1:4173`），脚本还会 smoke 检查其标题、核心指标与模式切换；否则跳过该步骤。
 
 ### 断言清单
 
@@ -179,7 +180,7 @@ scope 与撤销判定不变。
 | 合法 peer + 无 `mcp:write` 令牌调用写入 | 拒绝 `SCOPE_DENIED` |
 | 令牌已撤销 | 拒绝 `TOKEN_REVOKED` |
 | peer 移出白名单 | 拒绝 `PEER_NOT_ALLOWED` |
-| 未知组件 / 危险键 / 超限 payload | A2UI 1.0 官方 core + 宿主安全层拒绝 |
+| 未知组件 / 额外字段 / 危险键 / 超限 payload | A2UI 1.0 官方 core + 宿主安全层拒绝 |
 | Agent Card 未声明该 skill | 拒绝 `CAPABILITY_DENIED` |
 
 ### 前端渲染检查
