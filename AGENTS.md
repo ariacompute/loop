@@ -36,15 +36,16 @@
 
 loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」三层平台（已授权全面放宽相关硬约束）：
 - `src/loop/contracts/`：四要素 `AIAnswerEnvelope`（结论/推理链/证据/置信度）+ 存储 SPI（内存默认，可选 PostgreSQL/RLS 与 agentmem）；内核契约，所有层只读。
-- `src/loop/components/`：13 项通用能力骨架（workflow 三闸口、envelope、ledger、report、inspection、knowledge、graph、rag、notify）。
-- `src/loop/plugins/`：manifest 严格校验（scope 白名单、危险键、三闸口不可关）、注册/发现/加载/卸载生命周期、AgentCard 技能合并。
-- `src/loop/verticals/`：样例插件包领域语义；清单在 `plugins/`，通过 `install(runtime)` 装配。
+- `src/loop/components/`：通用能力骨架（workflow 三闸口、envelope、ledger、report、inspection、knowledge、graph、rag、notify、adapters 外部系统适配器）。
+- `src/loop/plugins/`：manifest 严格校验（scope 白名单、危险键、三闸口不可关、adapter kind/env 白名单）、注册/发现/加载/卸载生命周期、AgentCard 技能合并。
+- `src/loop/verticals/`：可插拔样例插件包领域语义；清单在 `plugins/`，通过 `install(runtime)` 装配，仅在 `LOOP_PLUGIN_PACK=integrations` 时启用。
 - `ops-screen/`：独立彩色 3D 大屏工程（Three.js + ECharts，白名单色板）；与工作台单色守卫隔离，用 `color-scheme: only dark` + 显式背景强制深色。
 - 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）、`psycopg[binary]`（可选 PG 后端）；官方 AG-UI/A2UI 仍为硬依赖。
 - 新增端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
 - 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`SET LOCAL app.subject`）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。
-- 验收：327 用例全绿，语句覆盖率仍为 100%。
+- 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
+- 验收：361 用例全绿，语句覆盖率仍为 100%。
 
 ## 分层与目录
 
@@ -65,11 +66,12 @@ src/loop/
   mcp/          guard.py  server.py
 migrations/     001_storage.sql、002_indexes.sql（幂等表结构与索引，RLS 策略）
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          30 个测试文件 / 327 用例，语句覆盖率 100%。核心：test_app_routes /
+tests/          46 个测试文件 / 361 用例，语句覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors /
-                test_contracts_backends / test_contracts_postgres / test_contracts_agentmem
+                test_contracts_backends / test_contracts_postgres / test_contracts_agentmem /
+                test_adapters / test_config_adapters / test_integrations_pack
 scripts/        bootstrap.sh、run-demo.sh、stop-demo.sh、demo.py、demo.sh、
                 e2e-flow.js、e2e.sh、mwg.sh、mwg-bootstrap.sh
 screenshots/    screenshot.sh、screenshot-flow.js：自动截图脚本；PNG 输出到 screenshots/en/ 与 screenshots/zh/
@@ -176,7 +178,7 @@ make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
-make test          # pytest，期望 327 passed，语句覆盖率 100%
+make test          # pytest，期望 361 passed，语句覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
@@ -203,13 +205,16 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 `LOOP_PG_DSN_ENV`、`LOOP_PG_SCHEMA`、`LOOP_PG_MIGRATIONS_DIR`、
 `LOOP_AGENTMEM_BASE_URL`、`LOOP_AGENTMEM_TOKEN_ENV`、`LOOP_AGENTMEM_TIMEOUT`、`LOOP_AGENTMEM_TOP_K`。
 未知 backend 或缺少对应凭据环境变量启动即拒绝。
+外部系统与插件：`LOOP_PLUGIN_PACK`（空|integrations）、`LOOP_EGRESS_ALLOWED_HOSTS`、
+`LOOP_ADAPTER_TIMEOUT`、每类的 `LOOP_INT_{COMPUTE,MONITOR,TICKET,NOTIFY}_{URL,TOKEN}`。
+配置 URL 但缺出口白名单启动即拒绝；凭据值只在运行时读取，不入配置对象/日志。
 
 ## 验收与门禁
 
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 327 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
+| 单元 + 集成 | `uv run pytest -q` | 361 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |

@@ -9,6 +9,7 @@
 | Agent | Agent Card 显式 skill + 每个 agent 各自 token | 仅能委派已声明能力；跨 agent 权限隔离 |
 | UI | A2UI 1.0 官方 core/catalog + 宿主 payload 限制 + 原生文本节点渲染 | agent 只能输出受控数据；表达式由官方 core 求值；无 DOM 注入 |
 | 存储 | PostgreSQL RLS（`app.subject` = OAuth `sub`）+ agentmem 独立 Bearer + 错误红化 | 行级隔离；后端凭据与用户令牌分离；后端失败 fail-closed |
+| 出口 | adapter 主机名白名单 + 独立 Bearer + 超时 + 错误红化 | 外部系统只按白名单可达；用户令牌不外泄；默认离线零 socket |
 
 ## 2. 双门语义（唯一判定点）
 
@@ -67,7 +68,19 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
 `POST /api/mcp/call`，服务端仍调用 `mcp.guard.Guard.verify_request`。
 任何新增工具或 UI resource 都不得绕开该判定。
 
-## 4.2 存储后端边界（RLS ≠ 双门）
+## 4.2 外部系统出口边界
+
+- **出站不等于资源权限**：`components/adapters.py` 的出口调用是「loop → 外部系统」的出站能力，
+  与「用户 → 资源」的双门判定完全分离；出口调用不获得任何资源侧权限，也不得绕过 `mcp.guard`。
+- **主机名白名单**：`LOOP_EGRESS_ALLOWED_HOSTS` 是逗号分隔的裸主机名集合，装配时解析为 set；
+  URL 主机名不在其中即 `EGRESS_DENIED`，请求不会发出。禁止 URL 内嵌 `user:pass`，只接受 http(s)。
+- **fail-closed 配置**：配置了任一 `LOOP_INT_*_URL` 却没设白名单，启动即 `CONFIG_INVALID`；
+  Bearer 值为空即 `ADAPTER_CONFIG_INVALID`；未配置 URL 时走确定性 mock，不开 socket、不读 token。
+- **凭据隔离**：每类系统有独立 `LOOP_INT_*_TOKEN`，用户 OAuth 令牌绝不转发给外部系统；
+  401/404/5xx、超时、传输失败、非法 JSON 统一映射为 `ADAPTER_UNAVAILABLE`，不透传 URL / token / stderr。
+- **可观测性**：`layer_health()["adapters"]` 只暴露 kind 数与白名单主机数，不含 URL / Bearer 明文。
+
+## 4.3 存储后端边界（RLS ≠ 双门）
 
 - **RLS 只做行隔离，不替代双门**：`postgres` 后端在短事务内参数化执行
   `SET LOCAL app.subject = %s`，主体为 OAuth `sub`（AG-UI 请求期注入 `current_subject`）；

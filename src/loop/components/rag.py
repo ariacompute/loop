@@ -1,7 +1,7 @@
-"""In-memory RAG retrieval skeleton with citable hits (GC-10/GC-11).
+"""In-memory RAG retrieval skeleton with citable hits.
 
-P4 replaces the knowledge store with OKF+Git; the retrieval contract (query →
-citable hits) stays identical so plugins do not change.
+A production store may replace the in-memory backend; the retrieval contract
+(query → citable hits) stays identical so plugins do not change.
 """
 
 from __future__ import annotations

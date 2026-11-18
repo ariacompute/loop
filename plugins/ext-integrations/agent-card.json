@@ -1,0 +1,13 @@
+{
+  "name": "loop-ext-integrations",
+  "version": "0.1.0",
+  "endpoint": "tc://ext-integrations",
+  "capabilities": ["a2a", "a2ui", "integrations"],
+  "required_scopes": ["mcp:read"],
+  "skills": [
+    { "id": "ops.fault-detect", "name": "故障定界", "required_scope": "mcp:read", "plugin_of": "ext-integrations" },
+    { "id": "ops.inspection", "name": "智能巡检", "required_scope": "mcp:read", "plugin_of": "ext-integrations" },
+    { "id": "ops.graph", "name": "关系图谱", "required_scope": "mcp:read", "plugin_of": "ext-integrations" }
+  ],
+  "plugin_of": "ext-integrations@0.1.0"
+}

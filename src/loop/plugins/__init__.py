@@ -1,4 +1,4 @@
-"""Plugin framework (P2 of the solution).
+"""Plugin framework.
 
 A plugin is a strictly-validated manifest plus a set of skills that are merged
 into the A2A AgentCard. Plugins never bypass the double gate: they only receive

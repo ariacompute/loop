@@ -1,4 +1,4 @@
-"""Plugin registry: register / discover / load / isolate / unload (P2).
+"""Plugin registry: register / discover / load / isolate / unload.
 
 Discovery merges plugin skills into the A2A AgentCard (§2.5) so the Card stays
 the single capability credential. A plugin never sees a resource directly: the

@@ -1,12 +1,12 @@
-"""F7: 巡检模板（指标/命令/日志/接口）与 AI 联判语义。"""
+"""巡检模板（指标/命令/日志/接口）与 AI 联判语义。"""
 
 from __future__ import annotations
 
 from typing import Any
 
 TEMPLATE = {
-    "id": "customs-daily",
-    "name": "海关日常巡检",
+    "id": "integrations-daily",
+    "name": "外部系统日常巡检",
     "items": ("metric:cpu", "command:df", "log:error", "api:health"),
     "cron": "0 2 * * *",
     "ai_judge": True,

@@ -1,6 +1,6 @@
 """Typed resource ledger with import/export hooks and change audit (GC-06).
 
-A domain plugin registers its asset kinds (e.g. the customs 8-class model); the
+A domain plugin registers its asset kinds (e.g. the integrations 8-class model); the
 component owns CRUD, validation, the change log and CSV/Excel-shaped import rows.
 """
 
@@ -65,7 +65,7 @@ class Ledger:
         return True
 
     def import_rows(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
-        """Batch import with a validation report (行号 + 错误), mirroring F1."""
+        """Batch import with a validation report (行号 + 错误), mirroring ."""
         report: dict[str, Any] = {"total": len(rows), "imported": 0, "errors": []}
         for line, row in enumerate(rows, start=1):
             try:

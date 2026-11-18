@@ -16,16 +16,16 @@ from loop.plugins.manifest import (
 def _manifest(**overrides):
     data = {
         "schema_version": "1.0",
-        "id": "customs-ops",
+        "id": "ext-integrations",
         "version": "0.1.0",
-        "display_name": "海关运控",
-        "capabilities": ["customs.fault-detect"],
+        "display_name": "外部系统集成",
+        "capabilities": ["ops.fault-detect"],
         "required_scopes": ["mcp:read"],
         "skills": [
-            {"id": "customs.fault-detect", "required_scope": "mcp:read", "entry": "fault/detect.py"}
+            {"id": "ops.fault-detect", "required_scope": "mcp:read", "entry": "fault/detect.py"}
         ],
         "adapters": [{"kind": "monitor", "env": "MON_URL", "fallback": "mock"}],
-        "a2ui": {"surfaces": ["main", "insights"], "theme": "customs-tech"},
+        "a2ui": {"surfaces": ["main", "insights"], "theme": "ops-tech"},
         "storage": ["knowledge:memory"],
         "gates": list(REQUIRED_GATES),
     }
@@ -35,9 +35,9 @@ def _manifest(**overrides):
 
 def test_valid_manifest():
     manifest = validate_manifest_mapping(_manifest())
-    assert manifest.id == "customs-ops"
+    assert manifest.id == "ext-integrations"
     assert len(manifest.skills) == 1
-    assert manifest.a2ui.theme == "customs-tech"
+    assert manifest.a2ui.theme == "ops-tech"
     assert manifest.gates == REQUIRED_GATES
 
 
@@ -67,6 +67,20 @@ def test_dangerous_key_nested_in_list():
     data = _manifest()
     data["adapters"] = [{"constructor": "evil"}]
     with pytest.raises(LoopError):
+        validate_manifest_mapping(data)
+
+
+@pytest.mark.parametrize(
+    "adapter",
+    [
+        {"kind": "unknown", "env": "MON_URL", "fallback": "mock"},
+        {"kind": "monitor", "env": "bad-name", "fallback": "mock"},
+        {"kind": "monitor", "env": "MON_URL", "fallback": "error"},
+    ],
+)
+def test_adapter_spec_validation(adapter):
+    data = _manifest(adapters=[adapter])
+    with pytest.raises(ValidationError):
         validate_manifest_mapping(data)
 
 

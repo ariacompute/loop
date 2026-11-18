@@ -57,7 +57,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 uv run pytest -q
-# 期望：327 passed，语句覆盖率 100%
+# 期望：361 passed，语句覆盖率 100%
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -201,7 +201,30 @@ LOOP_AGENTMEM_TOP_K=20              # ≤100
 - `/api/status` 与 `layer_health()["contracts"]["storage"]` 只暴露 `storage.backend` 摘要，
   不含 DSN / Bearer 明文。
 
-## 8. 容器镜像
+## 8. 外部系统集成（可选）
+
+默认不开 socket：四类外部系统（compute / monitor / ticket / notify）的 URL 未配置时，
+`AdapterHub.dispatch()` 返回确定性 mock，不读 Bearer。要接真实系统时：
+
+```bash
+LOOP_EGRESS_ALLOWED_HOSTS=compute.example.com,monitor.example.com  # 必需：裸主机名
+LOOP_ADAPTER_TIMEOUT=5.0
+LOOP_INT_COMPUTE_URL=https://compute.example.com/api
+LOOP_INT_COMPUTE_TOKEN=<compute bearer>        # 仅运行时读取，不写进仓库
+LOOP_INT_MONITOR_URL=https://monitor.example.com/v1
+LOOP_INT_MONITOR_TOKEN=<monitor bearer>
+# ticket / notify 同理
+LOOP_PLUGIN_PACK=integrations                    # 可选：安装样例插件包技能
+```
+
+- 配了任一 `LOOP_INT_*_URL` 却没设 `LOOP_EGRESS_ALLOWED_HOSTS` 会**启动即失败**（fail-closed）。
+- 主机名白名单未命中 → `EGRESS_DENIED`；非法 URL / 空 Bearer → `ADAPTER_CONFIG_INVALID`；
+  401/404/5xx、超时、坏 JSON → `ADAPTER_UNAVAILABLE`，错误消息不回显 URL / token。
+- 样例插件包仅在 `LOOP_PLUGIN_PACK=integrations` 时安装；默认插件注册数不变，e2e 选择器不受影响。
+- 排错：先看 `/api/status` 的 `layers.adapters`（只有 kind 数与白名单主机数，无凭据）；
+  用 `httpx.MockTransport` 的离线测试覆盖成功与全部异常路径。
+
+## 9. 容器镜像
 
 镜像由 `release.yml` 在 GitHub Release 发布（`published`）时构建，多架构
 （`linux/amd64` + `linux/arm64`），同时推送到三处：
@@ -271,7 +294,7 @@ CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查�
 前端构建 + `mwg:scan`（仅提示）与仓库策略检查（凭据不入库、前端零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
-## 9. 排错
+## 10. 排错
 
 ### Keycloak 起不来
 - 检查 `docker info`、镜像是否可拉取（`quay.io`）。

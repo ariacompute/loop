@@ -11,11 +11,11 @@ from loop.plugins.manifest import REQUIRED_GATES
 from loop.plugins.registry import PluginRegistry
 
 
-def _data(plugin_id="customs-ops", skill_id="customs.fault-detect"):
+def _data(plugin_id="ext-integrations", skill_id="ops.fault-detect"):
     return {
         "id": plugin_id,
         "version": "0.1.0",
-        "display_name": "海关",
+        "display_name": "外部系统",
         "required_scopes": ["mcp:read"],
         "skills": [{"id": skill_id, "required_scope": "mcp:read", "entry": "fault/detect.py"}],
         "gates": list(REQUIRED_GATES),
@@ -34,8 +34,8 @@ def _base_card():
 def test_register_discover_merge_and_route(tmp_path):
     registry = PluginRegistry(audit=AuditLog(str(tmp_path / "a.jsonl")))
     plugin = registry.register(_data())
-    assert plugin.id == "customs-ops"
-    assert plugin.skills()[0].plugin_of == "customs-ops"
+    assert plugin.id == "ext-integrations"
+    assert plugin.skills()[0].plugin_of == "ext-integrations"
 
     discovered = registry.discover()
     assert len(discovered) == 1
@@ -43,7 +43,7 @@ def test_register_discover_merge_and_route(tmp_path):
 
     merged = registry.merge_card(_base_card())
     assert len(merged.skills) == 2
-    assert choose_skill(merged, "请做 customs.fault-detect 定界").id == "customs.fault-detect"
+    assert choose_skill(merged, "请做 ops.fault-detect 定界").id == "ops.fault-detect"
     assert choose_skill(merged, "collect metrics").id == "read_metrics"
 
 
@@ -63,15 +63,15 @@ def test_merge_card_rejects_shadowing():
 def test_load_and_unload(tmp_path):
     registry = PluginRegistry(audit=AuditLog(str(tmp_path / "a.jsonl")))
     registry.register(_data())
-    alias = registry.load("customs.fault-detect")
-    assert alias.plugin_of == "customs-ops"
-    registry.unload("customs-ops")
+    alias = registry.load("ops.fault-detect")
+    assert alias.plugin_of == "ext-integrations"
+    registry.unload("ext-integrations")
 
     with pytest.raises(LoopError) as exc:
-        registry.load("customs.fault-detect")
+        registry.load("ops.fault-detect")
     assert exc.value.code == PLUGIN_UNLOADED
     with pytest.raises(LoopError):
-        registry.unload("customs-ops")
+        registry.unload("ext-integrations")
 
 
 def test_register_errors():
@@ -97,7 +97,7 @@ def test_get_all_and_register_manifest_instance():
     manifest = PluginManifest.model_validate(_data())
     registry.register(manifest)
     assert len(registry.all()) == 1
-    assert registry.get("customs-ops").manifest.version == "0.1.0"
+    assert registry.get("ext-integrations").manifest.version == "0.1.0"
 
 
 def test_allowed_scopes_enforced():

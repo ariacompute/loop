@@ -1,4 +1,4 @@
-"""海关智慧运维样例插件包（F0–F7 领域语义，P3）。
+"""外部系统集成样例插件包。
 
 All domain logic is pure/in-memory: it reads no env secrets and touches no
 resources outside the platform SPI. AI adjudication returns a result mapping
@@ -24,30 +24,30 @@ GRAPH = graph
 KNOWLEDGE = knowledge
 ADAPTERS = adapters
 
-MANIFEST_PATH = Path(__file__).resolve().parents[4] / "plugins" / "customs-ops" / "plugin.manifest.json"
+MANIFEST_PATH = Path(__file__).resolve().parents[4] / "plugins" / "ext-integrations" / "plugin.manifest.json"
 
 
 def load_manifest() -> PluginManifest:
     """Load and validate the shipped plugin manifest."""
     if not MANIFEST_PATH.exists():
-        raise LoopError(PLUGIN_INVALID, "customs-ops manifest not found")
+        raise LoopError(PLUGIN_INVALID, "ext-integrations manifest not found")
     import json
 
     return validate_manifest_mapping(json.loads(MANIFEST_PATH.read_text(encoding="utf-8")))
 
 
-def adjudicate(intent: str, *, skill_id: str = "customs.fault-detect") -> AIAnswerEnvelope:
-    """F4 fault localisation: rule-based adjudication mapped to the four elements."""
-    if skill_id == "customs.inspection":
+def adjudicate(intent: str, *, skill_id: str = "ops.fault-detect") -> AIAnswerEnvelope:
+    """Rule-based fault localisation: rule-based adjudication mapped to the four elements."""
+    if skill_id == "ops.inspection":
         result = inspection.judge(intent)
-    elif skill_id == "customs.graph":
+    elif skill_id == "ops.graph":
         result = graph.judge(intent)
     else:
         result = fault.judge(intent)
     return assemble_envelope(
         answer_id=f"ans-{skill_id.replace('.', '-')}",
         result=result,
-        generated_by="plugin:customs-ops",
+        generated_by="plugin:ext-integrations",
     )
 
 
@@ -66,7 +66,7 @@ def install(runtime: Any) -> str:
             runtime.ledger.register_kind(kind)
 
     async def dispatch(skill: Any, intent: str, token: str, events: Any) -> dict[str, Any]:
-        answer = adjudicate(intent, skill_id=getattr(skill, "id", "customs.fault-detect"))
+        answer = adjudicate(intent, skill_id=getattr(skill, "id", "ops.fault-detect"))
         if runtime.answers is not None:
             runtime.answers[answer.answer_id] = answer
         await events.envelope(answer)
@@ -74,7 +74,7 @@ def install(runtime: Any) -> str:
             "envelope": answer.to_dict(),
             "result": {
                 "ok": True,
-                "tool": f"plugin:{getattr(skill, 'id', 'customs')}",
+                "tool": f"plugin:{getattr(skill, 'id', 'integrations')}",
                 "payload": answer.to_dict(),
                 "reason_code": "OK",
                 "message": "",

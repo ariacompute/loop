@@ -80,6 +80,9 @@
 - **可切换存储后端**——`memory`（默认、离线）、`postgres`（以 OAuth `sub` 做行级隔离）与
   `agentmem`（HTTP `/v1` 提供 Knowledge + RAG），由 `LOOP_STORAGE_BACKEND` 选择。插件在
   各模式下使用同一套 SPI；双门判定永不委托给数据库或外部服务。
+- **外部系统集成**——compute / monitor / ticket / notify 四类适配器，带主机名出口白名单与
+  独立 Bearer 凭据；未配置 URL 时返回确定性 mock、零 socket，配置后 fail-closed 且错误红化。
+  用 `LOOP_PLUGIN_PACK=integrations` 启用样例插件包；出站调用不赋予资源权限，双门判定仍在 `mcp.guard`。
 
 <div align="right">
 
@@ -154,7 +157,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test         # pytest：327 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件与双门安全断言
+make test         # pytest：361 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
 make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）

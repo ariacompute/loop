@@ -18,11 +18,14 @@
   `sub` 作为行主体（`SET LOCAL app.subject`）；agentmem 经 HTTP `/v1/knowledge` + `/v1/query`
   访问，使用独立 Bearer。凭据只以环境变量名引用，错误红化且 fail-closed，双门判定仍在
   `mcp.guard`。
+- **外部系统集成**：compute / monitor / ticket / notify 四类适配器，带主机名出口白名单与独立
+  Bearer；未配置 URL 时确定性 mock、零 socket，配置后 fail-closed 且错误红化。样例插件包由
+  `LOOP_PLUGIN_PACK=integrations` 显式启用；出站调用不赋予资源权限。
 - **独立 3D 运维大屏**：`ops-screen/`（Three.js + ECharts）以 `color-scheme: only dark`
   隔离彩色色板；控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）。
 - **新增端点**：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
   `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
-- **验收基线**：**327 用例、语句覆盖率 100%**（3087 条语句，0 缺失）；`make demo` 6 项断言；
+- **验收基线**：**361 用例、语句覆盖率 100%**（3203 条语句，0 缺失）；`make demo` 6 项断言；
   `web/` 与 `ops-screen/` 构建均通过。
 
 ## 本次更新（AG-UI 1.0 + A2UI 1.0）
@@ -36,7 +39,7 @@
 - 官方 `@path` / `@call` 表达式由 core 求值；宿主只保留 payload 上限、危险键、组件名检查与脱敏审计。
 - 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
   浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
-- 测试基线更新为 **327 passed、语句覆盖率 100%**（3087 条语句，0 缺失，含后续平台化）；
+- 测试基线更新为 **361 passed、语句覆盖率 100%**（3203 条语句，0 缺失，含后续平台化）；
   `make demo` 6 项、`make e2e` 13 项断言通过新协议。
 
 ## 一、总览
@@ -229,7 +232,7 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 327 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `uv run pytest -q` | 361 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -246,7 +249,7 @@ docker run --rm -p 8000:8000 \
 交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现为 **327 用例、语句覆盖率 100%**（3087 条语句，0 缺失）：
+Python 测试套件现为 **361 用例、语句覆盖率 100%**（3203 条语句，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一条未松。
 

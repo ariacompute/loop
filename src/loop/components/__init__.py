@@ -1,4 +1,4 @@
-"""Reusable platform components (P1 of the solution).
+"""Reusable platform components.
 
 These are the flow/data skeletons shared by every vertical domain. They depend
 only on contracts and the kernel, never on a specific plugin. Domain semantics
@@ -23,8 +23,12 @@ from .knowledge import KnowledgeLoop
 from .graph import GraphQuery
 from .rag import RagIndex
 from .notify import NotifyHub
+from .adapters import ADAPTER_KINDS, AdapterHub, mock_payload
 
 __all__ = [
+    "ADAPTER_KINDS",
+    "AdapterHub",
+    "mock_payload",
     "BEFORE_DISPATCH",
     "BEFORE_INGEST",
     "BEFORE_REPORT",

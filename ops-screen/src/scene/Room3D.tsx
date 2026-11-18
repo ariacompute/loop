@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { palette, type Situation } from "../theme/customsTech";
+import { palette, type Situation } from "../theme/opsTech";
 
 /** 机柜/GPU/算力/队列三维场景：实例化渲染 + DPR 上限 + 异常节点高亮。 */
 export function Room3D({ situation, reduced }: { situation: Situation; reduced: boolean }) {

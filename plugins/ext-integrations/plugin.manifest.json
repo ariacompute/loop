@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "id": "ext-integrations",
+  "version": "0.1.0",
+  "display_name": "外部系统集成样例包",
+  "capabilities": [
+    "ops.fault-detect",
+    "ops.inspection",
+    "ops.graph",
+    "ops.asset-ledger",
+    "ops.duty"
+  ],
+  "required_scopes": ["mcp:read"],
+  "skills": [
+    { "id": "ops.fault-detect", "required_scope": "mcp:read", "entry": "fault/detect.py" },
+    { "id": "ops.inspection", "required_scope": "mcp:read", "entry": "inspection/run.py" },
+    { "id": "ops.graph", "required_scope": "mcp:read", "entry": "graph/query.py" }
+  ],
+  "adapters": [
+    { "kind": "compute", "env": "LOOP_INT_COMPUTE_URL", "fallback": "mock" },
+    { "kind": "monitor", "env": "LOOP_INT_MONITOR_URL", "fallback": "mock" },
+    { "kind": "ticket", "env": "LOOP_INT_TICKET_URL", "fallback": "mock" },
+    { "kind": "notify", "env": "LOOP_INT_NOTIFY_URL", "fallback": "mock" }
+  ],
+  "a2ui": { "surfaces": ["main", "insights", "answer"], "theme": "ops-tech" },
+  "storage": ["knowledge:memory", "graph:memory"],
+  "gates": ["before_dispatch", "before_report", "before_ingest"]
+}

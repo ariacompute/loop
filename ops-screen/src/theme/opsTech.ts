@@ -1,4 +1,4 @@
-/** customs-tech 彩色白名单色板（与工作台单色令牌隔离）。
+/** ops-tech 彩色白名单色板（与工作台单色令牌隔离）。
  *  独立应用，不受 web/ 的灰阶守卫约束；通过 color-scheme: only dark 强制深色。 */
 export const palette = {
   bg: "#050b1a",
@@ -29,7 +29,7 @@ export const DEMO_SITUATION: Situation = {
   queues: 12,
   alerts: 2,
   businessLines: [
-    { name: "通关查验", health: 98 },
-    { name: "物流分拣", health: 94 },
+    { name: "业务线 A", health: 98 },
+    { name: "业务线 B", health: 94 },
   ],
 };

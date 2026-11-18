@@ -1,4 +1,4 @@
-"""F2: 8 种关系 + 3 场景 Bundle（本体语义，首期可降级为简化影响面）。"""
+"""8 种关系 + 3 场景 Bundle（本体语义，首期可降级为简化影响面）。"""
 
 from __future__ import annotations
 

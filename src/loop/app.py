@@ -131,7 +131,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             "merged": merged.to_dict(),
         }
 
-    # ---- platform: plugins / components / contracts (P0–P3) ----
+    # ---- platform: plugins / components / contracts ----
     @app.get("/api/plugins")
     async def plugins() -> dict[str, Any]:
         if runtime.plugins is None:

@@ -54,11 +54,26 @@ def test_start_stop_tunnel(runtime) -> None:
 def test_mcp_url_and_layer_health(runtime) -> None:
     assert runtime.mcp_url == f"http://127.0.0.1:{runtime.settings.tc_port}/mcp"
     layers = runtime.layer_health()
-    assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp", "contracts", "components", "plugins"}
+    assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp", "contracts", "components", "plugins", "adapters"}
     assert layers["contracts"]["schema_version"] == "1.0"
     assert layers["contracts"]["storage"]["backend"] == "memory"
     assert runtime.storage_backend == "memory"
-    assert layers["plugins"]["registered"] == 0
+    assert runtime.adapters is not None
+    assert "http://" not in str(layers["adapters"]) and "Bearer" not in str(layers["adapters"])
+
+
+def test_plugin_pack_opt_in(monkeypatch) -> None:
+    env = _keycloak_env()
+    monkeypatch.setattr("loop.config.os.environ", env)
+
+    default = Runtime.build(load_settings(env))
+    assert default.plugins is not None
+    assert default.plugins.all() == ()
+    assert default.orchestrator.plugin_dispatch.__module__.endswith("app_platform")
+
+    enabled = Runtime.build(load_settings({**env, "LOOP_PLUGIN_PACK": "integrations"}))
+    assert [p.id for p in enabled.plugins.all()] == ["ext-integrations"]
+    assert enabled.orchestrator.plugin_dispatch.__module__.endswith("integrations")
 
 
 def test_reload_peers(runtime, tmp_path) -> None:

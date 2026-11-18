@@ -1,4 +1,4 @@
-"""Tests for the customs sample plugin pack (P3, F0–F7 领域语义)."""
+"""Tests for the external-systems integration sample plugin pack."""
 
 from __future__ import annotations
 
@@ -9,21 +9,21 @@ import pytest
 from loop.a2a.cards import AgentSkill
 from loop.agui.events import AguiEventAdapter
 from loop.errors import PLUGIN_INVALID, LoopError
-from loop.verticals import customs
-from loop.verticals.customs import adapters, assets, duty, fault, graph, inspection, knowledge
+from loop.verticals import integrations
+from loop.verticals.integrations import adapters, assets, duty, fault, graph, inspection, knowledge
 
 
 def test_manifest_shipped_and_valid():
-    manifest = customs.load_manifest()
-    assert manifest.id == "customs-ops"
-    assert "customs.fault-detect" in {s.id for s in manifest.skills}
+    manifest = integrations.load_manifest()
+    assert manifest.id == "ext-integrations"
+    assert "ops.fault-detect" in {s.id for s in manifest.skills}
     assert manifest.gates == ("before_dispatch", "before_report", "before_ingest")
 
 
 def test_manifest_missing(monkeypatch):
-    monkeypatch.setattr(customs, "MANIFEST_PATH", __import__("pathlib").Path("/nonexistent/x.json"))
+    monkeypatch.setattr(integrations, "MANIFEST_PATH", __import__("pathlib").Path("/nonexistent/x.json"))
     with pytest.raises(LoopError) as exc:
-        customs.load_manifest()
+        integrations.load_manifest()
     assert exc.value.code == PLUGIN_INVALID
 
 
@@ -80,9 +80,9 @@ def test_adapters():
 
 
 def test_adjudicate_all_skill_paths():
-    for skill in ("customs.fault-detect", "customs.inspection", "customs.graph"):
-        answer = customs.adjudicate("显存 OOM abnormal depends_on", skill_id=skill)
-        assert answer.generated_by == "plugin:customs-ops"
+    for skill in ("ops.fault-detect", "ops.inspection", "ops.graph"):
+        answer = integrations.adjudicate("显存 OOM abnormal depends_on", skill_id=skill)
+        assert answer.generated_by == "plugin:ext-integrations"
         assert answer.conclusion.text
 
 
@@ -92,14 +92,14 @@ def test_install(runtime):
     async def emit(event):
         events.append(event)
 
-    plugin_id = customs.install(runtime)
-    assert plugin_id == "customs-ops"
-    assert any(p.id == "customs-ops" for p in runtime.plugins.all())
+    plugin_id = integrations.install(runtime)
+    assert plugin_id == "ext-integrations"
+    assert any(p.id == "ext-integrations" for p in runtime.plugins.all())
     assert "gpu" in runtime.ledger.kinds
-    customs.install(runtime)  # idempotent
+    integrations.install(runtime)  # idempotent
 
     adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
-    skill = AgentSkill(id="customs.fault-detect", name="定界", plugin_of="customs-ops")
+    skill = AgentSkill(id="ops.fault-detect", name="定界", plugin_of="ext-integrations")
     result = asyncio.run(runtime.orchestrator.plugin_dispatch(skill, "GPU OOM", "token", adapter))
     assert result["result"]["ok"] is True
     assert any(getattr(e, "name", "") == "loop:envelope" for e in events)

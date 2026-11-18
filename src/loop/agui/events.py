@@ -279,7 +279,7 @@ class AguiEventAdapter:
             RunErrorEvent(type=EventType.RUN_ERROR, code=code, message=message)
         )
 
-    # ---- Platform helpers (P0–P3): reuse official event族, no new SSE types ----
+    # ---- Platform helpers: reuse official event族, no new SSE types ----
     async def envelope(self, answer: Any) -> None:
         """Emit a four-element answer via a CUSTOM event (reuses official EventType.CUSTOM)."""
         payload = answer.to_dict() if hasattr(answer, "to_dict") else dict(answer)

@@ -95,6 +95,11 @@ semantics are never modified.
   security keyed by the OAuth `sub`) and `agentmem` (HTTP `/v1` for Knowledge + RAG),
   selected with `LOOP_STORAGE_BACKEND`. Plugins use the same SPI in every mode; the
   dual gate is never delegated to the database or the external service.
+- **External system integrations** — compute / monitor / ticket / notify adapters with
+  a hostname egress allowlist and independent Bearer credentials. Unset URLs return a
+  deterministic mock with zero sockets; configured URLs are fail-closed and redacted.
+  Enable the sample pack with `LOOP_PLUGIN_PACK=integrations`; outbound calls never
+  grant resource access (the dual gate stays in `mcp.guard`).
 
 <div align="right">
 
@@ -172,7 +177,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 327 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins and dual-gate assertions
+make test         # pytest: 361 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e          # browser flow: consent → stream → both two-gate denials → revoke (13 assertions)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/

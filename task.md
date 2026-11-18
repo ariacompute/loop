@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 327 passed（语句覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 361 passed（语句覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 13 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -304,8 +304,28 @@
       （`backends` profile）、`Makefile`（`backends-up`）、`migrations/` 同步
 - [x] 测试：新增 `test_contracts_backends`/`test_contracts_postgres`（fake conn/cursor）/
       `test_contracts_agentmem`（`httpx.MockTransport`）、`test_config_storage`；
-      扩 `test_runtime`/`test_agui_runtime`/`test_app_routes`；全量 **327 用例、100% 语句覆盖（3087 语句）**
+      扩 `test_runtime`/`test_agui_runtime`/`test_app_routes`；全量 **361 用例、100% 语句覆盖（3203 语句）**
 - [x] code-explorer 复核：后端切换不绕过双门、不泄露凭据、不破坏 e2e 选择器与默认内存路径
+
+## M18 — 外部系统集成接入（本次）
+
+> 参考本地方案文档接入 compute / monitor / ticket / notify 四类外部系统；默认离线、显式开启、
+> 代码与 tracked 文档统一中性命名；双门不变量与 e2e 选择器契约不变。
+
+- [x] 适配器框架：`components/adapters.py` 四类 `ADAPTER_KINDS` + `AdapterHub`，可注入 `httpx` transport、
+      超时、出口白名单（主机名精确匹配）、错误红化与确定性 mock 降级；新增 `ADAPTER_*`/`EGRESS_DENIED` 错误码
+- [x] 配置与清单：`LOOP_PLUGIN_PACK` / `LOOP_EGRESS_ALLOWED_HOSTS` / `LOOP_ADAPTER_TIMEOUT` 与
+      每类 `LOOP_INT_*_{URL,TOKEN}`；`config._validate` 校验配 URL 必须有白名单；`AdapterSpec` 校验 kind/env/fallback
+- [x] 样例包中性化重命名：垂直包、插件目录、主题文件、测试与 manifest/skill/env/docstring
+      全量改为中性标识（`verticals/integrations/`、`plugins/ext-integrations/`、`opsTech.ts`）；
+      清单补齐 compute 第四类适配器
+- [x] 接线：`runtime.build` 装配 `AdapterHub`（挂 `Runtime.adapters`）、按 `LOOP_PLUGIN_PACK=integrations`
+      显式安装插件；`layer_health()["adapters"]` 只暴露 kind 数与白名单主机数，不含 URL/Bearer
+- [x] 安全复核：出口调用不获资源权限、双门判定仍只在 `mcp.guard`；默认不配 URL 时零 socket、不读 token；
+      code-explorer 全量复核无遗留标识符、import/manifest/plugin_of/主题引用一致、无凭据泄露
+- [x] 测试与交付：`test_adapters.py`（MockTransport 覆盖四类成功 + 401/404/5xx + 超时 + 坏 JSON +
+      出口拒绝 + mock 零 socket）、`test_config_adapters.py`、manifest 校验用例；
+      全量 **361 用例、100% 语句覆盖（3203 语句）**；`.env.example` 与全部 tracked 文档同步中性表述
 
 ## 未做 / 后续可选
 

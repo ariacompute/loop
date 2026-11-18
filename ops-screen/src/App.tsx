@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import * as echarts from "echarts";
 import { Room3D } from "./scene/Room3D";
-import { DEMO_SITUATION, palette, type Situation } from "./theme/customsTech";
+import { DEMO_SITUATION, palette, type Situation } from "./theme/opsTech";
 import { subscribeSituation, type Mode } from "./lib/stream";
 import "./style.css";
 
@@ -55,7 +55,7 @@ export default function App() {
       <header className="screen-header">
         <div>
           <h1>Loop · 运维态势大屏</h1>
-          <p>内核双门 ∧ 授权 · 插件化垂直定制（海关样例）</p>
+          <p>内核双门 ∧ 授权 · 插件化垂直定制（外部系统样例）</p>
         </div>
         <div className="screen-controls">
           <button type="button" onClick={() => setMode(mode === "demo" ? "watch" : "demo")}>
@@ -85,7 +85,7 @@ export default function App() {
           <BusinessLines situation={situation} />
         </div>
       </section>
-      <footer className="screen-footer">customs-tech 彩色白名单 · 与工作台单色令牌隔离 · e2e_encrypted 由内核状态决定</footer>
+      <footer className="screen-footer">ops-tech 彩色白名单 · 与工作台单色令牌隔离 · e2e_encrypted 由内核状态决定</footer>
     </div>
   );
 }

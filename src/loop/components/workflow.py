@@ -1,7 +1,7 @@
 """Task state machine with three non-skippable human-in-the-loop gates (GA-02).
 
 The gates (before dispatch / before report / before ingest) are the platform
-abstraction of the customs solution's three 人工闸口. They cannot be disabled by
+abstraction of the integrations solution's three 人工闸口. They cannot be disabled by
 a plugin: a gate is always evaluated and always recorded.
 """
 

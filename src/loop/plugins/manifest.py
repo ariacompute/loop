@@ -1,4 +1,4 @@
-"""Strict plugin manifest validation (solution §3.1 / P2).
+"""Strict plugin manifest validation.
 
 A manifest is validated at registration time — not run time. Validation enforces:
 - schema/field strictness (extra keys forbidden);
@@ -14,12 +14,16 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+import re
+
 from ..a2ui.catalog import FORBIDDEN_KEYS
+from ..components.adapters import ADAPTER_KINDS
 from ..config import DEFAULT_SCOPES
 from ..errors import PLUGIN_INVALID, LoopError
 from ..components.workflow import GATES
 
 REQUIRED_GATES = GATES  # 三闸口必须全部声明且不可关闭
+_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 class PluginSkill(BaseModel):
@@ -36,6 +40,27 @@ class AdapterSpec(BaseModel):
     kind: str
     env: str = ""
     fallback: str = "mock"
+
+    @field_validator("kind")
+    @classmethod
+    def _kind_allowed(cls, value: str) -> str:
+        if value not in ADAPTER_KINDS:
+            raise ValueError(f"adapter kind must be one of {ADAPTER_KINDS}")
+        return value
+
+    @field_validator("env")
+    @classmethod
+    def _env_name(cls, value: str) -> str:
+        if value and not _ENV_NAME.fullmatch(value):
+            raise ValueError("adapter env must be an uppercase environment variable name")
+        return value
+
+    @field_validator("fallback")
+    @classmethod
+    def _fallback_allowed(cls, value: str) -> str:
+        if value != "mock":
+            raise ValueError("adapter fallback must be mock")
+        return value
 
 
 class A2UISpec(BaseModel):

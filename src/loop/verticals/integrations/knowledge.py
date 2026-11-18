@@ -1,4 +1,4 @@
-"""F5: incident/runbook/SOP/postmortem type 模板（领域语义）。"""
+"""incident/runbook/SOP/postmortem type 模板（领域语义）。"""
 
 from __future__ import annotations
 

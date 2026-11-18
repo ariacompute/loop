@@ -1,4 +1,4 @@
-import { DEMO_SITUATION, type Situation } from "../theme/customsTech";
+import { DEMO_SITUATION, type Situation } from "../theme/opsTech";
 
 /** 态势数据源：优先订阅后端 AG-UI/API；未接线或失败回落确定性 mock。 */
 export type Mode = "demo" | "watch";
@@ -7,7 +7,7 @@ export async function fetchSituation(apiBase: string): Promise<Situation> {
   try {
     const response = await fetch(`${apiBase}/api/status`, { signal: AbortSignal.timeout(1500) });
     if (!response.ok) return DEMO_SITUATION;
-    return DEMO_SITUATION; // 真实字段映射属 P4；P0–P3 用 mock 数据渲染同一管道
+    return DEMO_SITUATION; // 未映射的后端字段暂用 mock 数据渲染同一管道
   } catch {
     return DEMO_SITUATION;
   }

@@ -7,6 +7,6 @@ direction one-way (domain -> platform, never platform -> domain).
 
 from __future__ import annotations
 
-from . import customs
+from . import integrations
 
-__all__ = ["customs"]
+__all__ = ["integrations"]

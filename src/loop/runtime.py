@@ -11,7 +11,7 @@ from pathlib import Path
 from .a2a import AgentCard, Orchestrator, SpecialistAgent, orchestrator_card, specialist_card
 from .a2ui import ALLOWED_COMPONENTS
 from .audit import AuditLog
-from .components import GraphQuery, InspectionService, KnowledgeLoop, Ledger, NotifyHub
+from .components import AdapterHub, GraphQuery, InspectionService, KnowledgeLoop, Ledger, NotifyHub
 from .config import DEFAULT_SCOPES, Settings, load_settings
 from .contracts import AIAnswerEnvelope, StorageBundle
 from .contracts.backends import build_storage
@@ -52,6 +52,7 @@ class Runtime:
     notify: NotifyHub | None = None
     inspections: InspectionService | None = None
     answers: dict[str, AIAnswerEnvelope] | None = None
+    adapters: AdapterHub | None = None
 
     # ---- construction ----
     @classmethod
@@ -117,6 +118,12 @@ class Runtime:
         graph = GraphQuery(storage.graph)
         notify = NotifyHub(storage.notifier, kinds=("slack", "teams", "telegram", "sms", "dingtalk", "wecom"))
         inspections = InspectionService(events=storage.events, audit=audit)
+        from .verticals.integrations.adapters import build_hub
+
+        adapters = build_hub(
+            egress_allowed_hosts=settings.egress_allowed_hosts,
+            timeout=settings.adapter_timeout,
+        )
 
         conductor_card = orchestrator_card()
         orchestrator = Orchestrator(
@@ -151,6 +158,7 @@ class Runtime:
             notify=notify,
             inspections=inspections,
             answers={},
+            adapters=adapters,
         )
 
         # Late-bound hooks avoid an import cycle (app_platform imports Runtime).
@@ -158,6 +166,13 @@ class Runtime:
 
         orchestrator.skill_resolver = lambda intent: resolve_card(runtime)
         orchestrator.plugin_dispatch = dispatch_plugin
+
+        # A plugin pack is opt-in: default runtime keeps the same registry size and
+        # default dispatch, so offline tests and the e2e selector contract are unchanged.
+        if settings.plugin_pack == "integrations":
+            from .verticals.integrations import install as install_integrations
+
+            install_integrations(runtime)
         return runtime
 
     # ---- lifecycle ----
@@ -221,5 +236,10 @@ class Runtime:
             "plugins": {
                 "ok": self.plugins is not None,
                 "registered": len(self.plugins.all()) if self.plugins else 0,
+            },
+            "adapters": {
+                "ok": self.adapters is not None,
+                "kinds": sorted(self.adapters._specs) if self.adapters else [],
+                "egress_hosts": len(self.adapters.egress_allowed_hosts) if self.adapters else 0,
             },
         }

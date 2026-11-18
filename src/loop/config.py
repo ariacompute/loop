@@ -63,6 +63,13 @@ def _parse_scopes(raw: str) -> tuple[str, ...]:
     return scopes
 
 
+def _parse_hosts(raw: str) -> tuple[str, ...]:
+    hosts = tuple(s.strip().lower() for s in raw.replace(",", " ").split() if s)
+    if any(not h or any(c in h for c in ":/@") for h in hosts):
+        raise LoopError(CONFIG_INVALID, "LOOP_EGRESS_ALLOWED_HOSTS entries must be bare hostnames", 500)
+    return hosts
+
+
 @dataclass(frozen=True)
 class Settings:
     # Auth layer
@@ -99,6 +106,11 @@ class Settings:
     # Platform: plugin discovery dir + independent 3D screen port
     plugins_dir: str = "./plugins"
     screen_port: int = 4173
+    plugin_pack: str = ""
+
+    # External system adapters (GC-13): URL/Bearer values stay in env vars; only names here.
+    egress_allowed_hosts: tuple[str, ...] = ()
+    adapter_timeout: float = 5.0
 
     # Storage backends. DSN/token are referenced by ENV VAR NAME only; never stored here.
     storage_backend: str = "memory"
@@ -179,6 +191,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tunnel_token=env.get("LOOP_TUNNEL_TOKEN") or None,
         plugins_dir=env.get("LOOP_PLUGINS_DIR", "./plugins"),
         screen_port=_get_int(env, "LOOP_SCREEN_PORT", 4173),
+        plugin_pack=env.get("LOOP_PLUGIN_PACK", "").strip().lower(),
+        egress_allowed_hosts=_parse_hosts(env.get("LOOP_EGRESS_ALLOWED_HOSTS", "")),
+        adapter_timeout=_get_float(env, "LOOP_ADAPTER_TIMEOUT", 5.0),
         storage_backend=env.get("LOOP_STORAGE_BACKEND", "memory").strip().lower(),
         pg_dsn_env=env.get("LOOP_PG_DSN_ENV", "LOOP_PG_DSN"),
         pg_schema=env.get("LOOP_PG_SCHEMA", "loop"),
@@ -189,11 +204,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         agentmem_top_k=_get_int(env, "LOOP_AGENTMEM_TOP_K", 20),
     )
 
-    _validate(settings)
+    _validate(settings, env)
     return settings
 
 
-def _validate(settings: Settings) -> None:
+def _validate(settings: Settings, env: Mapping[str, str]) -> None:
     ports = {
         "LOOP_API_PORT": settings.api_port,
         "LOOP_WEB_PORT": settings.web_port,
@@ -238,6 +253,21 @@ def _validate(settings: Settings) -> None:
         raise LoopError(CONFIG_INVALID, "LOOP_AGENTMEM_TIMEOUT must be positive", 500)
     if not 1 <= settings.agentmem_top_k <= 100:
         raise LoopError(CONFIG_INVALID, "LOOP_AGENTMEM_TOP_K must be between 1 and 100", 500)
+    if settings.adapter_timeout <= 0:
+        raise LoopError(CONFIG_INVALID, "LOOP_ADAPTER_TIMEOUT must be positive", 500)
+    if settings.plugin_pack not in {"", "integrations"}:
+        raise LoopError(CONFIG_INVALID, f"unknown LOOP_PLUGIN_PACK {settings.plugin_pack!r}", 500)
+
+    # A configured outbound URL without an egress allowlist is a fail-closed startup error.
+    from .components.adapters import ADAPTER_KINDS
+
+    configured = any(env.get(f"LOOP_INT_{kind.upper()}_URL") for kind in ADAPTER_KINDS)
+    if configured and not settings.egress_allowed_hosts:
+        raise LoopError(
+            CONFIG_INVALID,
+            "LOOP_EGRESS_ALLOWED_HOSTS is required when an adapter URL is configured",
+            500,
+        )
 
 
 _DOTENV_LOADED = False

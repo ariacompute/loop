@@ -40,10 +40,10 @@ def test_app_platform_answer_helpers(runtime):
 
 def _manifest():
     return {
-        "id": "customs-ops",
-        "display_name": "海关",
+        "id": "ext-integrations",
+        "display_name": "外部系统",
         "required_scopes": ["mcp:read"],
-        "skills": [{"id": "customs.fault-detect", "required_scope": "mcp:read"}],
+        "skills": [{"id": "ops.fault-detect", "required_scope": "mcp:read"}],
         "gates": list(REQUIRED_GATES),
     }
 
@@ -58,7 +58,7 @@ def test_new_routes_without_session(runtime):
     assert client.get("/api/knowledge/stale").json() == {"stale": []}
     assert client.post("/api/plugins", json=_manifest()).status_code == 401
     assert client.post("/api/assets/import", json={"rows": []}).status_code == 401
-    assert client.post("/api/plugins/customs-ops/unload").status_code == 401
+    assert client.post("/api/plugins/ext-integrations/unload").status_code == 401
     assert "merged" in client.get("/api/cards").json()
 
 
@@ -75,9 +75,9 @@ def test_register_and_unload_plugin_route(runtime):
     invalid = client.post("/api/plugins", json={"id": "", "gates": []})
     assert invalid.status_code in (400, 422)
 
-    unloaded = client.post("/api/plugins/customs-ops/unload")
+    unloaded = client.post("/api/plugins/ext-integrations/unload")
     assert unloaded.json()["status"] == "unloaded"
-    assert client.post("/api/plugins/customs-ops/unload").status_code == 400
+    assert client.post("/api/plugins/ext-integrations/unload").status_code == 400
     assert client.post("/api/plugins/missing/unload").status_code == 400
 
 

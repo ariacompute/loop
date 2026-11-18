@@ -136,3 +136,20 @@ flowchart TB
 → AG-UI `CUSTOM(loop:envelope)` + `CUSTOM(loop:a2ui)` 官方事件下发 → 工作台 `FourElementCard` 渲染 /
 `ops-screen` 彩色大屏订阅态势；闸口节点发 `CUSTOM(loop:gate)` 由 `GateApproval`（原生 `<dialog>`）确认。
 插件访问资源仍只经 `Guard.verify_request` 唯一双门（见 `docs/security.md`）。
+
+## 7. 外部系统集成（adapter）
+
+```
+runtime.build → AdapterHub(egress 白名单, timeout, specs: kind→env 名)
+                   ├─ URL 未配置 → 确定性 mock（零 socket、不读 token）
+                   └─ URL 已配置 → 主机白名单校验 → 独立 Bearer + httpx(可注入 transport)
+                                      → 外部系统（compute / monitor / ticket / notify）
+                                      → 失败/超时/坏 JSON → 红化 LoopError（fail-closed）
+LOOP_PLUGIN_PACK=integrations → verticals/integrations.install(runtime)（可选装配样包技能）
+```
+
+- 框架在 `components/adapters.py`（四类 kind + 出口白名单 + 错误红化 + mock 降级）；领域语义与
+  kind→env 名映射在 `verticals/integrations/adapters.py`（清单 `plugins/ext-integrations/`）。
+- 出口调用是**出站**能力：不获得资源权限、不替代双门；`layer_health()["adapters"]` 只给 kind 数与
+  白名单主机数，不暴露 URL / Bearer。默认未配置 URL 时零网络、零额外开销。
+- `ops-screen/` 的 `theme/opsTech.ts` 是独立彩色白名单色板，与工作台单色守卫隔离（见 §6）。

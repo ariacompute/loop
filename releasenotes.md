@@ -25,13 +25,17 @@ customised by plugins rather than by editing the kernel.
   agentmem is reached over HTTP `/v1/knowledge` + `/v1/query` with an independent
   Bearer. Credentials are referenced by env-var name only; errors are redacted and
   fail-closed. The dual-gate check stays in `mcp.guard`.
+- **External system integrations** — compute / monitor / ticket / notify adapters with a
+  hostname egress allowlist and independent Bearers; unset URLs return a deterministic
+  mock with zero sockets, configured URLs are fail-closed and redacted. Opt-in sample
+  pack via `LOOP_PLUGIN_PACK=integrations`; outbound calls never grant resource access.
 - **Standalone 3D ops screen** — `ops-screen/` (Three.js + ECharts) renders a
   coloured dashboard with `color-scheme: only dark` isolation; the console receives
   `FourElementCard` and `GateApproval` (native `<dialog>`) UI.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards.merged`.
-- **Verification** — 327 tests at 100% statement coverage (3087 statements, 0 missed);
+- **Verification** — 361 tests at 100% statement coverage (3203 statements, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 
 ---
@@ -258,7 +262,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 327 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `uv run pytest -q` | 361 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -277,7 +281,7 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **327 tests at 100% statement coverage** (3087 statements,
+The Python test suite now counts **361 tests at 100% statement coverage** (3203 statements,
 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration and the platform build: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests
