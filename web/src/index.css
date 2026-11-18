@@ -96,6 +96,10 @@
     @apply inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] text-slate-300;
   }
 
+  .chip-warn {
+    @apply border-amber-400/40 bg-amber-400/10 text-amber-300;
+  }
+
   .btn {
     @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan/60 disabled:cursor-not-allowed disabled:opacity-40;
   }
@@ -168,6 +172,17 @@
   }
 
   /* Audit detail: the UA adds a border/padding and a full-bleed centered box to dialog by default */
+  /* Human gate approval dialog: same top-layer treatment as the audit detail dialog */
+  #gate-approval {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+  }
+  #gate-approval::backdrop {
+    background-color: rgba(2, 6, 23, 0.72);
+  }
+
   .audit-dialog {
     border: 0;
     padding: 0;

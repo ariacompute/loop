@@ -54,7 +54,9 @@ def test_start_stop_tunnel(runtime) -> None:
 def test_mcp_url_and_layer_health(runtime) -> None:
     assert runtime.mcp_url == f"http://127.0.0.1:{runtime.settings.tc_port}/mcp"
     layers = runtime.layer_health()
-    assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp"}
+    assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp", "contracts", "components", "plugins"}
+    assert layers["contracts"]["schema_version"] == "1.0"
+    assert layers["plugins"]["registered"] == 0
 
 
 def test_reload_peers(runtime, tmp_path) -> None:

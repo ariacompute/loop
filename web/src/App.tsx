@@ -14,6 +14,8 @@ import { EventLog } from "./components/EventLog";
 import { StatusBar } from "./components/StatusBar";
 import { AuditPage } from "./components/AuditPage";
 import { Toast, ToastNotice } from "./components/Toast";
+import { FourElementCard } from "./components/FourElementCard";
+import { GateApproval } from "./components/GateApproval";
 import { withViewTransition } from "./lib/view-transition";
 
 function useSystemReduceMotion(): boolean {
@@ -51,7 +53,7 @@ export default function App() {
   const reduceMotion = motionOff || systemReduceMotion;
 
   const { status, refresh } = useStatus(4000);
-  const { surfaces, audits, running, error, denied, start, send, updateData, reset, messageCount } = useStream();
+  const { surfaces, audits, running, error, denied, start, send, updateData, reset, messageCount, answer, gate, clearGate } = useStream();
 
   const authenticated = Boolean(status?.auth?.authenticated) && !status?.auth?.revoked;
 
@@ -195,6 +197,7 @@ export default function App() {
               <FlowTimeline status={status} running={running} messageCount={messageCount} lastError={error} />
               <Composer onRun={runIntent} running={running} authenticated={authenticated} error={error} />
               <Canvas surfaces={surfaces} messageCount={messageCount} running={running} onAction={handleAction} onDataChange={updateData} />
+              {answer ? <FourElementCard answer={answer} /> : null}
             </div>
 
             <div className="flex flex-col gap-3">
@@ -227,6 +230,7 @@ export default function App() {
         }}
       />
 
+      <GateApproval gate={gate} onApprove={clearGate} />
       <Toast notice={notice} />
     </div>
   );

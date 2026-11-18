@@ -290,3 +290,37 @@ README 直接引用；`make clean` 不删除这些快照。
   WebKit / Firefox 依赖人工回归。
 - 前端渲染检查（Impeccable）的渲染扫描需要本机 Chromium；无浏览器时自动降级为仅源码扫描，
   Playwright 缓存或系统 Chrome 会被自动探测复用。
+
+## 10. 平台化扩展契约（P0–P3）
+
+> 用户已授权「全面放宽」原硬约束（引入新依赖、彩色大屏、更新 AGENTS.md）；
+> 本轮只实现 P0–P3，P4 的 PostgreSQL/OKF+Git/graphrag 生产后端不在范围。
+
+### 10.1 内核契约
+- 四要素 `AIAnswerEnvelope`：`conclusion` / `reasoning_chain` / `evidence` / `confidence`，
+  严格 schema（extra forbid），`confidence < 0.6` 或 `degraded=true` → 强制人工闸口且禁止报告定稿；
+  来源字段 `generated` / `generated_by` / `degraded`。
+- 存储 SPI：`KnowledgeStore` / `GraphStore` / `EventSource` / `Notifier` 协议 + 内存实现
+  （`MemoryStorage`），P4 可替换为生产后端而不改插件。
+- 双门不变量不变：`Guard.verify_request` 仍是唯一判定点；插件 dispatch 不读凭据、不自建资源访问。
+
+### 10.2 通用组件
+workflow（任务状态机 + 派单前/报告前/入库前三闸口，不可跳过）、envelope 组装、ledger 资源台账、
+report（Word/PDF 导出，仅闸口通过后）、inspection（模板/快照/对比/异常转事件）、knowledge 闭环、
+graph 查询、rag 检索骨架、notify 分发。
+
+### 10.3 插件契约
+- manifest 严格校验：scope 只能申请平台白名单（默认 `mcp:read`）、禁止危险键
+  （`__proto__`/`constructor`/`prototype`/`__class__`/`__dict__`）、三闸口必须声明且不可关闭。
+- 生命周期：注册 → 发现（合并进 AgentCard，`plugin_of` 标识来源）→ 惰性加载 → 隔离 → 卸载；
+  卸载后 capability 立即失效，未声明 skill 仍返回 `CAPABILITY_DENIED`。
+- 插件技能合并后的 Card 参与编排器 `choose_skill`；`a2a:invoke` 仍不是可申请 scope。
+
+### 10.4 新增验收
+- 平台事件复用官方 AG-UI 族：`CUSTOM(loop:envelope)` / `CUSTOM(loop:gate)`，不新增自定义 SSE 类型。
+- 新增端点：`/api/plugins`（GET/POST）、`/api/plugins/{id}/unload`、`/api/assets`、`/api/assets/import`、
+  `/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、
+  `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
+- 海关样例插件包 `plugins/customs-ops/` + `src/loop/verticals/customs/`，`install(runtime)` 装配后
+  可跑通 F0–F7 闭环；独立彩色 3D 大屏 `ops-screen/` 构建通过。
+- 全量测试（原 173 + 平台新增）语句覆盖率 100%；`web/` e2e 选择器契约保持不变。

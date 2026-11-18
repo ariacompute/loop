@@ -1,0 +1,13 @@
+{
+  "name": "loop-customs-ops",
+  "version": "0.1.0",
+  "endpoint": "tc://customs-ops",
+  "capabilities": ["a2a", "a2ui", "customs"],
+  "required_scopes": ["mcp:read"],
+  "skills": [
+    { "id": "customs.fault-detect", "name": "故障定界", "required_scope": "mcp:read", "plugin_of": "customs-ops" },
+    { "id": "customs.inspection", "name": "智能巡检", "required_scope": "mcp:read", "plugin_of": "customs-ops" },
+    { "id": "customs.graph", "name": "关系图谱", "required_scope": "mcp:read", "plugin_of": "customs-ops" }
+  ],
+  "plugin_of": "customs-ops@0.1.0"
+}

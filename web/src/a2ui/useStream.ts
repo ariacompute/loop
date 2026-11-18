@@ -3,7 +3,16 @@ import type { SurfaceModel } from "@a2ui/web_core/v1_0";
 import type { ReactCatalogComponent } from "@a2ui/react";
 import { AuditRecord } from "../api/client";
 import { createAguiClient } from "../agui/client";
-import { a2uiMessages, auditRecords, eventError, isDoneEvent } from "../agui/events";
+import {
+  a2uiMessages,
+  answerEnvelope,
+  auditRecords,
+  eventError,
+  gateDecision,
+  isDoneEvent,
+  type AnswerEnvelope,
+  type GateDecision,
+} from "../agui/events";
 import { createProcessor } from "./catalog";
 
 export type SurfaceView = SurfaceModel<ReactCatalogComponent>;
@@ -15,6 +24,9 @@ export interface StreamState {
   error: string | null;
   denied: boolean;
   messageCount: number;
+  answer: AnswerEnvelope | null;
+  gate: GateDecision | null;
+  clearGate: () => void;
   start: (intent: string) => void;
   send: (
     action: string,
@@ -38,6 +50,8 @@ export function useStream(): StreamState {
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
+  const [answer, setAnswer] = useState<AnswerEnvelope | null>(null);
+  const [gate, setGate] = useState<GateDecision | null>(null);
 
   const syncSurfaces = useCallback(() => {
     const processor = processorRef.current;
@@ -55,6 +69,8 @@ export function useStream(): StreamState {
     setError(null);
     setDenied(false);
     setMessageCount(0);
+    setAnswer(null);
+    setGate(null);
     agentRef.current.messages = [];
   }, []);
 
@@ -67,6 +83,7 @@ export function useStream(): StreamState {
       setRunning(true);
       setError(null);
       setDenied(false);
+      setGate(null);
 
       const processor = createProcessor((action) => {
         void run("UI action", {
@@ -91,6 +108,10 @@ export function useStream(): StreamState {
               setError(`A2UI validation failed: ${(reason as Error).message}`);
             }
           }
+          const envelope = answerEnvelope(event);
+          if (envelope) setAnswer(envelope);
+          const gateEvent = gateDecision(event);
+          if (gateEvent) setGate(gateEvent);
           const records = auditRecords(event);
           if (records.length) {
             setAudits((current) => [...current, ...records].slice(-120));
@@ -159,11 +180,14 @@ export function useStream(): StreamState {
       error,
       denied,
       messageCount,
+      answer,
+      gate,
+      clearGate: () => setGate(null),
       start,
       send,
       updateData,
       reset,
     }),
-    [surfaces, audits, running, error, denied, messageCount, start, send, updateData, reset],
+    [surfaces, audits, running, error, denied, messageCount, answer, gate, start, send, updateData, reset],
   );
 }

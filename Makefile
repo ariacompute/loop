@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
 
-.PHONY: help setup sync web-install web-guidance tailcat up demo e2e screenshots test build down clean impeccable
+.PHONY: help setup sync web-install web-guidance screen-install tailcat up demo e2e screenshots test build screen-build down clean impeccable
 
 help:
 	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
@@ -14,18 +14,22 @@ help:
 	@echo "  make e2e     Playwright browser end-to-end verification"
 	@echo "  make screenshots  auto-capture console states as PNG into screenshots/en + zh"
 	@echo "  make test    pytest unit and integration tests"
-	@echo "  make build   build front-end assets"
+	@echo "  make build   build console front-end assets"
+	@echo "  make screen-build  build the independent coloured 3D ops-screen"
 	@echo "  make down    stop and clean up processes/containers"
 	@echo "  make clean   stop and remove generated artifacts"
 	@echo "  make impeccable [URL]  Impeccable front-end rendering check (pass a dev URL for the render pass)"
 
-setup: sync web-install tailcat
+setup: sync web-install screen-install tailcat
 
 sync:
 	$(UV) sync --extra dev
 
 web-install:
 	cd web && npm install --no-audit --no-fund --loglevel=error
+
+screen-install:
+	cd ops-screen && npm install --no-audit --no-fund --loglevel=error
 
 web-guidance: web-install
 	bash scripts/mwg-bootstrap.sh
@@ -51,11 +55,14 @@ test:
 build:
 	cd web && npm run build
 
+screen-build:
+	cd ops-screen && npm run build
+
 down:
 	bash scripts/stop-demo.sh
 
 clean: down
-	rm -rf web/dist .mwg artifacts/audit.jsonl artifacts/*.png
+	rm -rf web/dist ops-screen/dist .mwg artifacts/audit.jsonl artifacts/*.png
 
 impeccable:
 	bash scripts/impeccable.sh $(URL)

@@ -1,5 +1,26 @@
 # Loop 发布说明
 
+## 本次更新（平台化）
+
+`loop` 从端到端安全 PoC 升级为「**稳定内核 + 通用组件 + 领域插件**」三层平台。
+双门不变量与 AG-UI / A2UI 官方协议栈保持不变，垂直领域改为通过插件定制，不再修改内核。
+
+- **四要素契约**：`AIAnswerEnvelope`（结论 / 推理链 / 证据 / 置信度）成为全平台 AI 输出
+  单一形态；低置信度（`<0.6`）或 `degraded=true` 强制人工闸口并禁止定稿。
+- **13 项通用组件**：`src/loop/components/` —— 三闸口 HITL、台账、报告（Word/PDF）、
+  巡检、知识、图谱、RAG、通知、四要素组装。
+- **插件框架**：`src/loop/plugins/` —— 严格清单校验（scope 白名单 / 危险键 / 闸口不可关）、
+  注册/发现/加载/隔离/卸载生命周期、AgentCard 技能合并（`plugin_of`）。所有资源访问仍只经
+  唯一 `Guard.verify_request(...)`，未声明技能返回 `CAPABILITY_DENIED`。
+- **样例插件包**：`plugins/` + `src/loop/verticals/` 演示领域定制（经 `install(runtime)` 装配），
+  内存存储 + mock 外部系统适配器。生产后端（PostgreSQL/OKF+Git/graphrag）按范围不纳入。
+- **独立 3D 运维大屏**：`ops-screen/`（Three.js + ECharts）以 `color-scheme: only dark`
+  隔离彩色色板；控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）。
+- **新增端点**：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
+  `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
+- **验收基线**：**277 用例、语句覆盖率 100%**（2782 条语句，0 缺失）；`make demo` 6 项断言；
+  `web/` 与 `ops-screen/` 构建均通过。
+
 ## 本次更新（AG-UI 1.0 + A2UI 1.0）
 
 - 传输层全量切换到 **AG-UI 1.0 官方 runtime**：`RunAgentInput`、run/steps/text/tool/state/
@@ -11,7 +32,7 @@
 - 官方 `@path` / `@call` 表达式由 core 求值；宿主只保留 payload 上限、危险键、组件名检查与脱敏审计。
 - 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
   浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
-- 测试基线更新为 **173 passed、语句覆盖率 100%**（1749 条语句，0 缺失）；
+- 测试基线更新为 **277 passed、语句覆盖率 100%**（2782 条语句，0 缺失，含后续平台化）；
   `make demo` 6 项、`make e2e` 13 项断言通过新协议。
 
 ## 一、总览
@@ -204,11 +225,11 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 173 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 基线） |
+| 单元 + 集成 | `uv run pytest -q` | 277 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
-| 构建 | `make build` | 类型检查 + 打包通过 |
+| 构建 | `make build` && `make screen-build` | 控制台 + 运维大屏类型检查与打包均通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
 | 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs） |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'a2ui.core' src/loop/a2ui`、`grep -rq 'ag_ui' src/loop/agui` | 无越界文件、无注入面、官方协议锚点存在 |
@@ -221,9 +242,9 @@ docker run --rm -p 8000:8000 \
 交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现为 **173 用例、语句覆盖率 100%**（1749 条语句，0 缺失）：
-AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界与双门断言齐备，
-双门安全断言一条未松。
+Python 测试套件现为 **277 用例、语句覆盖率 100%**（2782 条语句，0 缺失）：
+AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
+样例插件包断言齐备，双门安全断言一条未松。
 
 另有一次浏览器实测（Chrome 157 经 CDP）覆盖：同意授权、发起编排、通知浮层弹出与
 自动关闭、审计页 `aria-current`、原生详情对话框打开与 `Esc` 关闭，控制台无报错。
@@ -249,3 +270,7 @@ AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界与双
   Playwright 缓存或系统 Chrome 会被自动探测复用。
 - A2UI / AG-UI 均为版本固定的 1.0 官方包；旧的 v0.9 自实现 wire 内核与渲染器已移除，
   arm64 镜像仍未在原生机器上冒烟。
+- 平台只用内存存储与 mock 适配器；生产后端（PostgreSQL/RLS、OKF+Git、
+  graphrag）与真实 INT-01~04 对接不在本次范围。
+- `ops-screen/` 彩色 3D 大屏为独立构建，不进入容器镜像，使用独立端口
+  （`LOOP_SCREEN_PORT`，默认 4173）。

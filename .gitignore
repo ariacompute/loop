@@ -20,6 +20,7 @@ build/
 # ---- node ----
 node_modules/
 web/dist/
+ops-screen/dist/
 npm-debug.log*
 
 # ---- binaries / generated ----

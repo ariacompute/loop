@@ -262,6 +262,31 @@
 91. [x] 文档同步：`AGENTS.md` / `requirements.md` / `docs/runbook.md` / `README*.md`
     与发布说明补充自动截图用法与产物路径
 
+## M16 — 平台化 P0–P3（本次）
+
+> 用户确认：实现范围 P0–P3（PoC 版，无数据库）；硬约束「全面放宽」；验收维持 100% 语句覆盖。
+
+- [x] P0 内核契约：`src/loop/contracts/answer.py` 四要素 `AIAnswerEnvelope`（含置信度/降级闸口）、
+      `storage.py` 内存 SPI；新增 `PLUGIN_*`/`GATE_*`/`ENVELOPE_*` 等错误码
+- [x] P1 通用组件：`src/loop/components/` 三闸口 workflow + envelope/ledger/report/inspection/
+      knowledge/graph/rag/notify（13 项通用能力骨架）
+- [x] P2 插件框架：`src/loop/plugins/` manifest 严格校验（scope/危险键/三闸口）、生命周期、
+      Registry 与 AgentCard 技能合并；`a2a/cards.py` 增 `plugin_of`，`choose_skill` 支持插件技能
+- [x] 接线：config（`LOOP_PLUGINS_DIR`/`LOOP_SCREEN_PORT`）、runtime 装配 + `layer_health` 三新维度、
+      app 新端点 + `app_platform` 助手、agui `envelope`/`gate` 辅助、a2ui `four_element` surface；
+      code-explorer 复核无双门绕过、无凭据外泄、无 import cycle，并补上插件技能实际路由
+- [x] P3 海关样例插件包：`plugins/customs-ops/`（manifest + agent-card）、
+      `src/loop/verticals/customs/`（F0–F7 领域语义 + `install(runtime)`）
+- [x] 前端：`web/` 增 `FourElementCard`、`GateApproval`（原生 `<dialog>`）、AG-UI envelope/gate 事件处理；
+      独立彩色 3D 大屏 `ops-screen/`（Three.js + ECharts，`color-scheme: only dark` 隔离）
+- [x] 依赖与文档：新增 `openpyxl`/`python-docx`/`reportlab`；`.env.example`、`Makefile`、
+      `AGENTS.md`、`requirements.md`、`docs/architecture.md`、`.gitignore` 同步
+- [x] 验收：全量 pytest 语句覆盖率 100%；`web/` 与 `ops-screen/` 构建通过；mwg legacy-scan 0 findings
+
+### 未纳入（属 P4）
+- [ ] PostgreSQL/RLS、OKF+Git、graphrag 生产后端替换内存 SPI
+- [ ] 网关 / ITSM / 监控真实 INT-01~04 对接（当前 mock adapter）
+
 ## 未做 / 后续可选
 
 - [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位

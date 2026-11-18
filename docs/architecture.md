@@ -92,3 +92,25 @@ flowchart TB
   但本 PoC 只需要 Agent Card / Task 语义；实现保持可测试与零魔法。
 - **dev 授权模式**：让离线环境也能跑通「签发→验签→scope→撤销」，
   且不改变任何校验逻辑。
+
+## 6. 平台三层（P0–P3）
+
+```
+领域插件 (verticals/customs)  →  通用组件 (components)  →  内核 (contracts + oauth/tailcat/a2a/agui/a2ui + mcp.guard)
+                                       ↓
+                          内存 SPI (contracts/storage) ← P4 可替换为 PG/OKF+Git/graphrag
+```
+
+| 新增包 | 职责 | 边界 |
+| --- | --- | --- |
+| `contracts/answer.py` | 四要素 `AIAnswerEnvelope`，低置信度强制闸口、降级禁止定稿 | 严格 schema，所有层只读 |
+| `contracts/storage.py` | Knowledge/Graph/Event/Notify SPI + 内存实现 | P4 替换后端不改插件 |
+| `components/workflow.py` | 任务状态机 + 三闸口 HITL（派单前/报告前/入库前，不可跳过） | 闸口只经状态机 |
+| `components/{ledger,report,inspection,knowledge,graph,rag,notify,envelope}.py` | 通用流程/数据骨架 | 领域语义由插件注入 |
+| `plugins/{manifest,registry,lifecycle}.py` | 清单严格校验、AgentCard 技能合并、生命周期 | scope 白名单 + 危险键 + 三闸口不可关 |
+| `verticals/customs/` | 海关 F0–F7 领域语义；`install(runtime)` 装配 | 插件只经 SPI 访问资源 |
+
+数据流增补：用户意图 → 编排器读**插件合并后的 Card** → 命中 plugin skill → `plugin_dispatch` 产出四要素
+→ AG-UI `CUSTOM(loop:envelope)` + `CUSTOM(loop:a2ui)` 官方事件下发 → 工作台 `FourElementCard` 渲染 /
+`ops-screen` 彩色大屏订阅态势；闸口节点发 `CUSTOM(loop:gate)` 由 `GateApproval`（原生 `<dialog>`）确认。
+插件访问资源仍只经 `Guard.verify_request` 唯一双门（见 `docs/security.md`）。

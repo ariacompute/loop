@@ -123,11 +123,94 @@ def create_api_app(runtime: Runtime) -> FastAPI:
 
     @app.get("/api/cards")
     async def cards() -> dict[str, Any]:
+        merged = runtime.plugins.merge_card(runtime.orchestrator_card) if runtime.plugins else runtime.orchestrator_card
         return {
             "orchestrator": runtime.orchestrator_card.to_dict(),
             "specialist": specialist_card().to_dict(),
             "peer_orchestrator": orchestrator_card().to_dict(),
+            "merged": merged.to_dict(),
         }
+
+    # ---- platform: plugins / components / contracts (P0–P3) ----
+    @app.get("/api/plugins")
+    async def plugins() -> dict[str, Any]:
+        if runtime.plugins is None:
+            return {"plugins": []}
+        return {"plugins": [p.manifest.model_dump(mode="json") for p in runtime.plugins.all()]}
+
+    @app.post("/api/plugins")
+    async def register_plugin(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
+        try:
+            body = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail={"code": "PLUGIN_INVALID", "message": "invalid JSON"}) from exc
+        if runtime.plugins is None:
+            raise HTTPException(status_code=503, detail={"code": "PLUGIN_NOT_FOUND", "message": "plugin registry unavailable"})
+        try:
+            plugin = runtime.plugins.register(body)
+        except LoopError as exc:
+            raise HTTPException(status_code=exc.http_status, detail=exc.to_payload()) from exc
+        runtime.audit.record("plugin", "register", "allow", plugin.id, "OK")
+        return {"id": plugin.id, "status": "registered"}
+
+    @app.post("/api/plugins/{plugin_id}/unload")
+    async def unload_plugin(plugin_id: str, request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
+        if runtime.plugins is None:
+            raise HTTPException(status_code=503, detail={"code": "PLUGIN_NOT_FOUND", "message": "plugin registry unavailable"})
+        try:
+            runtime.plugins.unload(plugin_id)
+        except LoopError as exc:
+            raise HTTPException(status_code=exc.http_status, detail=exc.to_payload()) from exc
+        return {"id": plugin_id, "status": "unloaded"}
+
+    @app.get("/api/assets")
+    async def assets(kind: str = "") -> dict[str, Any]:
+        if runtime.ledger is None:
+            return {"assets": []}
+        return {"assets": [a.to_dict() for a in runtime.ledger.list(kind)]}
+
+    @app.post("/api/assets/import")
+    async def import_assets(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
+        if runtime.ledger is None:
+            raise HTTPException(status_code=503, detail={"code": "LEDGER_INVALID", "message": "ledger unavailable"})
+        try:
+            body = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail={"code": "LEDGER_INVALID", "message": "invalid JSON"}) from exc
+        rows = body.get("rows", []) if isinstance(body, dict) else []
+        return runtime.ledger.import_rows(rows)
+
+    @app.get("/api/inspection/templates")
+    async def inspection_templates() -> dict[str, Any]:
+        from .app_platform import inspection_service
+
+        service = inspection_service(runtime)
+        return {"templates": [t.__dict__ for t in service.templates()]}
+
+    @app.get("/api/knowledge/stale")
+    async def knowledge_stale() -> dict[str, Any]:
+        if runtime.knowledge is None:
+            return {"stale": []}
+        return {"stale": [d.__dict__ for d in runtime.knowledge.stale()]}
+
+    @app.get("/api/graph/query")
+    async def graph_query(source: str, relation: str = "") -> dict[str, Any]:
+        if runtime.graph is None:
+            return {"edges": []}
+        edges = runtime.graph.query(source, relation)
+        return {"edges": [{"source": e.source, "relation": e.relation, "target": e.target} for e in edges]}
+
+    @app.get("/api/ai-answers/{answer_id}")
+    async def ai_answer(answer_id: str) -> dict[str, Any]:
+        from .app_platform import get_answer
+
+        answer = get_answer(runtime, answer_id)
+        if answer is None:
+            raise HTTPException(status_code=404, detail={"code": "ENVELOPE_INVALID", "message": "answer not found"})
+        return answer.to_dict()
 
     # ---- auth ----
     @app.get("/login")

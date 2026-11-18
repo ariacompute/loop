@@ -3,7 +3,7 @@
 
 # loop
 
-**Agent OAuth + tailcat + A2A + A2UI — the end-to-end agent security framework.**
+**Agent OAuth + tailcat + A2A + AG-UI + A2UI — an end-to-end agent security framework and pluggable platform.**
 
 **English** · [简体中文](./README_cn.md) · [Releases][releases] · [Issues][issues]
 
@@ -35,9 +35,9 @@
 
 </details>
 
-`loop` connects four layers — authorization (Agent OAuth), network (tailcat),
-orchestration (A2A) and presentation (A2UI) — into one observable interaction loop,
-and proves a single security invariant:
+`loop` connects five layers — authorization (Agent OAuth), network (tailcat),
+orchestration (A2A), transport (AG-UI 1.0) and presentation (A2UI 1.0) — into one
+observable interaction loop, and proves a single security invariant:
 
 > A resource is reachable only when the **network gate** (peer key in the tailcat
 > `--allow` allowlist) **AND** the **authorization gate** (valid, unrevoked token with
@@ -72,6 +72,27 @@ and proves a single security invariant:
   back to an in-process dev issuer and an insecure loopback tunnel, but only when
   explicitly enabled (`LOOP_AUTH_MODE=dev`, `LOOP_ALLOW_INSECURE_TUNNEL=1`). The
   downgrade is surfaced in `/api/status` and the security semantics are never relaxed.
+
+`loop` also provides a **stable kernel + reusable components + domain plugins** platform:
+`src/loop/contracts/` (four-element envelope + in-memory storage SPI),
+`src/loop/components/` (13 reusable capabilities), `src/loop/plugins/` (manifest
+validation, lifecycle, AgentCard skill merging) and `ops-screen/` (standalone coloured
+3D dashboard). Vertical domains are customised by plugins; the kernel's security
+semantics are never modified.
+
+- **Four elements everywhere** — every AI result carries conclusion, reasoning chain,
+  evidence and confidence. Low confidence (`<0.6`) or degraded output forces a human
+  gate and cannot be finalised.
+- **Three mandatory gates** — before dispatch, before report, before ingest, enforced
+  by the workflow state machine; a plugin cannot disable them.
+- **Plugins never bypass the dual gate** — all resource access still goes through the
+  single `Guard.verify_request(...)`; plugin skills are declared in the Agent Card
+  (`plugin_of`) and unknown skills return `CAPABILITY_DENIED`.
+- **Standalone ops screen** — `make screen-build` builds `ops-screen/`; its colour
+  palette is isolated with `color-scheme: only dark` and does not touch the console's
+  monochrome design tokens.
+- **In-memory storage SPI** — knowledge/graph/event/notify are in-process for the PoC;
+  a later phase can swap in PostgreSQL/OKF+Git/graphrag without changing plugin code.
 
 <div align="right">
 
@@ -116,10 +137,11 @@ Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node ≥20.19, an
 optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 
 ```bash
-make setup  # uv sync, npm install, prepare allowlist/PSK, build/probe tailcat
-make up     # Keycloak (optional) → backend (API + MCP + tunnel) → frontend
-make build  # tsc --noEmit && vite build (frontend only)
-make down   # stop backend, frontend and Keycloak; remove PID files under artifacts/
+make setup         # uv sync, npm install (console + ops-screen), allowlist/PSK, tailcat
+make up            # Keycloak (optional) → backend (API + MCP + tunnel) → console frontend
+make build         # console: tsc --noEmit && vite build
+make screen-build  # ops-screen: tsc --noEmit && vite build (standalone 3D dashboard)
+make down          # stop backend, frontend and Keycloak; remove PID files under artifacts/
 ```
 
 Run `make down` before starting again, or if ports 8000 / 5173 are already occupied:
@@ -147,7 +169,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 173 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0 and dual-gate assertions
+make test         # pytest: 277 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0, platform plugins and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e          # browser flow: consent → stream → both two-gate denials → revoke (13 assertions)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/

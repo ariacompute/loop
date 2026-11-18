@@ -11,9 +11,13 @@ from pathlib import Path
 from .a2a import AgentCard, Orchestrator, SpecialistAgent, orchestrator_card, specialist_card
 from .a2ui import ALLOWED_COMPONENTS
 from .audit import AuditLog
-from .config import Settings, load_settings
+from .components import GraphQuery, InspectionService, KnowledgeLoop, Ledger, NotifyHub
+from .contracts import AIAnswerEnvelope
+from .config import DEFAULT_SCOPES, Settings, load_settings
+from .contracts import MemoryStorage
 from .mcp import Guard, new_tunnel_token
 from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
+from .plugins import PluginRegistry
 from .session import PendingStore, SessionStore
 from .tailcat import TailcatTunnel, TunnelSpec, load_allowed_peers, locate
 
@@ -37,6 +41,16 @@ class Runtime:
     tunnel_token: str
     allowed_peers: list[str]
     started_at: float
+
+    # Platform (P0–P3): contracts + components + plugin registry
+    storage: MemoryStorage | None = None
+    plugins: PluginRegistry | None = None
+    ledger: Ledger | None = None
+    knowledge: KnowledgeLoop | None = None
+    graph: GraphQuery | None = None
+    notify: NotifyHub | None = None
+    inspections: InspectionService | None = None
+    answers: dict[str, AIAnswerEnvelope] | None = None
 
     # ---- construction ----
     @classmethod
@@ -92,6 +106,17 @@ class Runtime:
             peer_key=settings.agent_peer_key,
             tunnel_token=tunnel_token,
         )
+        storage = MemoryStorage()
+        plugin_registry = PluginRegistry(
+            allowed_scopes=frozenset(DEFAULT_SCOPES),
+            audit=audit,
+        )
+        ledger = Ledger(kinds=("compute", "network", "storage", "security", "business", "gpu", "rack", "queue"), audit=audit)
+        knowledge = KnowledgeLoop(storage.knowledge)
+        graph = GraphQuery(storage.graph)
+        notify = NotifyHub(storage.notifier, kinds=("slack", "teams", "telegram", "sms", "dingtalk", "wecom"))
+        inspections = InspectionService(events=storage.events, audit=audit)
+
         conductor_card = orchestrator_card()
         orchestrator = Orchestrator(
             card=conductor_card,
@@ -100,7 +125,7 @@ class Runtime:
             audit=audit,
         )
 
-        return cls(
+        runtime = cls(
             settings=settings,
             audit=audit,
             verifier=verifier,
@@ -116,7 +141,22 @@ class Runtime:
             tunnel_token=tunnel_token,
             allowed_peers=peers,
             started_at=time.time(),
+            storage=storage,
+            plugins=plugin_registry,
+            ledger=ledger,
+            knowledge=knowledge,
+            graph=graph,
+            notify=notify,
+            inspections=inspections,
+            answers={},
         )
+
+        # Late-bound hooks avoid an import cycle (app_platform imports Runtime).
+        from .app_platform import dispatch_plugin, resolve_card
+
+        orchestrator.skill_resolver = lambda intent: resolve_card(runtime)
+        orchestrator.plugin_dispatch = dispatch_plugin
+        return runtime
 
     # ---- lifecycle ----
     def start_tunnel(self) -> str:
@@ -166,5 +206,17 @@ class Runtime:
                 "ok": True,
                 "allowed_peers": len(self.guard.allowed_peers),
                 "required_scope": self.settings.required_scope,
+            },
+            "contracts": {
+                "ok": self.storage is not None,
+                "schema_version": "1.0",
+            },
+            "components": {
+                "ok": all(x is not None for x in (self.ledger, self.knowledge, self.graph, self.notify)),
+                "names": ["workflow", "envelope", "ledger", "report", "inspection", "knowledge", "graph", "rag", "notify"],
+            },
+            "plugins": {
+                "ok": self.plugins is not None,
+                "registered": len(self.plugins.all()) if self.plugins else 0,
             },
         }

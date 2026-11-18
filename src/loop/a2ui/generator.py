@@ -218,3 +218,56 @@ def mcp_tool_surface(name: str, summary: str) -> list[dict[str, Any]]:
             data_model={"tool": {"name": name}},
         )
     ]
+
+
+def four_element(answer: Any) -> list[dict[str, Any]]:
+    """Render the four-element envelope onto an A2UI surface using official components.
+
+    Conclusion / reasoning chain / evidence / confidence are text nodes only —
+    no HTML, no eval — so the rendering stays inside the host boundary.
+    """
+    data = answer.to_dict() if hasattr(answer, "to_dict") else dict(answer)
+    conclusion = data.get("conclusion", {})
+    confidence = float(data.get("confidence", 0.0))
+    degraded = bool(data.get("degraded", False))
+    generated = bool(data.get("generated", True))
+    badge = "AI 生成" if generated else "人工"
+    if degraded:
+        badge += " · 降级"
+
+    root = Card(
+        id="root",
+        child=Column(
+            children=[
+                Text(id="fe_badge", text=badge, variant="caption"),
+                Text(
+                    id="fe_conclusion",
+                    text=FunctionCall(
+                        call="formatString", args={"value": DataBinding(path="/answer/conclusion/text")}
+                    ),
+                    variant="body",
+                ),
+                Text(
+                    id="fe_confidence",
+                    text=FunctionCall(
+                        call="formatString", args={"value": DataBinding(path="/answer/confidence")}
+                    ),
+                    variant="caption",
+                ),
+                Divider(id="fe_divider"),
+                List(
+                    id="fe_reasoning_list",
+                    children=DynamicChildList(
+                        path="/answer/reasoning_chain", template=Text(text=DataBinding(path="claim"))
+                    ),
+                ),
+                List(
+                    id="fe_evidence_list",
+                    children=DynamicChildList(
+                        path="/answer/evidence", template=Text(text=DataBinding(path="ref"))
+                    ),
+                ),
+            ]
+        ),
+    )
+    return [_create_surface("answer", root=root, data_model={"answer": data})]

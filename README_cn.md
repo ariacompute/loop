@@ -3,7 +3,7 @@
 
 # loop
 
-**Agent OAuth + tailcat + A2A + AG-UI + A2UI — 端到端 Agent 安全框架。**
+**Agent OAuth + tailcat + A2A + AG-UI + A2UI — 端到端 Agent 安全框架与可插拔平台。**
 
 [English](./README.md) · **简体中文** · [发布页][releases] · [Issue][issues]
 
@@ -65,6 +65,21 @@
   与不安全回环隧道，但仅在显式开启时生效（`LOOP_AUTH_MODE=dev`、
   `LOOP_ALLOW_INSECURE_TUNNEL=1`）。降级出现在 `/api/status` 中，安全语义**不会**被放宽。
 
+`loop` 同时提供「**稳定内核 + 通用组件 + 领域插件**」三层平台：
+`src/loop/contracts/`（四要素信封 + 内存存储 SPI）、`src/loop/components/`（13 项通用能力）、
+`src/loop/plugins/`（清单校验、生命周期、AgentCard 技能合并）与 `ops-screen/`
+（独立彩色 3D 大屏）。垂直领域通过插件定制，内核安全语义从不被修改。
+
+- **四要素贯穿**——所有 AI 输出包含结论、推理链、证据、置信度；低置信度（`<0.6`）
+  或降级产出强制进入人工闸口，且禁止定稿。
+- **三道强制闸口**——派单前、报告前、入库前，由 workflow 状态机保证，插件不可关闭。
+- **插件绝不绕过双门**——所有资源访问仍只经唯一 `Guard.verify_request(...)`；
+  插件技能在 Agent Card 中声明（`plugin_of`），未声明技能返回 `CAPABILITY_DENIED`。
+- **独立运维大屏**——`make screen-build` 构建 `ops-screen/`；彩色色板通过
+  `color-scheme: only dark` 隔离，不污染工作台单色设计令牌。
+- **内存存储 SPI**——PoC 阶段知识/图谱/事件/通知均为进程内实现；后续阶段可替换为
+  PostgreSQL/OKF+Git/graphrag，插件代码无需改动。
+
 <div align="right">
 
 [![][back-to-top]](#readme-top)
@@ -107,10 +122,11 @@
 [Keycloak](https://www.keycloak.org/) 容器（固定 tag）。
 
 ```bash
-make setup  # uv sync、前端依赖、白名单/PSK、构建或探测 tailcat
-make up     # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 前端
-make build  # tsc --noEmit && vite build（仅前端）
-make down   # 停止后端、前端与 Keycloak，清理 artifacts/ 下的 PID 文件
+make setup         # uv sync、前端依赖（控制台 + 大屏）、白名单/PSK、构建或探测 tailcat
+make up            # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 控制台前端
+make build         # 控制台：tsc --noEmit && vite build
+make screen-build  # 运维大屏：tsc --noEmit && vite build（独立 3D 工程）
+make down          # 停止后端、前端与 Keycloak，清理 artifacts/ 下的 PID 文件
 ```
 
 再次启动前，或端口 8000 / 5173 已被占用时，先运行 `make down`：它会停止后端与 Vite
@@ -136,7 +152,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test         # pytest：173 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0 与双门安全断言
+make test         # pytest：277 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、平台插件与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
 make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）

@@ -18,6 +18,7 @@ class AgentSkill(BaseModel):
     name: str
     description: str = ""
     required_scope: str = "mcp:read"
+    plugin_of: str = ""  # 扩展字段：来源插件 id；空表示内核技能
 
 
 class AgentCard(BaseModel):
@@ -80,8 +81,16 @@ def specialist_card(endpoint: str = "loop://specialist") -> AgentCard:
 
 
 def choose_skill(card: AgentCard, intent: str) -> AgentSkill | None:
-    """Select a skill by intent; returns None if undeclared (caller should refuse delegation)."""
+    """Select a skill by intent; returns None if undeclared (caller should refuse delegation).
+
+    Plugin skills (those with ``plugin_of``) are matched first by an explicit
+    skill-id token in the intent, so a merged card can route to plugin skills
+    without changing the legacy read_metrics / write_note behaviour.
+    """
     lowered = (intent or "").lower()
+    for skill in card.skills:
+        if skill.plugin_of and skill.id.lower() in lowered:
+            return skill
     wants_write = any(token in lowered for token in ("write", "note"))
     target = "write_note" if wants_write else "read_metrics"
     return card.skill(target)

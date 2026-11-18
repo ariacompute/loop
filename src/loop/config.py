@@ -86,6 +86,10 @@ class Settings:
     web_origin: str
     tunnel_token: str | None
 
+    # Platform (P0–P3): plugin discovery dir + independent 3D screen port
+    plugins_dir: str = "./plugins"
+    screen_port: int = 4173
+
     # ---- Derived endpoints ----
     @property
     def issuer(self) -> str:
@@ -153,6 +157,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         agent_peer_key=env.get("LOOP_AGENT_PEER_KEY", "peer-loop-agent-dev"),
         web_origin=env.get("LOOP_WEB_ORIGIN", f"http://127.0.0.1:{_get_int(env, 'LOOP_WEB_PORT', 5173)}"),
         tunnel_token=env.get("LOOP_TUNNEL_TOKEN") or None,
+        plugins_dir=env.get("LOOP_PLUGINS_DIR", "./plugins"),
+        screen_port=_get_int(env, "LOOP_SCREEN_PORT", 4173),
     )
 
     _validate(settings)

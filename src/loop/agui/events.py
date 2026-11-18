@@ -278,3 +278,22 @@ class AguiEventAdapter:
         await self._emit(
             RunErrorEvent(type=EventType.RUN_ERROR, code=code, message=message)
         )
+
+    # ---- Platform helpers (P0–P3): reuse official event族, no new SSE types ----
+    async def envelope(self, answer: Any) -> None:
+        """Emit a four-element answer via a CUSTOM event (reuses official EventType.CUSTOM)."""
+        payload = answer.to_dict() if hasattr(answer, "to_dict") else dict(answer)
+        await self._emit(
+            CustomEvent(type=EventType.CUSTOM, name="loop:envelope", value=payload)
+        )
+
+    async def gate(self, gate: str, *, passed: bool, reason_code: str = "OK") -> None:
+        """Emit a human-gate decision via CUSTOM + STATE_DELTA (no new SSE type)."""
+        await self._emit(
+            CustomEvent(
+                type=EventType.CUSTOM,
+                name="loop:gate",
+                value={"gate": gate, "passed": passed, "reason_code": reason_code},
+            )
+        )
+        await self.state({"gate": {"name": gate, "passed": passed, "reason_code": reason_code}})

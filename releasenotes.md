@@ -1,5 +1,37 @@
 # Loop Release Notes
 
+## What's new — platform (contracts / components / plugins)
+
+This release turns `loop` from an end-to-end security PoC into a **stable kernel +
+reusable components + domain plugins** platform. The dual-gate invariant and the
+official AG-UI / A2UI protocol stacks are unchanged; vertical domains are now
+customised by plugins rather than by editing the kernel.
+
+- **Four-element contract** — `AIAnswerEnvelope` (conclusion / reasoning chain /
+  evidence / confidence) is the single AI output shape. Low confidence (`<0.6`) or
+  `degraded=true` forces a human gate and blocks finalisation.
+- **13 reusable components** — `src/loop/components/`: three-gate HITL workflow,
+  ledger, report (Word/PDF), inspection, knowledge, graph, RAG, notify and envelope.
+- **Plugin framework** — `src/loop/plugins/`: strict manifest validation (scope
+  allowlist, dangerous keys, mandatory gates), register/discover/load/isolate/unload
+  lifecycle and AgentCard skill merging (`plugin_of`). All resource access still goes
+  through the single `Guard.verify_request(...)`; unknown skills return
+  `CAPABILITY_DENIED`.
+- **Sample plugin pack** — `plugins/` + `src/loop/verticals/` demonstrate domain
+  customisation (installed via `install(runtime)`), with in-memory storage and mock
+  external-system adapters. Production backends (PostgreSQL/OKF+Git/graphrag) are
+  deliberately out of scope.
+- **Standalone 3D ops screen** — `ops-screen/` (Three.js + ECharts) renders a
+  coloured dashboard with `color-scheme: only dark` isolation; the console receives
+  `FourElementCard` and `GateApproval` (native `<dialog>`) UI.
+- **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
+  `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
+  `/api/ai-answers/{id}`, `/api/cards.merged`.
+- **Verification** — 277 tests at 100% statement coverage (2782 statements, 0 missed);
+  `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
+
+---
+
 ## 1. Overview
 
 `loop` is an end-to-end security PoC that chains four layers into one observable
@@ -222,11 +254,11 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 173 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 baseline) |
+| Tests | `uv run pytest -q` | 277 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
-| Build | `make build` | typecheck + bundle OK |
+| Build | `make build` && `make screen-build` | console + ops-screen typecheck and bundle OK |
 | API smoke | `make demo` | 6 assertions |
 | Browser E2E | `make e2e` | 13 assertions (incl. A2UI 1.0 official catalog surfaces and Tabs) |
 | Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'ag_ui' src/loop/agui`, `grep -rq 'a2ui.core' src/loop/a2ui` | no stray files, no injection surface, official protocol anchors present |
@@ -241,10 +273,11 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **173 tests at 100% statement coverage** (1749 statements,
-0 missed) after the AG-UI 1.0 + A2UI 1.0 migration: legacy v0.9 schema/binding tests were
-removed, and AG-UI event/runtime, official expression, MCP Apps catalog and host-boundary
-tests were added, while every dual-gate security assertion remains intact.
+The Python test suite now counts **277 tests at 100% statement coverage** (2782 statements,
+0 missed) after the AG-UI 1.0 + A2UI 1.0 migration and the platform build: legacy
+v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
+Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests
+were added, while every dual-gate security assertion remains intact.
 
 An additional browser pass (Chrome 157 over CDP) covered consent, orchestration, the
 popover notification opening and auto-dismissing, the audit tab's `aria-current`, the
@@ -275,3 +308,7 @@ This is a PoC, not a production deployment:
 - The A2UI profile targets official 1.0 with version-pinned official Python/npm packages.
   The previous self-implemented v0.9 wire kernel and renderer fallback have been removed;
   dependency drift is caught by lockfiles and CI policy checks.
+- The platform uses in-memory storage/mock adapters only: production backends
+  (PostgreSQL/RLS, OKF+Git, graphrag) and real INT-01~04 integrations are not included.
+- The `ops-screen/` 3D dashboard is a standalone coloured build; it is not part of the
+  container image and runs on its own port (`LOOP_SCREEN_PORT`, default 4173).

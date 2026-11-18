@@ -6,7 +6,8 @@ All events are emitted through the AG-UI 1.0 event adapter.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..agui.events import AguiEventAdapter
@@ -14,13 +15,17 @@ from ..a2ui import (
     create_message_processor,
     denied,
     extract_messages,
+    four_element,
     result,
     thinking,
     validate_messages,
 )
 from ..audit import AuditLog, redact
-from .cards import AgentCard, choose_skill
-from .specialist import SpecialistAgent
+from .cards import AgentCard, AgentSkill, choose_skill
+from .specialist import SpecialistAgent, SpecialistResult
+
+# Plugin dispatch hook: (skill, intent, token, events) -> result payload.
+PluginDispatch = Callable[[AgentSkill, str, str, AguiEventAdapter], Awaitable[dict[str, Any]]]
 
 
 @dataclass
@@ -29,6 +34,9 @@ class Orchestrator:
     specialist: SpecialistAgent
     specialist_card: AgentCard
     audit: AuditLog
+    skill_resolver: Callable[[str], AgentCard] | None = None
+    plugin_dispatch: PluginDispatch | None = None
+    envelopes: dict[str, Any] = field(default_factory=dict)
 
     async def _emit_ui(
         self, events: AguiEventAdapter, validator: Any, messages: list[dict[str, Any]]
@@ -59,9 +67,12 @@ class Orchestrator:
         )
         await events.step_started("delegate")
         await events.subagent_started(self.specialist_card.name, "A2A skill delegation")
-        sent = await self._emit_ui(events, validator,thinking(safe_intent))
+        sent = await self._emit_ui(events, validator, thinking(safe_intent))
 
-        skill = choose_skill(self.specialist_card, safe_intent)
+        active_card = (
+            self.skill_resolver(safe_intent) if self.skill_resolver else self.specialist_card
+        )
+        skill = choose_skill(active_card, safe_intent)
         if skill is None:
             self.audit.record(
                 layer="a2a",
@@ -106,7 +117,19 @@ class Orchestrator:
         )
         await events.reasoning(f"Selected skill {skill.id} from the specialist AgentCard.")
 
-        result_data = await self.specialist.run(skill, safe_intent, token)
+        if skill.plugin_of and self.plugin_dispatch is not None:
+            plugin_payload = await self.plugin_dispatch(skill, safe_intent, token, events)
+            envelope = plugin_payload.get("envelope")
+            if envelope is not None:
+                self.envelopes[envelope.answer_id] = envelope
+                await events.envelope(envelope)
+                sent += await self._emit_ui(events, validator, four_element(envelope))
+            safe_payload = {k: v for k, v in plugin_payload.items() if k != "envelope"}
+            result_data = plugin_payload.get("result") or SpecialistResult(
+                ok=True, tool=f"plugin:{skill.id}", payload=safe_payload
+            )
+        else:
+            result_data = await self.specialist.run(skill, safe_intent, token)
         tool_arguments = {"note": safe_intent[:280]} if result_data.tool == "loop.write_note" else {}
         await events.tool_call(
             name=result_data.tool,

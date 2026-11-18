@@ -29,7 +29,20 @@
 - 后端：Python 3.12 + `uv` + FastAPI + uvicorn + pydantic v2 + PyJWT。
 - 前端：React + TypeScript + Vite 8.3.8 + Tailwind CSS 3.4.17。
 - 授权服务：Keycloak 容器（固定 tag）；离线用 `LOOP_AUTH_MODE=dev`。
-- 无数据库、无持久化：会话、PKCE 暂存、撤销表都是进程内内存。
+- 无数据库、无持久化：会话、PKCE 暂存、撤销表、平台 SPI 都是进程内内存。
+
+### 平台化扩展（P0–P3）
+
+loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」三层平台（已授权全面放宽相关硬约束）：
+- `src/loop/contracts/`：四要素 `AIAnswerEnvelope`（结论/推理链/证据/置信度）+ 内存存储 SPI；内核契约，所有层只读。
+- `src/loop/components/`：13 项通用能力骨架（workflow 三闸口、envelope、ledger、report、inspection、knowledge、graph、rag、notify）。
+- `src/loop/plugins/`：manifest 严格校验（scope 白名单、危险键、三闸口不可关）、注册/发现/加载/卸载生命周期、AgentCard 技能合并。
+- `src/loop/verticals/customs/`：海关样例插件包领域语义；清单在 `plugins/customs-ops/`，通过 `customs.install(runtime)` 装配。
+- `ops-screen/`：独立彩色 3D 大屏工程（Three.js + ECharts，`customs-tech` 白名单色板）；与工作台单色守卫隔离，用 `color-scheme: only dark` + 显式背景强制深色。
+- 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）；官方 AG-UI/A2UI 仍为硬依赖。
+- 新增端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
+- 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
+- 验收：现有 173 用例 + 平台新增用例全绿，语句覆盖率仍为 100%。
 
 ## 分层与目录
 

@@ -1,0 +1,72 @@
+/* Component-specific colour scheme: force dark for the entire screen surface.
+   A background MUST be set when forcing color-scheme (native UI and text pairs). */
+.screen-root {
+  color-scheme: only dark;
+  background: #050b1a;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  padding: 20px 28px;
+  box-sizing: border-box;
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #16305a;
+  padding-bottom: 14px;
+}
+.screen-header h1 { font-size: 22px; margin: 0; color: #22d3ee; }
+.screen-header p { margin: 4px 0 0; font-size: 12px; color: #64748b; }
+.screen-controls { display: flex; align-items: center; gap: 16px; font-size: 12px; }
+.screen-controls button,
+.screen-controls input { accent-color: #22d3ee; }
+.screen-controls button {
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.screen-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.screen-panel {
+  background: rgba(12, 24, 48, 0.72);
+  border: 1px solid #16305a;
+  border-radius: 14px;
+  padding: 16px;
+  min-height: 420px;
+}
+.screen-scene { padding: 0; overflow: hidden; }
+.screen-panel h2 { font-size: 13px; color: #8b5cf6; margin: 0 0 10px; }
+
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 20px; }
+.metrics > div {
+  background: rgba(34, 211, 238, 0.06);
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.metrics span { font-size: 11px; color: #64748b; }
+.metrics strong { font-size: 22px; color: #e2e8f0; }
+.metrics .alert { border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.08); }
+.metrics .alert strong { color: #f87171; }
+
+.screen-footer { margin-top: 16px; font-size: 11px; color: #64748b; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+@media (max-width: 900px) {
+  .screen-grid { grid-template-columns: 1fr; }
+}
