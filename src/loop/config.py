@@ -39,6 +39,16 @@ def _get_int(env: Mapping[str, str], name: str, default: int) -> int:
         ) from exc
 
 
+def _get_float(env: Mapping[str, str], name: str, default: float) -> float:
+    raw = env.get(name, str(default))
+    try:
+        return float(raw)
+    except (TypeError, ValueError) as exc:
+        raise LoopError(
+            CONFIG_INVALID, f"Env var {name} must be a number, got {raw!r}", 500
+        ) from exc
+
+
 def _get_bool(env: Mapping[str, str], name: str, default: bool = False) -> bool:
     raw = env.get(name)
     if raw is None or raw == "":
@@ -86,9 +96,19 @@ class Settings:
     web_origin: str
     tunnel_token: str | None
 
-    # Platform (P0–P3): plugin discovery dir + independent 3D screen port
+    # Platform: plugin discovery dir + independent 3D screen port
     plugins_dir: str = "./plugins"
     screen_port: int = 4173
+
+    # Storage backends. DSN/token are referenced by ENV VAR NAME only; never stored here.
+    storage_backend: str = "memory"
+    pg_dsn_env: str = "LOOP_PG_DSN"
+    pg_schema: str = "loop"
+    pg_migrations_dir: str = "./migrations"
+    agentmem_base_url: str = "http://127.0.0.1:8080"
+    agentmem_token_env: str = "LOOP_AGENTMEM_TOKEN"
+    agentmem_timeout: float = 5.0
+    agentmem_top_k: int = 20
 
     # ---- Derived endpoints ----
     @property
@@ -159,6 +179,14 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tunnel_token=env.get("LOOP_TUNNEL_TOKEN") or None,
         plugins_dir=env.get("LOOP_PLUGINS_DIR", "./plugins"),
         screen_port=_get_int(env, "LOOP_SCREEN_PORT", 4173),
+        storage_backend=env.get("LOOP_STORAGE_BACKEND", "memory").strip().lower(),
+        pg_dsn_env=env.get("LOOP_PG_DSN_ENV", "LOOP_PG_DSN"),
+        pg_schema=env.get("LOOP_PG_SCHEMA", "loop"),
+        pg_migrations_dir=env.get("LOOP_PG_MIGRATIONS_DIR", "./migrations"),
+        agentmem_base_url=env.get("LOOP_AGENTMEM_BASE_URL", "http://127.0.0.1:8080"),
+        agentmem_token_env=env.get("LOOP_AGENTMEM_TOKEN_ENV", "LOOP_AGENTMEM_TOKEN"),
+        agentmem_timeout=_get_float(env, "LOOP_AGENTMEM_TIMEOUT", 5.0),
+        agentmem_top_k=_get_int(env, "LOOP_AGENTMEM_TOP_K", 20),
     )
 
     _validate(settings)
@@ -195,6 +223,21 @@ def _validate(settings: Settings) -> None:
         raise LoopError(
             CONFIG_INVALID, f"LOOP_AUTH_MODE must be keycloak or dev, got {settings.auth_mode!r}", 500
         )
+
+    from .contracts.storage import STORAGE_BACKENDS
+
+    if settings.storage_backend not in STORAGE_BACKENDS:
+        raise LoopError(
+            CONFIG_INVALID,
+            f"LOOP_STORAGE_BACKEND must be one of {STORAGE_BACKENDS}, got {settings.storage_backend!r}",
+            500,
+        )
+    if not settings.pg_dsn_env or not settings.agentmem_token_env:
+        raise LoopError(CONFIG_INVALID, "storage credential env names must not be empty", 500)
+    if settings.agentmem_timeout <= 0:
+        raise LoopError(CONFIG_INVALID, "LOOP_AGENTMEM_TIMEOUT must be positive", 500)
+    if not 1 <= settings.agentmem_top_k <= 100:
+        raise LoopError(CONFIG_INVALID, "LOOP_AGENTMEM_TOP_K must be between 1 and 100", 500)
 
 
 _DOTENV_LOADED = False

@@ -1,17 +1,25 @@
-"""In-memory storage SPI (solution §5.5, P0–P3).
+"""Storage SPI shared by in-memory and production backends.
 
-The platform keeps loop's "no database / no persistence" nature: every store is
-process-local. Protocols are the seam a P4 deployment replaces with OKF+Git,
-graphrag or PostgreSQL — plugins only depend on these interfaces, never on a
-concrete backend.
+Memory remains the default; PostgreSQL/RLS and agentmem are explicit opt-in
+implementations of the same protocols. Components and plugins depend only on
+these interfaces, never on a concrete backend.
 """
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from ..errors import GRAPH_INVALID, KNOWLEDGE_INVALID, LoopError
+
+BACKEND_MEMORY = "memory"
+BACKEND_POSTGRES = "postgres"
+BACKEND_AGENTMEM = "agentmem"
+STORAGE_BACKENDS = (BACKEND_MEMORY, BACKEND_POSTGRES, BACKEND_AGENTMEM)
+
+# Request-scoped OAuth subject used by RLS; empty means use the backend default.
+current_subject: ContextVar[str] = ContextVar("loop_current_subject", default="")
 
 
 @dataclass(frozen=True)
@@ -56,6 +64,14 @@ class KnowledgeStore(Protocol):
 
     def remove(self, doc_id: str) -> bool: ...
 
+    def cite(self, ref: str) -> None: ...
+
+    def citation_count(self, doc_id: str) -> int: ...
+
+    def stale(self) -> list[KnowledgeDoc]: ...
+
+    def all(self) -> tuple[KnowledgeDoc, ...]: ...
+
 
 @runtime_checkable
 class GraphStore(Protocol):
@@ -64,6 +80,8 @@ class GraphStore(Protocol):
     def query(self, source: str, relation: str) -> list[Edge]: ...
 
     def neighbours(self, node: str) -> list[Edge]: ...
+
+    def all(self) -> tuple[Edge, ...]: ...
 
 
 @runtime_checkable
@@ -214,8 +232,18 @@ class InMemoryNotifier:
 
 
 @dataclass
-class MemoryStorage:
-    """Bundle of all in-memory stores, assembled once by the runtime."""
+class StorageBundle:
+    """Bundle of stores assembled by the runtime for any backend."""
+
+    knowledge: KnowledgeStore
+    graph: GraphStore
+    events: EventSource
+    notifier: Notifier
+
+
+@dataclass
+class MemoryStorage(StorageBundle):
+    """Default bundle: all stores are process-local."""
 
     knowledge: InMemoryKnowledgeStore = field(default_factory=InMemoryKnowledgeStore)
     graph: InMemoryGraphStore = field(default_factory=InMemoryGraphStore)

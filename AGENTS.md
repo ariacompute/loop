@@ -29,20 +29,22 @@
 - 后端：Python 3.12 + `uv` + FastAPI + uvicorn + pydantic v2 + PyJWT。
 - 前端：React + TypeScript + Vite 8.3.8 + Tailwind CSS 3.4.17。
 - 授权服务：Keycloak 容器（固定 tag）；离线用 `LOOP_AUTH_MODE=dev`。
-- 无数据库、无持久化：会话、PKCE 暂存、撤销表、平台 SPI 都是进程内内存。
+- 默认无数据库、无持久化：会话、PKCE 暂存、撤销表、平台 SPI 都是进程内内存；
+  可选生产后端（`LOOP_STORAGE_BACKEND=postgres|agentmem`）经存储 SPI 接入结构化状态。
 
-### 平台化扩展（P0–P3）
+### 平台化扩展
 
 loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」三层平台（已授权全面放宽相关硬约束）：
-- `src/loop/contracts/`：四要素 `AIAnswerEnvelope`（结论/推理链/证据/置信度）+ 内存存储 SPI；内核契约，所有层只读。
+- `src/loop/contracts/`：四要素 `AIAnswerEnvelope`（结论/推理链/证据/置信度）+ 存储 SPI（内存默认，可选 PostgreSQL/RLS 与 agentmem）；内核契约，所有层只读。
 - `src/loop/components/`：13 项通用能力骨架（workflow 三闸口、envelope、ledger、report、inspection、knowledge、graph、rag、notify）。
 - `src/loop/plugins/`：manifest 严格校验（scope 白名单、危险键、三闸口不可关）、注册/发现/加载/卸载生命周期、AgentCard 技能合并。
-- `src/loop/verticals/customs/`：海关样例插件包领域语义；清单在 `plugins/customs-ops/`，通过 `customs.install(runtime)` 装配。
-- `ops-screen/`：独立彩色 3D 大屏工程（Three.js + ECharts，`customs-tech` 白名单色板）；与工作台单色守卫隔离，用 `color-scheme: only dark` + 显式背景强制深色。
-- 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）；官方 AG-UI/A2UI 仍为硬依赖。
+- `src/loop/verticals/`：样例插件包领域语义；清单在 `plugins/`，通过 `install(runtime)` 装配。
+- `ops-screen/`：独立彩色 3D 大屏工程（Three.js + ECharts，白名单色板）；与工作台单色守卫隔离，用 `color-scheme: only dark` + 显式背景强制深色。
+- 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）、`psycopg[binary]`（可选 PG 后端）；官方 AG-UI/A2UI 仍为硬依赖。
 - 新增端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
-- 验收：现有 173 用例 + 平台新增用例全绿，语句覆盖率仍为 100%。
+- 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`SET LOCAL app.subject`）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。
+- 验收：327 用例全绿，语句覆盖率仍为 100%。
 
 ## 分层与目录
 
@@ -52,7 +54,8 @@ src/loop/
   audit.py      结构化审计（JSONL + 800 条环形缓冲，主体只出哈希前缀）
   errors.py     错误码常量与 LoopError
   session.py    会话 / PKCE 暂存（TTL 600s，内存）
-  runtime.py    四层装配、layer_health()、白名单与隧道令牌
+  runtime.py    四层装配、layer_health()、白名单与隧道令牌、存储后端装配
+  contracts/    storage.py（SPI + 内存实现）、backends.py（工厂）、postgres.py（RLS）、agentmem.py（HTTP）
   agui/         AG-UI 1.0 runtime、事件适配器与 HTTP/SSE 绑定
   app.py        宿主 API、AG-UI run、MCP catalog 代理、独立 MCP 服务、静态前端
   oauth/        pkce.py  client.py  verifier.py  dev_provider.py
@@ -60,11 +63,13 @@ src/loop/
   a2a/          cards.py  orchestrator.py  specialist.py
   a2ui/         catalog.py  schema.py  generator.py
   mcp/          guard.py  server.py
+migrations/     001_storage.sql、002_indexes.sql（幂等表结构与索引，RLS 策略）
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          26 个测试文件 / 173 用例，语句覆盖率 100%。核心：test_app_routes /
+tests/          30 个测试文件 / 327 用例，语句覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
-                test_pkce(*) / test_session / test_audit / test_config / test_errors
+                test_pkce(*) / test_session / test_audit / test_config / test_errors /
+                test_contracts_backends / test_contracts_postgres / test_contracts_agentmem
 scripts/        bootstrap.sh、run-demo.sh、stop-demo.sh、demo.py、demo.sh、
                 e2e-flow.js、e2e.sh、mwg.sh、mwg-bootstrap.sh
 screenshots/    screenshot.sh、screenshot-flow.js：自动截图脚本；PNG 输出到 screenshots/en/ 与 screenshots/zh/
@@ -76,7 +81,9 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 
 依赖方向：`config` 被所有层只读；`mcp.guard` 是唯一做双门判定的地方；
 业务层不得直接拼接 tailcat 命令（只经 `tailcat/tunnel.py`）；
-`a2a` 只通过 AgentCard 声明委派，不绕过 `mcp.guard` 直接摸资源。
+`a2a` 只通过 AgentCard 声明委派，不绕过 `mcp.guard` 直接摸资源；
+组件层只依赖 `contracts.storage` 的 Protocol，不绑定具体后端；后端 `postgres`/`agentmem`
+只在 `runtime` 一处装配，RLS 只做行隔离、不替代双门。
 
 ## 硬性约定
 
@@ -87,6 +94,8 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 - 日志 / 审计 / 错误消息**不得**出现 token、PSK、公钥明文；只记录
   `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx` 形式的哈希前缀。
 - Keycloak 的 realm 导入文件不含任何口令；测试用户口令由启动脚本用环境变量注入。
+- 生产后端凭据同样只存环境变量名：`LOOP_PG_DSN_ENV`、`LOOP_AGENTMEM_TOKEN_ENV`；
+  运行时读取值，配置对象 / 日志 / `/api/status` 不出现 DSN 或 Bearer 明文。
 
 ### 安全语义
 - 双门判定只能调用 `loop.mcp.guard.Guard.verify_request(peer_pubkey, bearer_token,
@@ -163,10 +172,11 @@ make setup         # uv sync + npm install + tailcat + 白名单/PSK + A2UI 探�
 make web-guidance  # 自检并接入现代 Web 指南（需 Node >= 22，失败只降级）
 make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL 跑渲染扫描
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
+make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem（profile backends）
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
-make test          # pytest，期望 173 passed，语句覆盖率 100%
+make test          # pytest，期望 327 passed，语句覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
@@ -189,13 +199,17 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 `LOOP_TAILCAT_BIN`、`LOOP_TAILCAT_REF`、`LOOP_TAILCAT_VERSION_PREFIX`、
 `LOOP_ALLOWED_PEERS_FILE`、`LOOP_PSK_ENV`、`LOOP_AGENT_PEER_KEY`、
 `LOOP_TUNNEL_TOKEN`、`LOOP_ALLOW_INSECURE_TUNNEL`、`LOOP_WEB_ORIGIN`。
+存储后端：`LOOP_STORAGE_BACKEND`（memory|postgres|agentmem，默认 memory）、
+`LOOP_PG_DSN_ENV`、`LOOP_PG_SCHEMA`、`LOOP_PG_MIGRATIONS_DIR`、
+`LOOP_AGENTMEM_BASE_URL`、`LOOP_AGENTMEM_TOKEN_ENV`、`LOOP_AGENTMEM_TIMEOUT`、`LOOP_AGENTMEM_TOP_K`。
+未知 backend 或缺少对应凭据环境变量启动即拒绝。
 
 ## 验收与门禁
 
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 173 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 基线） |
+| 单元 + 集成 | `uv run pytest -q` | 327 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |

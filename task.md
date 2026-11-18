@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 173 passed（语句覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 327 passed（语句覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 13 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -262,30 +262,50 @@
 91. [x] 文档同步：`AGENTS.md` / `requirements.md` / `docs/runbook.md` / `README*.md`
     与发布说明补充自动截图用法与产物路径
 
-## M16 — 平台化 P0–P3（本次）
+## M16 — 平台化扩展
 
-> 用户确认：实现范围 P0–P3（PoC 版，无数据库）；硬约束「全面放宽」；验收维持 100% 语句覆盖。
+> 用户确认：实现三层平台；硬约束「全面放宽」；验收维持 100% 语句覆盖。
 
-- [x] P0 内核契约：`src/loop/contracts/answer.py` 四要素 `AIAnswerEnvelope`（含置信度/降级闸口）、
+- [x] 内核契约：`src/loop/contracts/answer.py` 四要素 `AIAnswerEnvelope`（含置信度/降级闸口）、
       `storage.py` 内存 SPI；新增 `PLUGIN_*`/`GATE_*`/`ENVELOPE_*` 等错误码
-- [x] P1 通用组件：`src/loop/components/` 三闸口 workflow + envelope/ledger/report/inspection/
+- [x] 通用组件：`src/loop/components/` 三闸口 workflow + envelope/ledger/report/inspection/
       knowledge/graph/rag/notify（13 项通用能力骨架）
-- [x] P2 插件框架：`src/loop/plugins/` manifest 严格校验（scope/危险键/三闸口）、生命周期、
+- [x] 插件框架：`src/loop/plugins/` manifest 严格校验（scope/危险键/三闸口）、生命周期、
       Registry 与 AgentCard 技能合并；`a2a/cards.py` 增 `plugin_of`，`choose_skill` 支持插件技能
 - [x] 接线：config（`LOOP_PLUGINS_DIR`/`LOOP_SCREEN_PORT`）、runtime 装配 + `layer_health` 三新维度、
       app 新端点 + `app_platform` 助手、agui `envelope`/`gate` 辅助、a2ui `four_element` surface；
       code-explorer 复核无双门绕过、无凭据外泄、无 import cycle，并补上插件技能实际路由
-- [x] P3 海关样例插件包：`plugins/customs-ops/`（manifest + agent-card）、
-      `src/loop/verticals/customs/`（F0–F7 领域语义 + `install(runtime)`）
+- [x] 样例插件包：`plugins/`（manifest + agent-card）、
+      `src/loop/verticals/`（领域语义 + `install(runtime)`）
 - [x] 前端：`web/` 增 `FourElementCard`、`GateApproval`（原生 `<dialog>`）、AG-UI envelope/gate 事件处理；
       独立彩色 3D 大屏 `ops-screen/`（Three.js + ECharts，`color-scheme: only dark` 隔离）
 - [x] 依赖与文档：新增 `openpyxl`/`python-docx`/`reportlab`；`.env.example`、`Makefile`、
       `AGENTS.md`、`requirements.md`、`docs/architecture.md`、`.gitignore` 同步
 - [x] 验收：全量 pytest 语句覆盖率 100%；`web/` 与 `ops-screen/` 构建通过；mwg legacy-scan 0 findings
 
-### 未纳入（属 P4）
-- [ ] PostgreSQL/RLS、OKF+Git、graphrag 生产后端替换内存 SPI
-- [ ] 网关 / ITSM / 监控真实 INT-01~04 对接（当前 mock adapter）
+## M17 — 生产存储后端接入（本次）
+
+> 参考 agentmem，为 loop 增加双轨生产后端；内存默认、生产显式开启，双门语义与凭据约束不变。
+
+- [x] 存储 SPI 扩展：`contracts/storage.py` 的 `KnowledgeStore`/`GraphStore`/`EventSource`/`Notifier`
+      Protocol 增 `cite`/`citation_count`/`stale`/`all` 可选能力，新增 `StorageBundle` 与
+      请求主体 `current_subject` ContextVar；新增 `BackendKind` 常量
+- [x] 后端工厂：`contracts/backends.py` 的 `build_storage(settings, subject, ...)` 单一切换点，
+      `memory|postgres|agentmem` 三选一；未知值或缺凭据环境变量名启动即 `CONFIG_INVALID`
+- [x] PostgreSQL/RLS：`contracts/postgres.py`（短事务 `SET LOCAL app.subject = %s`、CRUD/graph/events/notify、
+      错误红化 `PG_UNAVAILABLE`）；`migrations/001_storage.sql` + `002_indexes.sql` 幂等表/索引/RLS 策略
+- [x] agentmem HTTP 后端：`contracts/agentmem.py` 的 `AgentMemClient` + Knowledge/Graph facade，
+      独立 Bearer（`LOOP_AGENTMEM_TOKEN_ENV`）、`/v1/knowledge` + `/v1/query`、图结果投影为 `Edge`、
+      401/404/5xx/超时/坏 JSON 统一 `AGENTMEM_UNAVAILABLE`、fail-closed
+- [x] 接线：runtime 用 `build_storage` 装配并暴露 `storage_backend`、`layer_health` 增 `storage.backend`；
+      AG-UI 运行期请求级注入/复位 `current_subject`（OAuth `sub`）；`/api/status` 增脱敏存储摘要；
+      knowledge/graph 组件改为只依赖 Protocol
+- [x] 依赖与交付：`pyproject.toml`/`uv.lock` 增 `psycopg[binary]`；`.env.example`、`docker-compose.yml`
+      （`backends` profile）、`Makefile`（`backends-up`）、`migrations/` 同步
+- [x] 测试：新增 `test_contracts_backends`/`test_contracts_postgres`（fake conn/cursor）/
+      `test_contracts_agentmem`（`httpx.MockTransport`）、`test_config_storage`；
+      扩 `test_runtime`/`test_agui_runtime`/`test_app_routes`；全量 **327 用例、100% 语句覆盖（3087 语句）**
+- [x] code-explorer 复核：后端切换不绕过双门、不泄露凭据、不破坏 e2e 选择器与默认内存路径
 
 ## 未做 / 后续可选
 

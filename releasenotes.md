@@ -19,15 +19,19 @@ customised by plugins rather than by editing the kernel.
   `CAPABILITY_DENIED`.
 - **Sample plugin pack** — `plugins/` + `src/loop/verticals/` demonstrate domain
   customisation (installed via `install(runtime)`), with in-memory storage and mock
-  external-system adapters. Production backends (PostgreSQL/OKF+Git/graphrag) are
-  deliberately out of scope.
+  external-system adapters.
+- **Selectable storage backends** — `LOOP_STORAGE_BACKEND=memory|postgres|agentmem`.
+  PostgreSQL/RLS uses the OAuth `sub` as the row subject (`SET LOCAL app.subject`);
+  agentmem is reached over HTTP `/v1/knowledge` + `/v1/query` with an independent
+  Bearer. Credentials are referenced by env-var name only; errors are redacted and
+  fail-closed. The dual-gate check stays in `mcp.guard`.
 - **Standalone 3D ops screen** — `ops-screen/` (Three.js + ECharts) renders a
   coloured dashboard with `color-scheme: only dark` isolation; the console receives
   `FourElementCard` and `GateApproval` (native `<dialog>`) UI.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards.merged`.
-- **Verification** — 277 tests at 100% statement coverage (2782 statements, 0 missed);
+- **Verification** — 327 tests at 100% statement coverage (3087 statements, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 
 ---
@@ -254,7 +258,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 277 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform) |
+| Tests | `uv run pytest -q` | 327 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -273,7 +277,7 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **277 tests at 100% statement coverage** (2782 statements,
+The Python test suite now counts **327 tests at 100% statement coverage** (3087 statements,
 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration and the platform build: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests
@@ -308,7 +312,8 @@ This is a PoC, not a production deployment:
 - The A2UI profile targets official 1.0 with version-pinned official Python/npm packages.
   The previous self-implemented v0.9 wire kernel and renderer fallback have been removed;
   dependency drift is caught by lockfiles and CI policy checks.
-- The platform uses in-memory storage/mock adapters only: production backends
-  (PostgreSQL/RLS, OKF+Git, graphrag) and real INT-01~04 integrations are not included.
+- The default `memory` backend still uses in-process adapters; the opt-in `postgres`
+  and `agentmem` backends need external services. agentmem graph support is a local
+  RAG-backed projection, not a dedicated graph API.
 - The `ops-screen/` 3D dashboard is a standalone coloured build; it is not part of the
   container image and runs on its own port (`LOOP_SCREEN_PORT`, default 4173).

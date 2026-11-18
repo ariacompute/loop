@@ -1,0 +1,56 @@
+-- loop structured storage tables with row-level security.
+-- Every table carries `subject`; RLS compares it to current_setting('app.subject').
+-- loop sets that value per transaction with a parameterised SET LOCAL.
+
+CREATE TABLE IF NOT EXISTS loop_knowledge (
+    id TEXT PRIMARY KEY,
+    subject TEXT NOT NULL,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+    stale_after INTEGER,
+    version INTEGER NOT NULL DEFAULT 1,
+    citation_count INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE loop_knowledge ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS loop_knowledge_rls ON loop_knowledge;
+CREATE POLICY loop_knowledge_rls ON loop_knowledge
+    USING (subject = current_setting('app.subject', true))
+    WITH CHECK (subject = current_setting('app.subject', true));
+
+CREATE TABLE IF NOT EXISTS loop_graph_edges (
+    subject TEXT NOT NULL,
+    source TEXT NOT NULL,
+    relation TEXT NOT NULL,
+    target TEXT NOT NULL,
+    PRIMARY KEY (subject, source, relation, target)
+);
+ALTER TABLE loop_graph_edges ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS loop_graph_edges_rls ON loop_graph_edges;
+CREATE POLICY loop_graph_edges_rls ON loop_graph_edges
+    USING (subject = current_setting('app.subject', true))
+    WITH CHECK (subject = current_setting('app.subject', true));
+
+CREATE TABLE IF NOT EXISTS loop_events (
+    seq BIGSERIAL PRIMARY KEY,
+    subject TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+ALTER TABLE loop_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS loop_events_rls ON loop_events;
+CREATE POLICY loop_events_rls ON loop_events
+    USING (subject = current_setting('app.subject', true))
+    WITH CHECK (subject = current_setting('app.subject', true));
+
+CREATE TABLE IF NOT EXISTS loop_notifications (
+    seq BIGSERIAL PRIMARY KEY,
+    subject TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ''
+);
+ALTER TABLE loop_notifications ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS loop_notifications_rls ON loop_notifications;
+CREATE POLICY loop_notifications_rls ON loop_notifications
+    USING (subject = current_setting('app.subject', true))
+    WITH CHECK (subject = current_setting('app.subject', true));

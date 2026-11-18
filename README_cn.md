@@ -77,8 +77,9 @@
   插件技能在 Agent Card 中声明（`plugin_of`），未声明技能返回 `CAPABILITY_DENIED`。
 - **独立运维大屏**——`make screen-build` 构建 `ops-screen/`；彩色色板通过
   `color-scheme: only dark` 隔离，不污染工作台单色设计令牌。
-- **内存存储 SPI**——PoC 阶段知识/图谱/事件/通知均为进程内实现；后续阶段可替换为
-  PostgreSQL/OKF+Git/graphrag，插件代码无需改动。
+- **可切换存储后端**——`memory`（默认、离线）、`postgres`（以 OAuth `sub` 做行级隔离）与
+  `agentmem`（HTTP `/v1` 提供 Knowledge + RAG），由 `LOOP_STORAGE_BACKEND` 选择。插件在
+  各模式下使用同一套 SPI；双门判定永不委托给数据库或外部服务。
 
 <div align="right">
 
@@ -124,6 +125,7 @@
 ```bash
 make setup         # uv sync、前端依赖（控制台 + 大屏）、白名单/PSK、构建或探测 tailcat
 make up            # Keycloak（可选）→ 后端（API + MCP + 隧道）→ 控制台前端
+make backends-up   # 可选 PostgreSQL + agentmem 服务（compose profile）
 make build         # 控制台：tsc --noEmit && vite build
 make screen-build  # 运维大屏：tsc --noEmit && vite build（独立 3D 工程）
 make down          # 停止后端、前端与 Keycloak，清理 artifacts/ 下的 PID 文件
@@ -152,7 +154,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test         # pytest：277 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、平台插件与双门安全断言
+make test         # pytest：327 个用例、语句覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
 make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 双门负例 → 撤销（13 项断言）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）

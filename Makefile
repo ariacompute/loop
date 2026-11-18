@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 UV ?= uv
 
-.PHONY: help setup sync web-install web-guidance screen-install tailcat up demo e2e screenshots test build screen-build down clean impeccable
+.PHONY: help setup sync web-install web-guidance screen-install tailcat up backends-up backends-down demo e2e screenshots test build screen-build down clean impeccable
 
 help:
 	@echo "Loop PoC — universal Agent OAuth + tailcat + A2A + A2UI"
@@ -10,6 +10,8 @@ help:
 	@echo "  make setup     install backend/frontend deps and probe tailcat (degrades if unavailable)"
 	@echo "  make web-guidance  self-check and wire up modern Web guidance (needs Node >= 22)"
 	@echo "  make up       start Keycloak, tunnel, backend and frontend"
+	@echo "  make backends-up  start optional PostgreSQL/RLS + agentmem services"
+	@echo "  make backends-down  stop optional backend services"
 	@echo "  make demo     API-level smoke test: auth -> orchestration -> two gates -> revocation"
 	@echo "  make e2e     Playwright browser end-to-end verification"
 	@echo "  make screenshots  auto-capture console states as PNG into screenshots/en + zh"
@@ -39,6 +41,12 @@ tailcat:
 
 up:
 	bash scripts/run-demo.sh
+
+backends-up:
+	docker compose --profile backends up -d postgres agentmem
+
+backends-down:
+	docker compose --profile backends down
 
 demo:
 	bash scripts/demo.sh

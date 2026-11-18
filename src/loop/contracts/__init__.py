@@ -1,7 +1,7 @@
 """Platform contracts: the stable, read-only core shared by every layer.
 
-P0 of the platform solution: the four-element AI output envelope and the storage
-SPIs. Nothing here imports components, plugins or app layers.
+The four-element AI output envelope and the storage SPIs. Nothing here imports
+components, plugins or app layers.
 """
 
 from __future__ import annotations
@@ -17,6 +17,11 @@ from .answer import (
     envelope_from_mapping,
 )
 from .storage import (
+    BACKEND_AGENTMEM,
+    BACKEND_MEMORY,
+    BACKEND_POSTGRES,
+    STORAGE_BACKENDS,
+    current_subject,
     Edge,
     EventSource,
     GraphStore,
@@ -29,6 +34,7 @@ from .storage import (
     KnowledgeStore,
     MemoryStorage,
     Notifier,
+    StorageBundle,
 )
 
 __all__ = [
@@ -40,6 +46,11 @@ __all__ = [
     "EvidenceRef",
     "ReasoningStep",
     "envelope_from_mapping",
+    "BACKEND_AGENTMEM",
+    "BACKEND_MEMORY",
+    "BACKEND_POSTGRES",
+    "STORAGE_BACKENDS",
+    "current_subject",
     "Edge",
     "EventSource",
     "GraphStore",
@@ -52,4 +63,5 @@ __all__ = [
     "KnowledgeStore",
     "MemoryStorage",
     "Notifier",
+    "StorageBundle",
 ]

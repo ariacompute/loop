@@ -10,12 +10,15 @@
 - 🔌 **插件框架**：严格清单校验（scope 白名单/危险键/闸口不可关）+ 注册/发现/加载/隔离/卸载生命周期 +
   AgentCard 技能合并（`plugin_of`）；资源访问仍只走唯一 `Guard.verify_request(...)`，未知技能 `CAPABILITY_DENIED` 🚫
 - 🧩 **样例插件包**：`plugins/` + `src/loop/verticals/` 演示领域定制（经 `install(runtime)` 装配），
-  内存存储 + mock 适配器；生产后端（PostgreSQL/OKF+Git/graphrag）按范围不纳入 📦
+  内存存储 + mock 适配器 📦
+- 🗄️ **可选存储后端**：`LOOP_STORAGE_BACKEND=memory|postgres|agentmem`。PostgreSQL/RLS 用 OAuth
+  `sub` 做行主体（`SET LOCAL app.subject`）；agentmem 经 HTTP `/v1/knowledge` + `/v1/query` 访问，
+  使用独立 Bearer；凭据只按环境变量名引用，错误红化且 fail-closed，双门判定仍只在 `mcp.guard` 🔐
 - 🖥️ **独立彩色 3D 大屏**：`ops-screen/`（Three.js + ECharts），`color-scheme: only dark` 隔离色板；
   控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）🎨
 - 🆕 新端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
   `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged` 🧭
-- ✅ 验收：**277 用例、语句覆盖率 100%**（2782 条语句，0 缺失），`make demo` 6 项断言，
+- ✅ 验收：**327 用例、语句覆盖率 100%**（3087 条语句，0 缺失），`make demo` 6 项断言，
   `web/` 与 `ops-screen/` 构建均通过 🎯
 
 ## ✨ 本次更新：AG-UI 1.0 + A2UI 1.0
@@ -24,7 +27,7 @@
 - 🎨 呈现层换成 **A2UI 1.0 官方 core / catalog / expression / React renderer** 🧱：自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除
 - 🧮 官方 `@path` / `@call` 表达式由 core 求值，宿主只管 payload 上限、危险键、组件名与审计边界 🛡️
 - 🔌 接入 **MCP Apps + A2UI catalog** 🧰：工具结果/resource 里的 A2UI 消息可渲染，浏览器 MCP 调用由 `/api/mcp/call` 代理，双门判定仍只在 `mcp.guard` 🔐
-- ✅ 基线更新：pytest **277 passed、语句覆盖率 100%**（2782 条语句，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
+- ✅ 基线更新：pytest **327 passed、语句覆盖率 100%**（3087 条语句，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
 
 > 一句话：**用户点头 → 私密隧道 → 多智能体接力 → 界面自动长出来**，
 > 而资源侧只认一句话——两张门票同时有效才开门。🎫🎫
@@ -162,7 +165,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 277 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台） |
+| 单元 + 集成 | `uv run pytest -q` | 327 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
@@ -173,7 +176,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 
-Python 测试套件现为 **277 用例、语句覆盖率 100%** 🧪（2782 条语句，0 缺失）：
+Python 测试套件现为 **327 用例、语句覆盖率 100%** 🧪（3087 条语句，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一个都没松 🔒
 
@@ -199,7 +202,7 @@ AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契
   Playwright 缓存或系统 Chrome 会被自动认出来复用 🧩
 - 🗂️ A2UI / AG-UI 都是锁定版本的 1.0 官方包；旧的 v0.9 自实现 wire 内核与渲染器已退役，
   arm64 镜像还没在原生机器上跑过冒烟 🔐
-- 🧠 平台只有内存存储与 mock 适配器；生产后端（PostgreSQL/RLS、OKF+Git、
-  graphrag）和真实 INT-01~04 对接不在本次范围 🚧
+- 🧠 默认 `memory` 后端仍用进程内适配器；可选的 `postgres` 与 `agentmem` 后端需要外部服务；
+  agentmem 的图谱能力是本地 RAG 投影，不是独立图谱 API 🚧
 - 🖥️ `ops-screen/` 彩色 3D 大屏是独立构建，不进容器镜像，独立端口
   （`LOOP_SCREEN_PORT`，默认 4173）🎛️

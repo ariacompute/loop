@@ -55,9 +55,9 @@ make down
 ## 5. 验收命令与期望
 
 ```bash
-# 单元 + 集成（含五类安全断言）
+# 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 uv run pytest -q
-# 期望：173 passed，语句覆盖率 100%
+# 期望：327 passed，语句覆盖率 100%
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -149,7 +149,59 @@ LOOP_SHOT_LANGS=en make screenshots    # 可选：只输出英文目录（兼容
 `make down && make up` 重置**（与 `make e2e` 相同）。脚本在检测到允许 peer 数为 0 时会
 直接报错并提示重置，避免产出半套截图。
 
-## 7. 容器镜像
+## 7. 生产存储后端（可选）
+
+默认 `LOOP_STORAGE_BACKEND=memory` 无需任何外部服务。生产后端显式开启，二者互不影响双门语义。
+
+| 后端 | 取值 | 依赖 | 凭据变量（只存变量名） |
+| --- | --- | --- | --- |
+| 内存（默认） | `memory` | 无 | — |
+| PostgreSQL/RLS | `postgres` | PostgreSQL 14+ | `LOOP_PG_DSN_ENV` |
+| agentmem | `agentmem` | agentmem HTTP `/v1` | `LOOP_AGENTMEM_TOKEN_ENV` |
+
+未知 backend 或缺少对应凭据环境变量名时**启动即失败**（`CONFIG_INVALID`），不会静默降级。
+
+### 本地起后端
+
+```bash
+make backends-up    # docker compose --profile backends up -d postgres agentmem
+make backends-down  # 停止并清理
+```
+
+`docker-compose.yml` 的 `backends` profile 内含 `postgres`（带 `loop-pgdata` 卷）与 `agentmem`
+服务。连接信息通过 `.env` 注入：
+
+```bash
+LOOP_STORAGE_BACKEND=postgres       # 或 agentmem
+LOOP_PG_DSN_ENV=LOOP_PG_DSN         # 该变量的值才是真实 DSN，不写入仓库
+LOOP_PG_SCHEMA=loop
+LOOP_PG_MIGRATIONS_DIR=./migrations
+LOOP_AGENTMEM_BASE_URL=http://127.0.0.1:8080
+LOOP_AGENTMEM_TOKEN_ENV=LOOP_AGENTMEM_TOKEN   # 该变量的值是独立 Bearer，非用户令牌
+LOOP_AGENTMEM_TIMEOUT=5.0
+LOOP_AGENTMEM_TOP_K=20              # ≤100
+```
+
+### 迁移与 RLS
+
+- PostgreSQL 迁移脚本在 `migrations/001_storage.sql`（表 + RLS 策略）与 `002_indexes.sql`
+  （索引），**幂等**（`CREATE TABLE IF NOT EXISTS` / `INSERT ... ON CONFLICT DO NOTHING`），
+  按文件名顺序在后端装配时执行。
+- RLS 主体来自 OAuth `sub`：AG-UI 请求期写入 `current_subject`，事务内参数化执行
+  `SET LOCAL app.subject = %s`，策略用 `current_setting('app.subject', true)` 过滤。
+- RLS 只做行隔离，**双门判定仍在 `mcp.guard`**；不要把 RLS 当作第二套授权逻辑。
+
+### 排错
+
+- `PG_UNAVAILABLE`：检查 `LOOP_PG_DSN_ENV` 指向的环境变量是否已设置且可达、迁移是否成功；
+  错误消息已红化，不会打印 DSN。
+- `AGENTMEM_UNAVAILABLE`：检查 `LOOP_AGENTMEM_BASE_URL` 与 `LOOP_AGENTMEM_TOKEN_ENV` 指向的
+  Bearer；401/404/5xx/超时/坏 JSON 都会映射为此码，不透传后端 stderr。
+- 后端不可用一律 fail-closed，不会回退到内存；需要离线请显式设 `LOOP_STORAGE_BACKEND=memory`。
+- `/api/status` 与 `layer_health()["contracts"]["storage"]` 只暴露 `storage.backend` 摘要，
+  不含 DSN / Bearer 明文。
+
+## 8. 容器镜像
 
 镜像由 `release.yml` 在 GitHub Release 发布（`published`）时构建，多架构
 （`linux/amd64` + `linux/arm64`），同时推送到三处：
@@ -219,7 +271,7 @@ CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查�
 前端构建 + `mwg:scan`（仅提示）与仓库策略检查（凭据不入库、前端零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
-## 8. 排错
+## 9. 排错
 
 ### Keycloak 起不来
 - 检查 `docker info`、镜像是否可拉取（`quay.io`）。

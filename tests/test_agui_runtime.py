@@ -9,6 +9,7 @@ from ag_ui.core import RunAgentInput, UserMessage
 
 from loop.agui.events import A2UI_EVENT, AUDIT_EVENT, DONE_EVENT, AguiEventAdapter
 from loop.agui.runtime import AguiRuntime, _input_intent, _text_from_content
+from loop.contracts.storage import current_subject
 from loop.errors import LoopError
 from loop.session import SessionState
 
@@ -179,6 +180,22 @@ def test_intent_from_action_mapping_and_messages() -> None:
 
     fallback = RunAgentInput(thread_id="t", run_id="r", messages=[])
     assert _input_intent(fallback) == "Collect one resource metric"
+
+
+async def test_runtime_sets_request_subject_for_rls(runtime, monkeypatch) -> None:
+    seen = {}
+
+    async def fake_handle(*, intent, token, peer_key, events):
+        seen["subject"] = current_subject.get()
+        return {"ok": True, "reason_code": "OK"}
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", fake_handle)
+    session = SessionState(session_id="s", access_token="token", subject="alice")
+    agui = AguiRuntime(runtime)
+    input = RunAgentInput(thread_id="t", run_id="r", messages=[], forwarded_props={"intent": "metrics"})
+    [chunk async for chunk in agui.stream(input, session)]
+    assert seen["subject"] == "alice"
+    assert current_subject.get() == ""
 
 
 async def test_runtime_streams_denied_path(runtime, monkeypatch) -> None:

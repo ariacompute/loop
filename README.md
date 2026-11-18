@@ -91,8 +91,10 @@ semantics are never modified.
 - **Standalone ops screen** — `make screen-build` builds `ops-screen/`; its colour
   palette is isolated with `color-scheme: only dark` and does not touch the console's
   monochrome design tokens.
-- **In-memory storage SPI** — knowledge/graph/event/notify are in-process for the PoC;
-  a later phase can swap in PostgreSQL/OKF+Git/graphrag without changing plugin code.
+- **Swappable storage backends** — `memory` (default, offline), `postgres` (row-level
+  security keyed by the OAuth `sub`) and `agentmem` (HTTP `/v1` for Knowledge + RAG),
+  selected with `LOOP_STORAGE_BACKEND`. Plugins use the same SPI in every mode; the
+  dual gate is never delegated to the database or the external service.
 
 <div align="right">
 
@@ -139,6 +141,7 @@ optional [Keycloak](https://www.keycloak.org/) container (fixed tag).
 ```bash
 make setup         # uv sync, npm install (console + ops-screen), allowlist/PSK, tailcat
 make up            # Keycloak (optional) → backend (API + MCP + tunnel) → console frontend
+make backends-up   # optional PostgreSQL + agentmem services (compose profile)
 make build         # console: tsc --noEmit && vite build
 make screen-build  # ops-screen: tsc --noEmit && vite build (standalone 3D dashboard)
 make down          # stop backend, frontend and Keycloak; remove PID files under artifacts/
@@ -169,7 +172,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 277 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0, platform plugins and dual-gate assertions
+make test         # pytest: 327 tests at 100% statement coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e          # browser flow: consent → stream → both two-gate denials → revoke (13 assertions)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/

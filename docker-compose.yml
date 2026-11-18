@@ -30,3 +30,43 @@ services:
       retries: 60
       start_period: 30s
     restart: "no"
+
+  # Opt-in production backends: docker compose --profile backends up -d
+  # Credentials come from .env; nothing secret is baked into this file.
+  postgres:
+    image: postgres:16-alpine
+    container_name: loop-postgres
+    profiles: ["backends"]
+    environment:
+      POSTGRES_DB: ${LOOP_PG_DATABASE:-loop}
+      POSTGRES_USER: ${LOOP_PG_USER:-loop}
+      POSTGRES_PASSWORD: ${LOOP_PG_PASSWORD:-loop-dev-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - loop-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOOP_PG_USER:-loop}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  agentmem:
+    image: ariacompute/agentmem:latest
+    container_name: loop-agentmem
+    profiles: ["backends"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      AGENTMEM_MODE: ${AGENTMEM_MODE:-production}
+      AGENTMEM_PG_DSN: ${AGENTMEM_PG_DSN:-postgresql://loop:loop-dev-only@postgres:5432/loop}
+    ports:
+      - "127.0.0.1:8082:8080"
+    restart: "no"
+
+volumes:
+  loop-pgdata:

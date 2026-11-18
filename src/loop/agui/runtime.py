@@ -9,6 +9,7 @@ from typing import Any, AsyncIterator
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 
+from ..contracts.storage import current_subject
 from ..errors import LoopError
 from ..runtime import Runtime
 from ..session import SessionState
@@ -84,6 +85,7 @@ class AguiRuntime:
         async def worker() -> None:
             ok = False
             reason_code = "OK"
+            subject_token = current_subject.set(session.subject)
             try:
                 await adapter.started(input)
                 intent = _input_intent(input)
@@ -113,6 +115,7 @@ class AguiRuntime:
                 await emit_audit()
                 await adapter.error("INTERNAL", exc.__class__.__name__)
             finally:
+                current_subject.reset(subject_token)
                 await queue.put(None)
 
         task = asyncio.create_task(worker())

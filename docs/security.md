@@ -8,6 +8,7 @@
 | 授权 | OIDC 同意页 + 显式 scope + 本地验签 + 撤销注册表 | 用户知情同意；仅最小权限；令牌可即时撤销 |
 | Agent | Agent Card 显式 skill + 每个 agent 各自 token | 仅能委派已声明能力；跨 agent 权限隔离 |
 | UI | A2UI 1.0 官方 core/catalog + 宿主 payload 限制 + 原生文本节点渲染 | agent 只能输出受控数据；表达式由官方 core 求值；无 DOM 注入 |
+| 存储 | PostgreSQL RLS（`app.subject` = OAuth `sub`）+ agentmem 独立 Bearer + 错误红化 | 行级隔离；后端凭据与用户令牌分离；后端失败 fail-closed |
 
 ## 2. 双门语义（唯一判定点）
 
@@ -66,10 +67,25 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
 `POST /api/mcp/call`，服务端仍调用 `mcp.guard.Guard.verify_request`。
 任何新增工具或 UI resource 都不得绕开该判定。
 
+## 4.2 存储后端边界（RLS ≠ 双门）
+
+- **RLS 只做行隔离，不替代双门**：`postgres` 后端在短事务内参数化执行
+  `SET LOCAL app.subject = %s`，主体为 OAuth `sub`（AG-UI 请求期注入 `current_subject`）；
+  RLS 策略用 `current_setting('app.subject', true)` 过滤行。它防止跨主体读，但**不判断**
+  网络门/授权门；资源访问仍只能走 `Guard.verify_request`。
+- **agentmem 凭据隔离**：`LOOP_AGENTMEM_TOKEN_ENV` 只保存环境变量名，Bearer 值是 loop 与
+  agentmem 之间的独立凭据，**绝不转发用户令牌**。401/404/5xx、超时、传输失败、非法 JSON
+  统一映射为 `AGENTMEM_UNAVAILABLE`，不透传后端 stderr / SQL / DSN。
+- **PG 凭据隔离**：`LOOP_PG_DSN_ENV` 只保存环境变量名；连接、错误与 `/api/status` 不出现 DSN
+  明文；落库内容只含哈希前缀与元数据，不写 token/PSK/公钥明文。
+- **fail-closed**：后端不可用即报错，不静默回退到内存或 mock；只有显式
+  `LOOP_STORAGE_BACKEND=memory` 才是离线默认路径。未知 backend 或缺凭据环境变量名启动即失败。
+
 ## 5. 凭据约束
 
 - `.env`、`keys/`、`bin/`、`artifacts/` 不入库。
-- 配置对象只保存**环境变量名**（如 `LOOP_PSK_ENV`），不保存值。
+- 配置对象只保存**环境变量名**（如 `LOOP_PSK_ENV`、`LOOP_PG_DSN_ENV`、
+  `LOOP_AGENTMEM_TOKEN_ENV`），不保存值。
 - Keycloak realm 导入文件不含口令；测试用户口令由启动脚本用环境变量注入。
 - 审计/日志中的主体一律为 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`。
 - Keycloak 测试账号（`alice` / `loop-dev-only`）是**本地演示夹具**，

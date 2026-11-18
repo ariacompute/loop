@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from ..contracts.storage import Edge, InMemoryGraphStore
+from ..contracts.storage import Edge, GraphStore, InMemoryGraphStore
 
 
 class GraphQuery:
     """Thin, read-only graph query facade; relation semantics come from plugins."""
 
-    def __init__(self, store: InMemoryGraphStore | None = None) -> None:
-        self.store = store or InMemoryGraphStore()
+    def __init__(self, store: GraphStore | None = None) -> None:
+        self.store = store if store is not None else InMemoryGraphStore()
 
     def add_relation(self, source: str, relation: str, target: str) -> None:
         self.store.add_edge(Edge(source=source, relation=relation, target=target))

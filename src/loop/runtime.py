@@ -12,9 +12,9 @@ from .a2a import AgentCard, Orchestrator, SpecialistAgent, orchestrator_card, sp
 from .a2ui import ALLOWED_COMPONENTS
 from .audit import AuditLog
 from .components import GraphQuery, InspectionService, KnowledgeLoop, Ledger, NotifyHub
-from .contracts import AIAnswerEnvelope
 from .config import DEFAULT_SCOPES, Settings, load_settings
-from .contracts import MemoryStorage
+from .contracts import AIAnswerEnvelope, StorageBundle
+from .contracts.backends import build_storage
 from .mcp import Guard, new_tunnel_token
 from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
 from .plugins import PluginRegistry
@@ -42,8 +42,9 @@ class Runtime:
     allowed_peers: list[str]
     started_at: float
 
-    # Platform (P0–P3): contracts + components + plugin registry
-    storage: MemoryStorage | None = None
+    # Platform: contracts + components + plugin registry
+    storage: StorageBundle | None = None
+    storage_backend: str = "memory"
     plugins: PluginRegistry | None = None
     ledger: Ledger | None = None
     knowledge: KnowledgeLoop | None = None
@@ -106,7 +107,7 @@ class Runtime:
             peer_key=settings.agent_peer_key,
             tunnel_token=tunnel_token,
         )
-        storage = MemoryStorage()
+        storage, backend_name = build_storage(settings, subject=settings.agent_peer_key)
         plugin_registry = PluginRegistry(
             allowed_scopes=frozenset(DEFAULT_SCOPES),
             audit=audit,
@@ -142,6 +143,7 @@ class Runtime:
             allowed_peers=peers,
             started_at=time.time(),
             storage=storage,
+            storage_backend=backend_name,
             plugins=plugin_registry,
             ledger=ledger,
             knowledge=knowledge,
@@ -210,6 +212,7 @@ class Runtime:
             "contracts": {
                 "ok": self.storage is not None,
                 "schema_version": "1.0",
+                "storage": {"backend": self.storage_backend},
             },
             "components": {
                 "ok": all(x is not None for x in (self.ledger, self.knowledge, self.graph, self.notify)),

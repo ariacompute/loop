@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from ..contracts.answer import AIAnswerEnvelope
-from ..contracts.storage import InMemoryKnowledgeStore, KnowledgeDoc
+from ..contracts.storage import InMemoryKnowledgeStore, KnowledgeDoc, KnowledgeStore
 from ..errors import KNOWLEDGE_INVALID, LoopError
 
 
 class KnowledgeLoop:
     """Facade over the knowledge SPI used by plugins and the assistant."""
 
-    def __init__(self, store: InMemoryKnowledgeStore | None = None) -> None:
-        self.store = store or InMemoryKnowledgeStore()
+    def __init__(self, store: KnowledgeStore | None = None) -> None:
+        self.store = store if store is not None else InMemoryKnowledgeStore()
 
     def from_report(
         self,

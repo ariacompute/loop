@@ -56,6 +56,8 @@ def test_mcp_url_and_layer_health(runtime) -> None:
     layers = runtime.layer_health()
     assert set(layers) == {"auth", "network", "orchestration", "a2ui", "mcp", "contracts", "components", "plugins"}
     assert layers["contracts"]["schema_version"] == "1.0"
+    assert layers["contracts"]["storage"]["backend"] == "memory"
+    assert runtime.storage_backend == "memory"
     assert layers["plugins"]["registered"] == 0
 
 

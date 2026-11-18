@@ -24,6 +24,10 @@
   loop 只保留 payload 规模、危险键、脱敏审计与宿主 widget 注册边界。
 - **资源层**：MCP JSON-RPC 只读工具，所有调用经过唯一双门判定；写操作需 `mcp:write`（默认不授予）。
   工具结果与 UI resource 可携带 A2UI 1.0 消息，经 MCP catalog 在前端渲染。
+- **存储层**：以 `LOOP_STORAGE_BACKEND` 显式选择 `memory`（默认）/ `postgres` / `agentmem`；
+  默认内存路径保持离线零依赖。结构化状态经 `contracts.storage` SPI 访问，`postgres` 以
+  OAuth `sub` 做 RLS 行隔离、`agentmem` 经 HTTP `/v1` 用独立 Bearer 代理 Knowledge/Graph/RAG，
+  双门判定仍在 `mcp.guard`，RLS 不替代双门。
 - **控制台**：链路控制台 + 授权与审计双页，展示四层状态、双门矩阵（徽标反映最近一次判定结果）、脱敏事件流，
   支持撤销令牌、移除白名单对端、登出。
 - **工程交付**：`make` 一键启停、API 级冒烟、Playwright E2E、自动截图（PNG，输出到
@@ -39,7 +43,8 @@
 
 ### 1.2 范围外（明确不做）
 
-- 数据库 / 消息队列 / 服务发现 / 持久化会话：会话、PKCE 暂存、撤销表均为进程内内存。
+- 消息队列 / 服务发现：会话、PKCE 暂存、撤销表仍为进程内内存；结构化状态可选落 PostgreSQL
+  或代理到 agentmem，但不引入队列或分布式会话。
 - 生产级 OAuth 加固：无 DPoP、无 token binding、无分布式撤销广播。
 - 生产级网络：不接自建 DERP、不做多机部署，单机用本地端口模拟两端。
 - 任意代码执行、插件化渲染、富文本 / HTML 注入。
@@ -102,6 +107,22 @@ A2UI 1.0 的 wire、组件 schema、catalog、数据绑定和表达式求值全�
 `eval` / `new Function` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
 官方 renderer 按组件 id 订阅节点状态，避免整树重建。
 
+### 2.5 存储层
+
+| 项 | 契约 |
+| --- | --- |
+| 后端选择 | `LOOP_STORAGE_BACKEND=memory\|postgres\|agentmem`，默认 `memory`；未知值启动即 `CONFIG_INVALID` |
+| SPI | `KnowledgeStore` / `GraphStore` / `EventSource` / `Notifier` 打包为 `StorageBundle`；组件只依赖 Protocol |
+| 装配点 | `contracts/backends.build_storage(settings, subject, ...)` 唯一工厂；`runtime` 一处调用，默认内存零改动 |
+| PostgreSQL | `LOOP_PG_DSN_ENV` 只存变量名；短事务内参数化 `SET LOCAL app.subject = %s`；迁移 `migrations/*.sql` 幂等 |
+| RLS | 策略用 `current_setting('app.subject', true)` 过滤；主体来自 OAuth `sub`（请求期注入 `current_subject`） |
+| agentmem | `LOOP_AGENTMEM_BASE_URL` + `LOOP_AGENTMEM_TOKEN_ENV`（独立 Bearer，非用户令牌）；`POST /v1/knowledge`、`GET /v1/knowledge`、`POST /v1/query`；超时 `LOOP_AGENTMEM_TIMEOUT`、top_k ≤100 |
+| Graph | agentmem 无独立 Graph REST，用 `/v1/query` 的 RAG 结果投影为 `Edge(relation="related_to")`，`GraphStore` 接口不变 |
+| 错误语义 | 401/404/5xx/超时/坏 JSON 统一映射为受控 `LoopError`（`AGENTMEM_UNAVAILABLE` / `PG_UNAVAILABLE`），fail-closed，不透传 stderr/DSN/token |
+| 健康 | `layer_health()["contracts"]["storage"]` 暴露 `backend`（不暴露凭据）；`/api/status` 仅给脱敏摘要 |
+
+存储层只读结构化状态；任何资源访问仍必须过 `Guard.verify_request`，存储后端不引入第二套授权逻辑。
+
 ## 3. 双门安全不变量
 
 ```
@@ -130,7 +151,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/healthz` | 四层健康聚合，`ok` 为各层 `ok` 的 AND |
-| `GET` | `/api/status` | 授权态（脱敏指纹）、网络态、四层健康、两份 AgentCard |
+| `GET` | `/api/status` | 授权态（脱敏指纹）、网络态、四层健康、两份 AgentCard、存储后端摘要（`storage.backend`，无凭据） |
 | `GET` | `/api/catalog` | A2UI 1.0 catalog 与 AG-UI 1.0 事件摘要 |
 | `GET` | `/api/audit?limit=` | 审计环形缓冲尾部（1–300 条） |
 | `GET` | `/api/cards` | 编排器 / 专家 AgentCard |
@@ -177,7 +198,9 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | `CAPABILITY_DENIED` | AgentCard 未声明 skill |
 | `SCHEMA_INVALID` / `UNKNOWN_COMPONENT` / `SEQ_INVALID` | A2UI |
 | `TAILCAT_MISSING` / `TAILCAT_VERSION_MISMATCH` | 网络层启动 |
-| `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话 |
+| `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话（含未知 backend 或缺失凭据环境变量名） |
+| `PG_UNAVAILABLE` | PostgreSQL 连接 / 迁移 / 查询失败（错误红化） |
+| `AGENTMEM_UNAVAILABLE` | agentmem 401/404/5xx、超时、传输失败或非法 JSON（错误红化） |
 
 降级只保留一条：无 tailcat 二进制 → `LOOP_ALLOW_INSECURE_TUNNEL=1` 回环代理，
 状态标注 `e2e_encrypted=false`。A2UI 1.0 官方包与 AG-UI 1.0 官方包是硬依赖，
@@ -227,8 +250,9 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 ## 7. 非功能约束
 
 - **脱敏**：日志 / 审计 / 错误消息只出现 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`；
-  禁止明文令牌、PSK、公钥、完整 `tc...` 地址与用户 PII。
-- **无持久化**：进程重启即丢失会话、撤销表与 PKCE 暂存；审计只追加 JSONL（环形 800 条）。
+  禁止明文令牌、PSK、公钥、完整 `tc...` 地址、DSN、agentmem Bearer 与用户 PII。
+- **默认无持久化**：进程重启即丢失会话、撤销表与 PKCE 暂存（内存后端）；审计只追加 JSONL
+  （环形 800 条）。可选 `postgres`/`agentmem` 后端只持久化结构化状态，不迁移会话/令牌。
 - **性能**：JWKS 与撤销表只读快照，避免每请求打授权服务；AG-UI HTTP/SSE 单长连接增量推送；
   官方 core 按组件节点订阅状态，避免整树重渲染。
 - **前端硬约束**：零 `eval` / `dangerouslySetInnerHTML` / `innerHTML` 拼接；
@@ -254,7 +278,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **173 passed，语句覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界与双门断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `uv run pytest -q` | **327 passed，语句覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -291,17 +315,17 @@ README 直接引用；`make clean` 不删除这些快照。
 - 前端渲染检查（Impeccable）的渲染扫描需要本机 Chromium；无浏览器时自动降级为仅源码扫描，
   Playwright 缓存或系统 Chrome 会被自动探测复用。
 
-## 10. 平台化扩展契约（P0–P3）
+## 10. 平台化扩展契约
 
 > 用户已授权「全面放宽」原硬约束（引入新依赖、彩色大屏、更新 AGENTS.md）；
-> 本轮只实现 P0–P3，P4 的 PostgreSQL/OKF+Git/graphrag 生产后端不在范围。
+> 平台三层契约与可选生产存储后端均已落地。
 
 ### 10.1 内核契约
 - 四要素 `AIAnswerEnvelope`：`conclusion` / `reasoning_chain` / `evidence` / `confidence`，
   严格 schema（extra forbid），`confidence < 0.6` 或 `degraded=true` → 强制人工闸口且禁止报告定稿；
   来源字段 `generated` / `generated_by` / `degraded`。
 - 存储 SPI：`KnowledgeStore` / `GraphStore` / `EventSource` / `Notifier` 协议 + 内存实现
-  （`MemoryStorage`），P4 可替换为生产后端而不改插件。
+  （`MemoryStorage`）；生产可切换到 PostgreSQL/RLS 或 agentmem 后端而不改插件（见 §2.5）。
 - 双门不变量不变：`Guard.verify_request` 仍是唯一判定点；插件 dispatch 不读凭据、不自建资源访问。
 
 ### 10.2 通用组件
@@ -321,6 +345,6 @@ graph 查询、rag 检索骨架、notify 分发。
 - 新增端点：`/api/plugins`（GET/POST）、`/api/plugins/{id}/unload`、`/api/assets`、`/api/assets/import`、
   `/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
-- 海关样例插件包 `plugins/customs-ops/` + `src/loop/verticals/customs/`，`install(runtime)` 装配后
-  可跑通 F0–F7 闭环；独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试（原 173 + 平台新增）语句覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
+  独立彩色 3D 大屏 `ops-screen/` 构建通过。
+- 全量测试 327 用例语句覆盖率 100%；`web/` e2e 选择器契约保持不变。
