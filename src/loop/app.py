@@ -52,7 +52,13 @@ def create_api_app(runtime: Runtime) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.web_origin, "http://127.0.0.1:5173", "http://localhost:5173"],
+        allow_origins=[
+            settings.web_origin,
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            f"http://127.0.0.1:{settings.screen_port}",
+            f"http://localhost:{settings.screen_port}",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -112,7 +118,13 @@ def create_api_app(runtime: Runtime) -> FastAPI:
                     "REASONING_MESSAGE_END", "REASONING_END", "SUBAGENT_STARTED",
                     "SUBAGENT_FINISHED", "SUBAGENT_ERROR", "CUSTOM", "RAW",
                 ],
-                "customEvents": ["loop:a2ui", "loop:audit", "loop:done"],
+                "customEvents": [
+                    "loop:a2ui",
+                    "loop:audit",
+                    "loop:done",
+                    "loop:envelope",
+                    "loop:gate",
+                ],
             },
         }
 

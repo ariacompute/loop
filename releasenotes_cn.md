@@ -24,11 +24,14 @@
 - **独立 3D 运维大屏**：`ops-screen/`（Three.js + ECharts）以 `color-scheme: only dark`
   隔离彩色色板；控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）。
 - **新增端点**：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
-  `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
+  `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards`（合并 AgentCard）。
 - **验收基线**：**376 用例、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失）；`make demo` 6 项断言；
   `web/` 与 `ops-screen/` 构建均通过。
 - **覆盖率门禁**：`make test` 与 CI 通过 `--cov-branch --cov-fail-under=100` 强制语句 + 分支双 100%，
   补齐的均为负例与边界分支。
+- **浏览器 E2E**：断言从 13 项增至 **24 项**，新增状态徽标/层健康、AgentCard 技能、流程时间线、
+  审计详情原生对话框、composer 预设、页脚隧道模式、catalog/合并卡片/平台组件 API 与审计脱敏；
+  `LOOP_E2E_SCREEN_URL` 可达时追加大屏 smoke，并把 ops-screen 源加入 CORS 白名单。
 
 ## 本次更新（AG-UI 1.0 + A2UI 1.0）
 
@@ -42,7 +45,7 @@
 - 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
   浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
 - 测试基线更新为 **376 passed、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失，含后续平台化）；
-  `make demo` 6 项、`make e2e` 13 项断言通过新协议。
+  `make demo` 6 项、`make e2e` 24 项断言通过新协议。
 
 ## 一、总览
 
@@ -240,7 +243,7 @@ docker run --rm -p 8000:8000 \
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build` && `make screen-build` | 控制台 + 运维大屏类型检查与打包均通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs） |
+| 浏览器 E2E | `make e2e` | 24 项断言（状态壳、审计对话框、平台 API、A2UI 1.0 多 surface/Tabs、双门负例；可选大屏 smoke） |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'a2ui.core' src/loop/a2ui`、`grep -rq 'ag_ui' src/loop/agui` | 无越界文件、无注入面、官方协议锚点存在 |
 | 镜像 | `docker build -t loop:dev .` 后打 `/healthz` 与 `/` | 200 且含 `layers`；控制台由镜像内产物提供 |
 | 发布 | `release.yml`（`release: published`） | 冒烟通过后才出现任何新 tag |

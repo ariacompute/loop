@@ -302,7 +302,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+A2UI 1.0 多 surface 渲染（main/insights/mcp-tool）、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **13 项断言**：控制台加载、授权、AG-UI 流式渲染（含指标行）、A2UI 1.0 官方 basic catalog 多 surface 与 Tabs、双门徽标 allow、交互回传、`SCOPE_DENIED` 负例、恢复 allow、`PEER_NOT_ALLOWED` 负例、四象限、撤销提示、撤销后失权、后端 `revoked=true` 含 `mcp:read` |
+| 浏览器 E2E | `make e2e` | **24 项断言**：在原 13 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权）之外，补状态徽标与层健康、AgentCard 技能、流程时间线、审计详情原生对话框、composer 预设、页脚隧道模式、`/api/catalog` 自定义事件、`/api/cards` 合并、`/api/plugins` + 存储/适配器层摘要、组件端点与信封 404、审计 API 脱敏；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 无越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |

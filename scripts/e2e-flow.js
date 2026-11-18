@@ -31,6 +31,21 @@ async page => {
     }
   };
 
+  // Exact text avoids substring collisions: the pre-auth banner contains "unauthorized".
+  const expectExact = async (text, timeout = 10000) => {
+    try {
+      await page.getByText(text, { exact: true }).first().waitFor({ timeout });
+    } catch (err) {
+      fail('expected exact text "' + text + '" within ' + timeout + 'ms');
+    }
+  };
+
+  const fetchJson = (path) =>
+    page.evaluate(async (url) => {
+      const response = await fetch(url, { credentials: 'include' });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    }, path);
+
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('text=Link console', { timeout: 20000 });
   const title = await page.title();
@@ -38,8 +53,34 @@ async page => {
   mark('console loaded');
 
   await page.getByRole('link', { name: 'Start authorization' }).click();
-  await page.waitForSelector('text=Authorized', { timeout: 25000 });
+  await expectExact('Authorized', 25000);
   mark('OAuth authorization complete');
+
+  // --- shell health: badges and capability declarations come from /api/status ---
+  for (const label of ['auth', 'tunnel', 'orchestra', 'a2ui', 'PoC, not for production']) {
+    await expectExact(label);
+  }
+  for (const value of ['dev', 'up', 'ready', 'strict']) {
+    await expectExact(value);
+  }
+  mark('topbar health badges reflect dev auth and ready layers');
+
+  for (const label of [
+    'Four-layer health', 'Auth', 'Tunnel', 'Orchestration', 'Presentation', 'Resource',
+  ]) {
+    await expectExact(label);
+  }
+  for (const skill of ['read_metrics', 'write_note']) {
+    await expectExact(skill);
+  }
+  mark('four-layer health and AgentCard skill chips rendered');
+
+  for (const step of [
+    'OAuth consent', 'Tunnel ready', 'Capability discovery & delegation', 'Incremental UI render',
+  ]) {
+    await expectExact(step);
+  }
+  mark('flow timeline shows completed five-step chain');
 
   // --- happy path: read-only metrics through both gates ---
   const input = page.locator('input[aria-label="Intent input"]');
@@ -73,6 +114,34 @@ async page => {
   await expectGate('allow');
   mark('two-gate badge shows allow on happy path');
 
+  // --- native audit dialog: Details opens it and the close button returns to the console ---
+  const detailButton = page.locator('button[aria-label^="View details for event "]').first();
+  await detailButton.waitFor({ timeout: 10000 });
+  await detailButton.click();
+  await page.getByRole('heading', { name: 'Event details' }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Close event details' }).click();
+  await page.locator('dialog.audit-dialog').waitFor({ state: 'hidden', timeout: 10000 });
+  mark('audit event detail dialog opened and closed');
+
+  // --- composer presets fill the intent without sending a round ---
+  await page.getByRole('button', { name: 'Read audit summary' }).click();
+  if ((await input.inputValue()) !== 'Read the internal data snapshot and generate a summary') {
+    fail('composer preset did not fill the expected intent');
+  }
+  mark('composer preset filled the intent input');
+
+  // --- footer reflects live AG-UI / tunnel state from /api/status ---
+  const footer = await page.locator('footer').innerText();
+  const preStatus = await fetchJson('/api/status');
+  const relayText = preStatus.body?.network?.e2e_encrypted === false
+    ? 'Relay loopback (degraded)'
+    : 'Direct tunnel';
+  if (!footer.includes(relayText)) fail('footer tunnel mode expected ' + relayText);
+  if (!/AG-UI idle/.test(footer) || !/\d+ msg/.test(footer)) {
+    fail('footer missing AG-UI idle or message count');
+  }
+  mark('footer reports AG-UI state, tunnel mode and message count');
+
   // --- interaction feedback: the streamed "Collect again" button drives a new round ---
   await page.getByRole('button', { name: 'Collect again' }).click();
   await expectText('Passed tunnel and two-gate checks');
@@ -90,6 +159,65 @@ async page => {
   await expectGate('allow');
   mark('two-gate recovered to allow on read round');
 
+  // --- platform API from the browser: AG-UI catalog and merged AgentCards ---
+  const catalog = await fetchJson('/api/catalog');
+  if (catalog.status !== 200) fail('catalog endpoint status ' + catalog.status);
+  for (const event of ['RUN_STARTED', 'CUSTOM', 'STATE_DELTA']) {
+    if (!catalog.body.agui.events.includes(event)) fail('catalog missing AG-UI event ' + event);
+  }
+  for (const custom of ['loop:a2ui', 'loop:audit', 'loop:done', 'loop:envelope', 'loop:gate']) {
+    if (!catalog.body.agui.customEvents.includes(custom)) fail('catalog missing custom event ' + custom);
+  }
+  mark('catalog advertises AG-UI 1.0 and envelope/gate custom events');
+
+  const cards = await fetchJson('/api/cards');
+  if (!cards.body?.orchestrator?.skills?.some(s => s.id === 'read_metrics')) {
+    fail('orchestrator card missing read_metrics');
+  }
+  if (!cards.body?.merged?.skills?.some(s => s.id === 'read_metrics')) {
+    fail('merged card missing kernel skill');
+  }
+  mark('AgentCard merge endpoint exposes kernel skills');
+
+  // --- platform API from the browser: storage / plugin / adapter layer summary ---
+  const plugins = await fetchJson('/api/plugins');
+  const statusLayers = (await fetchJson('/api/status')).body?.layers ?? {};
+  if (!Array.isArray(plugins.body?.plugins)) fail('plugins endpoint did not return an array');
+  for (const key of ['contracts', 'components', 'plugins', 'adapters']) {
+    if (!statusLayers[key]) fail('status.layers missing ' + key);
+  }
+  if (!['memory', 'postgres', 'agentmem'].includes(statusLayers.contracts?.storage?.backend)) {
+    fail('unknown storage backend in status');
+  }
+  if ((statusLayers.adapters?.kinds ?? []).length !== 4) {
+    fail('adapter kinds should contain four integrations');
+  }
+  mark('status exposes storage/plugin/adapter layers without secrets');
+
+  // --- component endpoints and redacted envelope error contract ---
+  const templates = await fetchJson('/api/inspection/templates');
+  const stale = await fetchJson('/api/knowledge/stale');
+  const graph = await fetchJson('/api/graph/query?source=unknown');
+  if (!Array.isArray(templates.body?.templates) || !Array.isArray(stale.body?.stale) ||
+      !Array.isArray(graph.body?.edges)) {
+    fail('component endpoints did not return arrays');
+  }
+  // Use the API request context so an intentional 404 does not pollute the page console.
+  const missingResponse = await page.request.get(base + '/api/ai-answers/ans-missing');
+  const missingAnswer = await missingResponse.json();
+  if (missingResponse.status() !== 404 || missingAnswer?.detail?.code !== 'ENVELOPE_INVALID') {
+    fail('missing answer should be a redacted ENVELOPE_INVALID 404');
+  }
+  mark('component endpoints and envelope error contract respond in-browser');
+
+  const auditApi = await fetchJson('/api/audit?limit=120');
+  const auditBlob = JSON.stringify(auditApi.body?.events ?? []);
+  if (!(auditApi.body?.events?.length > 0)) fail('audit endpoint returned no events');
+  if (auditBlob.includes('Bearer ') || auditBlob.includes('eyJ')) {
+    fail('audit API leaked a raw token');
+  }
+  mark('audit API returns redacted events only');
+
   // --- negative network path: removing the allow-listed peer fails the first gate ---
   await page.getByRole('button', { name: 'Remove allow-listed peer' }).click();
   await page.waitForSelector('text=Removed peer', { timeout: 15000 });
@@ -101,7 +229,12 @@ async page => {
   // --- audit page: the static two-gate quadrant matrix ---
   await page.getByRole('button', { name: 'Auth & audit' }).click();
   await page.waitForSelector('text=Two-gate quadrants', { timeout: 15000 });
-  const quadrantRows = await page.locator('table tbody tr').count();
+  const quadrantTable = page
+    .locator('section')
+    .filter({ hasText: 'Two-gate quadrants' })
+    .first()
+    .locator('table tbody tr');
+  const quadrantRows = await quadrantTable.count();
   if (quadrantRows !== 4) fail('quadrant matrix should have 4 rows, got ' + quadrantRows);
   mark('audit page two-gate matrix has 4 quadrants');
 

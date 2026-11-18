@@ -3,7 +3,7 @@
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
 > 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 376 passed（语句 + 分支覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
-> `make e2e` 13 项断言。
+> `make e2e` 24 项断言（大屏可达时追加 smoke）。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -339,6 +339,21 @@
 - [x] `runtime` peer 已在白名单时不重复追加；`tailcat` 非零退出忽略输出；`integrations` 无可选部件安装与无答案注册表 dispatch
 - [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **376 用例、3203 语句 + 716 分支全覆盖**；
       `AGENTS.md` / `README*` / `requirements.md` / `docs/runbook.md` / `releasenotes*` 同步
+
+## M20 — 浏览器 E2E 扩展与加固（本次）
+
+> 原 13 项浏览器断言扩展到 24 项，覆盖状态壳、审计对话框、平台 API 与脱敏；同时修掉脆弱选择器和大屏跨域噪声。
+
+- [x] `e2e-flow.js`：用 exact-text 等待替换 `Authorized` 子串匹配；四象限表限定到所属 section；
+      新增状态徽标/层健康/AgentCard 技能/流程时间线、审计详情原生对话框、composer 预设、页脚隧道模式断言
+- [x] 浏览器内平台 API 断言：`/api/catalog` 声明 `loop:envelope` / `loop:gate`、`/api/cards` 合并技能、
+      `/api/plugins` 与 status 中存储/插件/适配器层摘要、组件端点数组与信封 404、审计 API 无原始令牌
+- [x] `e2e.sh`：`LOOP_E2E_SCREEN_URL` 可达时追加大屏 smoke（标题、核心指标、模式切换），
+      浏览器在 smoke 后才关闭；不可达时仅提示，不阻断主流程
+- [x] 修复：`/api/catalog` 补齐 envelope/gate 自定义事件声明；CORS 放行 ops-screen 源，
+      大屏 favicon 用内联空图标；单测补 catalog 事件与 CORS 断言
+- [x] 验收：浏览器 E2E **24 项全绿、页面与大屏控制台 0 error**；`make test` 376 passed、
+      语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
 
 ## 未做 / 后续可选
 

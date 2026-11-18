@@ -33,6 +33,9 @@ def test_health_and_status(runtime) -> None:
     assert health["layers"]["a2ui"]["ok"] is True
     assert client.get("/api/status").json()["auth"]["authenticated"] is False
     assert client.post("/api/agui/run", json={}).status_code == 401
+    screen_origin = f"http://127.0.0.1:{runtime.settings.screen_port}"
+    cors = client.get("/healthz", headers={"Origin": screen_origin})
+    assert cors.headers["access-control-allow-origin"] == screen_origin
 
 
 def test_catalog_cards_audit(runtime) -> None:
@@ -40,7 +43,8 @@ def test_catalog_cards_audit(runtime) -> None:
     catalog = client.get("/api/catalog").json()
     assert catalog["a2ui"]["version"] == "1.0"
     assert catalog["agui"]["version"] == "1.0"
-    assert "loop:a2ui" in catalog["agui"]["customEvents"]
+    for custom in ("loop:a2ui", "loop:audit", "loop:done", "loop:envelope", "loop:gate"):
+        assert custom in catalog["agui"]["customEvents"]
     cards = client.get("/api/cards").json()
     assert "orchestrator" in cards and "specialist" in cards
     assert "events" in client.get("/api/audit").json()

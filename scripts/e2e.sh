@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Browser end-to-end verification: consent auth -> streamed render -> interaction feedback ->
-# two-gate state -> scope-denied (SCOPE_DENIED) -> recover -> peer-removed (PEER_NOT_ALLOWED)
-# -> audit matrix -> revocation -> lost authorization.
+# Browser end-to-end verification: consent auth -> status/capability shell -> streamed render ->
+# audit dialog -> presets -> platform API assertions -> two-gate state -> scope-denied
+# (SCOPE_DENIED) -> recover -> peer-removed (PEER_NOT_ALLOWED) -> audit matrix -> revocation
+# -> lost authorization. An optional ops-screen smoke runs when LOOP_E2E_SCREEN_URL is reachable.
 #
 # Requires playwright-cli and a usable Chromium. If the environment lacks a browser or system
 # libraries, it prints SKIP and exits 0 by default (API-level assertions are covered by `make demo`);
@@ -56,11 +57,34 @@ set -e
 printf '%s\n' "$RESULT"
 
 playwright-cli screenshot --filename=artifacts/e2e-console.png >/dev/null 2>&1 || true
-playwright-cli close >/dev/null 2>&1 || true
 
 if [ "$CODE" != "0" ] || ! printf '%s' "$RESULT" | grep -q "E2E_PASS"; then
+  playwright-cli close >/dev/null 2>&1 || true
   printf '\033[31m[e2e] FAILED\033[0m: see the assertion output above and artifacts/e2e-console.png\n'
   exit 1
 fi
 
+SCREEN="${LOOP_E2E_SCREEN_URL:-http://127.0.0.1:${LOOP_SCREEN_PORT:-4173}}"
+if curl -fsS "$SCREEN/" >/dev/null 2>&1; then
+  say "ops-screen reachable at $SCREEN; running optional smoke check"
+  SCREEN_RESULT="$(playwright-cli run-code "async page => {
+    await page.goto('$SCREEN', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Loop · 运维态势大屏' }).waitFor({ timeout: 15000 });
+    await page.getByText('核心指标', { exact: true }).waitFor({ timeout: 10000 });
+    const toggle = page.getByRole('button', { name: '演示模式' });
+    await toggle.waitFor({ timeout: 10000 });
+    await toggle.click();
+    await page.getByRole('button', { name: '值守模式' }).waitFor({ timeout: 10000 });
+    return 'SCREEN_PASS heading, core metrics and mode toggle';
+  }" 2>&1)"
+  printf '%s\n' "$SCREEN_RESULT"
+  if ! printf '%s' "$SCREEN_RESULT" | grep -q "SCREEN_PASS"; then
+    printf '\033[31m[e2e] ops-screen smoke FAILED\033[0m\n'
+    exit 1
+  fi
+else
+  say "ops-screen not reachable at $SCREEN; skipping optional smoke (set LOOP_E2E_SCREEN_URL to enable)"
+fi
+
+playwright-cli close >/dev/null 2>&1 || true
 say "passed: $(printf '%s' "$RESULT" | grep -o 'E2E_PASS.*')"

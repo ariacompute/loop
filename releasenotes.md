@@ -34,11 +34,15 @@ customised by plugins rather than by editing the kernel.
   `FourElementCard` and `GateApproval` (native `<dialog>`) UI.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
-  `/api/ai-answers/{id}`, `/api/cards.merged`.
+  `/api/ai-answers/{id}`, `/api/cards` (merged AgentCards).
 - **Verification** — 376 tests at 100% statement and branch coverage (3203 statements, 716 branches, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 - **Coverage gate** — `make test` and CI now enforce statement + branch coverage at 100%
   via `--cov-branch --cov-fail-under=100`; the remaining negative-path branches are covered.
+- **Browser E2E** — 24 assertions now cover the status/capability shell, the native audit
+  dialog, composer presets, catalog / merged cards / platform component APIs and audit
+  redaction. An optional ops-screen smoke runs when `LOOP_E2E_SCREEN_URL` is reachable;
+  CORS now allows the ops-screen origin so its status poll stays clean.
 
 ---
 
@@ -270,7 +274,7 @@ docker run --rm -p 8000:8000 \
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
 | Build | `make build` && `make screen-build` | console + ops-screen typecheck and bundle OK |
 | API smoke | `make demo` | 6 assertions |
-| Browser E2E | `make e2e` | 13 assertions (incl. A2UI 1.0 official catalog surfaces and Tabs) |
+| Browser E2E | `make e2e` | 24 assertions (status shell, audit dialog, platform APIs, A2UI 1.0 surfaces/Tabs, dual-gate negatives; optional ops-screen smoke) |
 | Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'ag_ui' src/loop/agui`, `grep -rq 'a2ui.core' src/loop/a2ui` | no stray files, no injection surface, official protocol anchors present |
 | Image | `docker build -t loop:dev .` then `/healthz` and `/` | 200 with `layers`; console HTML served from the image |
 | Release | `release.yml` on `release: published` | tags appear only after the amd64 smoke passes |

@@ -20,10 +20,11 @@
 - 🖥️ **独立彩色 3D 大屏**：`ops-screen/`（Three.js + ECharts），`color-scheme: only dark` 隔离色板；
   控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）🎨
 - 🆕 新端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
-  `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged` 🧭
+  `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards`（合并卡片）🧭
 - ✅ 验收：**376 用例、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失），`make demo` 6 项断言，
   `web/` 与 `ops-screen/` 构建均通过 🎯
 - 🧪 覆盖率门禁：`make test` 与 CI 用 `--cov-branch --cov-fail-under=100` 强制语句 + 分支双 100%，负例与边界分支全补齐 🔒
+- 🎭 浏览器 E2E 扩到 **24 项**：状态壳、审计详情原生对话框、composer 预设、catalog/卡片/组件 API 与审计脱敏；大屏可达时追加 smoke，并把 ops-screen 源加入 CORS 🖥️
 
 ## ✨ 本次更新：AG-UI 1.0 + A2UI 1.0
 
@@ -31,7 +32,7 @@
 - 🎨 呈现层换成 **A2UI 1.0 官方 core / catalog / expression / React renderer** 🧱：自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除
 - 🧮 官方 `@path` / `@call` 表达式由 core 求值，宿主只管 payload 上限、危险键、组件名与审计边界 🛡️
 - 🔌 接入 **MCP Apps + A2UI catalog** 🧰：工具结果/resource 里的 A2UI 消息可渲染，浏览器 MCP 调用由 `/api/mcp/call` 代理，双门判定仍只在 `mcp.guard` 🔐
-- ✅ 基线更新：pytest **376 passed、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
+- ✅ 基线更新：pytest **376 passed、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 24 项断言通过新协议 🎯
 
 > 一句话：**用户点头 → 私密隧道 → 多智能体接力 → 界面自动长出来**，
 > 而资源侧只认一句话——两张门票同时有效才开门。🎫🎫
@@ -136,7 +137,7 @@
 - ⚙️ `make setup / up / demo / test / build / e2e / screenshots / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
 - 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 A2UI 1.0 多 surface 渲染（`main` / `insights` / `mcp-tool`）。
-- 🎭 `make e2e`：13 项浏览器断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 🎭 `make e2e`：24 项浏览器断言（状态壳、审计对话框、平台 API、A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；大屏可达时追加 smoke；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
 - 📸 `make screenshots`：自动截图 8 个控制台状态为 PNG，同时写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；快照入库供 README 引用，`make clean` 不删除 ✨
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
@@ -175,7 +176,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` && `make screen-build` | 控制台 + 运维大屏类型检查与打包均通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 13 项断言（含 A2UI 1.0 官方 catalog 多 surface 与 Tabs） |
+| 浏览器 E2E | `make e2e` | 24 项断言（状态壳、审计对话框、平台 API、A2UI 1.0 多 surface/Tabs、双门负例；可选大屏 smoke） |
 | 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / 官方协议锚点 | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
