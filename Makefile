@@ -15,7 +15,7 @@ help:
 	@echo "  make demo     API-level smoke test: auth -> orchestration -> two gates -> revocation"
 	@echo "  make e2e     Playwright browser end-to-end verification"
 	@echo "  make screenshots  auto-capture console states as PNG into screenshots/en + zh"
-	@echo "  make test    pytest unit and integration tests"
+	@echo "  make test    pytest with 100% statement + branch coverage gate"
 	@echo "  make build   build console front-end assets"
 	@echo "  make screen-build  build the independent coloured 3D ops-screen"
 	@echo "  make down    stop and clean up processes/containers"
@@ -58,7 +58,7 @@ screenshots:
 	bash screenshots/screenshot.sh
 
 test:
-	$(UV) run pytest -q
+	$(UV) run pytest -q --cov=loop --cov-branch --cov-report=term-missing:skip-covered --cov-fail-under=100
 
 build:
 	cd web && npm run build

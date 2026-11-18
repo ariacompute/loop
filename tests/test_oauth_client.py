@@ -52,6 +52,9 @@ async def test_build_authorize_url() -> None:
     assert "code_challenge_method=S256" in url
     assert "client_id=" in url
 
+    without_nonce = client.build_authorize_url(state="st", code_challenge="cc")
+    assert "nonce=" not in without_nonce
+
 
 async def test_exchange_code_success() -> None:
     def handler(request):
@@ -105,9 +108,10 @@ async def test_post_form_network_error() -> None:
     assert captured.value.code == "AUTH_UPSTREAM_ERROR"
 
 
-async def test_close() -> None:
+async def test_close(settings) -> None:
     client = _client(lambda req: httpx.Response(200, json={"access_token": "x"}))
     await client.close()
+    await OAuthClient(settings, http_client=None).close()
 
 
 async def test_default_client_created_when_none_injected(monkeypatch, settings) -> None:

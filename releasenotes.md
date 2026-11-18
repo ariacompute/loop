@@ -35,8 +35,10 @@ customised by plugins rather than by editing the kernel.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards.merged`.
-- **Verification** — 361 tests at 100% statement coverage (3203 statements, 0 missed);
+- **Verification** — 376 tests at 100% statement and branch coverage (3203 statements, 716 branches, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
+- **Coverage gate** — `make test` and CI now enforce statement + branch coverage at 100%
+  via `--cov-branch --cov-fail-under=100`; the remaining negative-path branches are covered.
 
 ---
 
@@ -262,7 +264,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `uv run pytest -q` | 361 passed, 100% statement coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `make test` | 376 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -281,7 +283,7 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **361 tests at 100% statement coverage** (3203 statements,
+The Python test suite now counts **376 tests at 100% statement and branch coverage** (3203 statements,
 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration and the platform build: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests

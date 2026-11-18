@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`uv run pytest -q` 361 passed（语句覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 376 passed（语句 + 分支覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 13 项断言。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -326,6 +326,19 @@
 - [x] 测试与交付：`test_adapters.py`（MockTransport 覆盖四类成功 + 401/404/5xx + 超时 + 坏 JSON +
       出口拒绝 + mock 零 socket）、`test_config_adapters.py`、manifest 校验用例；
       全量 **361 用例、100% 语句覆盖（3203 语句）**；`.env.example` 与全部 tracked 文档同步中性表述
+
+## M19 — 覆盖率门禁升级至语句 + 分支 100%（本次）
+
+> 语句覆盖已是 100%，本轮补齐剩余 24 个分支对应的负例 / 边界用例，并把验收口径提升为语句 + 分支双 100%。
+
+- [x] `specialist`：无 tunnel token 不写头、非对象 JSON 返回空 payload；`A2UI`：过滤非 v1 / 非对象消息
+- [x] `agui`：重复 reasoning/text 复用已开启消息流；forwarded_props 非映射、非 user 消息与空白消息回落默认意图
+- [x] `app.main` 参数化端口等待成功 / 超时两条路径；`inspection` 同值快照无 diff；`workflow` 无 note resume
+- [x] `answer` 无 `errors()` 的异常映射；`storage` 引用不存在文档不计引用；`mcp.server` 无 audit 仍执行门与工具
+- [x] `oauth` 无 nonce 授权 URL 与无内置 client 的 close；`plugins` 已发现状态 load 与重复 discover
+- [x] `runtime` peer 已在白名单时不重复追加；`tailcat` 非零退出忽略输出；`integrations` 无可选部件安装与无答案注册表 dispatch
+- [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **376 用例、3203 语句 + 716 分支全覆盖**；
+      `AGENTS.md` / `README*` / `requirements.md` / `docs/runbook.md` / `releasenotes*` 同步
 
 ## 未做 / 后续可选
 

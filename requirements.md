@@ -256,7 +256,7 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | job | 内容 |
 | --- | --- |
 | `lint` | `uvx --from ruff==0.13.0 ruff check src tests scripts`（ruff 不进 dev extra，避免污染 `uv.lock`） |
-| `backend` | `uv sync --frozen --extra dev` + `uv run pytest -q`（用例自带 dev 授权与不安全隧道夹具） |
+| `backend` | `uv sync --frozen --extra dev` + `make test`（用例自带 dev 授权与不安全隧道夹具） |
 | `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
 | `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；必须命中官方 core 与 AG-UI 1.0 依赖锚点 |
 
@@ -296,7 +296,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | **361 passed，语句覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **376 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -365,4 +365,4 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 361 用例语句覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 376 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。

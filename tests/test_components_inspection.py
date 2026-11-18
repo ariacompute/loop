@@ -26,6 +26,16 @@ def test_inspection_closed_loop(tmp_path):
     assert second.to_dict()["template_id"] == "t1"
 
 
+def test_inspection_identical_snapshot_has_no_diff():
+    service = InspectionService()
+    service.register(InspectionTemplate(id="t3", name="stable", items=("cpu",)))
+    first = service.run("t3", {"cpu": 40})
+    second = service.run("t3", {"cpu": 40})
+    assert first.diff == {}
+    assert second.diff == {}
+    assert len(service.snapshots("t3")) == 2
+
+
 def test_inspection_invalid_template_and_run():
     service = InspectionService()
     with pytest.raises(LoopError) as exc:

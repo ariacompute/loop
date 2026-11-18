@@ -24,6 +24,8 @@ def test_knowledge_store_put_get_version_cite_stale_query_remove():
     assert store.get(ref) == doc
     store.cite(ref)
     assert store.citation_count("inc-1") == 1
+    store.cite("okf:/missing.md")
+    assert store.citation_count("missing") == 0
     hits = store.query("GPU")
     assert hits and hits[0].citation == "okf:/inc-1.md"
     assert store.query("完全不相关") == []

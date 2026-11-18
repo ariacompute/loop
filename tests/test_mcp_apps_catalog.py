@@ -25,6 +25,18 @@ def test_mcp_tool_surface_uses_official_catalog() -> None:
     assert "formatString" in str(messages)
 
 
+def test_non_v1_items_are_ignored() -> None:
+    messages = mcp_tool_surface("loop.read_metrics", "demo")
+    payload = {
+        "a2uiMessages": [
+            "not a message",
+            {"version": "0.9", "createSurface": {"surfaceId": "legacy"}},
+            *messages,
+        ]
+    }
+    assert extract_messages(payload) == messages
+
+
 def test_extracts_messages_from_json_string_and_ignores_invalid_json() -> None:
     messages = mcp_tool_surface("loop.read_metrics", "demo")
     payload = {

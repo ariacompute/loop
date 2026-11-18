@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from ag_ui.core import RunAgentInput, UserMessage
+from ag_ui.core import AssistantMessage, RunAgentInput, UserMessage
 
 from loop.agui.events import A2UI_EVENT, AUDIT_EVENT, DONE_EVENT, AguiEventAdapter
 from loop.agui.runtime import AguiRuntime, _input_intent, _text_from_content
@@ -83,6 +83,26 @@ async def test_adapter_emits_full_event_families() -> None:
         getattr(event, "name", "") in {A2UI_EVENT, AUDIT_EVENT, DONE_EVENT}
         for event in events
     )
+
+
+async def test_adapter_reuses_open_message_streams() -> None:
+    events: list[object] = []
+
+    async def emit(event: object) -> None:
+        events.append(event)
+
+    adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
+    await adapter.reasoning("first")
+    await adapter.reasoning("second")
+    await adapter.text("a")
+    await adapter.text("b")
+
+    types = [_type(event) for event in events]
+    assert types.count("REASONING_START") == 1
+    assert types.count("REASONING_MESSAGE_START") == 1
+    assert types.count("TEXT_MESSAGE_START") == 1
+    assert types.count("REASONING_MESSAGE_CONTENT") == 2
+    assert types.count("TEXT_MESSAGE_CONTENT") == 2
 
 
 def test_intent_from_forwarded_props() -> None:
@@ -180,6 +200,19 @@ def test_intent_from_action_mapping_and_messages() -> None:
 
     fallback = RunAgentInput(thread_id="t", run_id="r", messages=[])
     assert _input_intent(fallback) == "Collect one resource metric"
+
+
+def test_intent_ignores_unusable_forwarded_props_and_messages() -> None:
+    input = RunAgentInput(
+        thread_id="t",
+        run_id="r",
+        forwarded_props=["not a mapping"],
+        messages=[
+            AssistantMessage(id="a1", role="assistant", content="assistant text"),
+            UserMessage(id="u1", role="user", content="   "),
+        ],
+    )
+    assert _input_intent(input) == "Collect one resource metric"
 
 
 async def test_runtime_sets_request_subject_for_rls(runtime, monkeypatch) -> None:

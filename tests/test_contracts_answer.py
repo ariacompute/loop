@@ -129,6 +129,13 @@ def test_envelope_from_mapping_success():
     assert env.answer_id == "a2"
 
 
+def test_envelope_from_mapping_without_validation_errors():
+    with pytest.raises(LoopError) as exc:
+        envelope_from_mapping(None)
+    assert exc.value.code == ENVELOPE_INVALID
+    assert exc.value.detail["fields"] == []
+
+
 def test_envelope_from_mapping_failure_is_redacted():
     with pytest.raises(LoopError) as exc:
         envelope_from_mapping(

@@ -59,6 +59,14 @@ def test_workflow_resume_rejection_cancels():
     assert wf.resume(approved=False) == "canceled"
 
 
+def test_workflow_resume_without_note():
+    wf = Workflow(task_id="t6")
+    wf.start()
+    wf.park()
+    assert wf.resume() == "working"
+    assert not any(history.startswith("note:") for history in wf.history)
+
+
 def test_workflow_invalid_gate_and_invalid_transitions():
     wf = Workflow(task_id="t5")
     with pytest.raises(LoopError):

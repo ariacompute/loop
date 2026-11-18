@@ -6,6 +6,7 @@ import time as time_module
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from loop.app import _port_open, create_api_app, create_mcp_app, main
@@ -174,7 +175,8 @@ def test_mcp_app_healthz(runtime) -> None:
     assert client.get("/healthz").json()["ok"] is True
 
 
-def test_main_entrypoint(monkeypatch) -> None:
+@pytest.mark.parametrize("port_ready_after", [2, None])
+def test_main_entrypoint(monkeypatch, port_ready_after) -> None:
     calls: dict[str, int] = {"run": 0}
 
     def fake_run(*a, **k):
@@ -195,8 +197,10 @@ def test_main_entrypoint(monkeypatch) -> None:
 
     def fake_port_open(port):  # type: ignore[no-untyped-def]
         port_probe["n"] += 1
-        return port_probe["n"] > 1
+        return port_ready_after is not None and port_probe["n"] >= port_ready_after
 
+    if port_ready_after is None:
+        monkeypatch.setattr("loop.app.time.sleep", lambda _: None)
     monkeypatch.setattr("loop.app._port_open", fake_port_open)
     monkeypatch.setenv("LOOP_AUTH_MODE", "dev")
     monkeypatch.setenv("LOOP_ALLOW_INSECURE_TUNNEL", "1")
@@ -210,3 +214,4 @@ def test_main_entrypoint(monkeypatch) -> None:
     monkeypatch.setenv("LOOP_WEB_ORIGIN", "http://127.0.0.1:15199")
     main()
     assert calls["run"] == 1
+    assert port_probe["n"] == (100 if port_ready_after is None else port_ready_after)

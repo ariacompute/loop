@@ -40,6 +40,7 @@ def test_register_discover_merge_and_route(tmp_path):
     discovered = registry.discover()
     assert len(discovered) == 1
     assert discovered[0].lifecycle.state == "discovered"
+    assert [item.lifecycle.state for item in registry.discover()] == ["discovered"]
 
     merged = registry.merge_card(_base_card())
     assert len(merged.skills) == 2
@@ -72,6 +73,14 @@ def test_load_and_unload(tmp_path):
     assert exc.value.code == PLUGIN_UNLOADED
     with pytest.raises(LoopError):
         registry.unload("ext-integrations")
+
+
+def test_load_after_discover_skips_rediscovery(tmp_path):
+    registry = PluginRegistry(audit=AuditLog(str(tmp_path / "a.jsonl")))
+    registry.register(_data())
+    registry.discover()
+    assert registry.load("ops.fault-detect").plugin_of == "ext-integrations"
+    assert registry.all()[0].lifecycle.state == "loaded"
 
 
 def test_register_errors():

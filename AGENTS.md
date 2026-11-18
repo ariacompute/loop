@@ -45,7 +45,7 @@ loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」�
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
 - 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`SET LOCAL app.subject`）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。
 - 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
-- 验收：361 用例全绿，语句覆盖率仍为 100%。
+- 验收：376 用例全绿，语句与分支覆盖率均为 100%（3203 语句 / 716 分支，0 缺失）。
 
 ## 分层与目录
 
@@ -66,7 +66,7 @@ src/loop/
   mcp/          guard.py  server.py
 migrations/     001_storage.sql、002_indexes.sql（幂等表结构与索引，RLS 策略）
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          46 个测试文件 / 361 用例，语句覆盖率 100%。核心：test_app_routes /
+tests/          46 个测试文件 / 376 用例，语句与分支覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors /
@@ -178,7 +178,7 @@ make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：13 项断言（含双门负例）；无浏览器打印 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
-make test          # pytest，期望 361 passed，语句覆盖率 100%
+make test          # pytest，期望 376 passed，语句与分支覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
@@ -214,7 +214,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 361 passed，语句覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
+| 单元 + 集成 | `make test` | 376 passed，语句与分支覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |

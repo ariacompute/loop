@@ -74,6 +74,39 @@ async def test_mcp_unreachable(runtime) -> None:
     assert "ConnectError" in result.message
 
 
+async def test_specialist_without_tunnel_token_omits_header(runtime) -> None:
+    seen: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(request.headers)
+        return httpx.Response(200, json={"result": {"structuredContent": {"ok": True}}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        spec = SpecialistAgent(
+            runtime.specialist_card,
+            mcp_url=runtime.mcp_url,
+            peer_key=runtime.settings.agent_peer_key,
+            http_client=client,
+            tunnel_token=None,
+        )
+        result = await spec.run(
+            AgentSkill(id="read_metrics", name="m", description="d"), "intent", "bearer"
+        )
+    assert result.ok is True
+    assert "x-loop-tunnel-token" not in seen
+
+
+async def test_specialist_non_object_json_yields_empty_payload(runtime) -> None:
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json=["unstructured"]))
+    async with httpx.AsyncClient(transport=transport) as client:
+        spec = _specialist(runtime, client)
+        result = await spec.run(
+            AgentSkill(id="read_metrics", name="m", description="d"), "intent", "bearer"
+        )
+    assert result.ok is True
+    assert result.payload == {}
+
+
 async def test_specialist_closes_owned_client(runtime, monkeypatch) -> None:
     closed = False
 

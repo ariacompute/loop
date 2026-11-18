@@ -62,6 +62,15 @@ def test_read_version_fallback_then_fail(monkeypatch) -> None:
     assert binary.read_version("/bin/tailcat") is None
 
 
+def test_read_version_ignores_nonzero_exit(monkeypatch) -> None:
+    fake = MagicMock()
+    fake.returncode = 1
+    fake.stdout = "tailcat v1.2.3\n"
+    fake.stderr = "failure"
+    monkeypatch.setattr(binary.subprocess, "run", lambda *a, **k: fake)
+    assert binary.read_version("/bin/tailcat") is None
+
+
 def test_locate_via_which(monkeypatch) -> None:
     monkeypatch.setattr(binary.shutil, "which", lambda name: "/usr/bin/tailcat")
     assert binary.locate(_settings(LOOP_TAILCAT_BIN="missing")) == "/usr/bin/tailcat"

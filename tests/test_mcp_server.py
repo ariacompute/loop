@@ -81,6 +81,38 @@ def test_tools_list_with_valid_tunnel(runtime) -> None:
     assert tools[0]["name"] == "loop.read_metrics"
 
 
+def test_router_without_audit_keeps_gate_and_tool_paths(runtime) -> None:
+    from fastapi import FastAPI
+
+    token = new_tunnel_token()
+    guard = Guard(runtime.verifier, allowed_peers=[runtime.settings.agent_peer_key], audit=None)
+    app = FastAPI()
+    app.include_router(create_router(guard, audit=None, tunnel_token=token))
+    client = TestClient(app)
+
+    list_body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    denied = client.post("/mcp", json=list_body, headers={"X-Loop-Tunnel-Token": "wrong"})
+    assert denied.json()["error"]["data"]["reason_code"] == "PEER_NOT_ALLOWED"
+
+    issued = runtime.dev_provider.issue(scopes=("mcp:read",))
+    call_body = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "loop.read_metrics", "arguments": {}},
+    }
+    allowed = client.post(
+        "/mcp",
+        json=call_body,
+        headers={
+            "X-Loop-Tunnel-Token": token,
+            "X-Loop-Peer-Key": runtime.settings.agent_peer_key,
+            "Authorization": f"Bearer {issued['access_token']}",
+        },
+    )
+    assert allowed.json()["result"]["structuredContent"]["service"] == "loop-mcp"
+
+
 def test_request_shape_errors(runtime) -> None:
     router, token = _router(runtime, tunnel_token=new_tunnel_token())
     from fastapi import FastAPI

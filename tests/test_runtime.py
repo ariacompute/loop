@@ -43,6 +43,12 @@ def test_build_keycloak(monkeypatch) -> None:
     assert runtime.verifier.jwks_uri.endswith("/certs")
 
 
+def test_build_with_peer_already_allowed(settings) -> None:
+    Path(settings.allowed_peers_file).write_text(settings.agent_peer_key + "\n", encoding="utf-8")
+    runtime = Runtime.build(settings)
+    assert runtime.allowed_peers == [settings.agent_peer_key]
+
+
 def test_start_stop_tunnel(runtime) -> None:
     endpoint = runtime.start_tunnel()
     assert endpoint.startswith("127.0.0.1:")

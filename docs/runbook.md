@@ -56,8 +56,8 @@ make down
 
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
-uv run pytest -q
-# 期望：361 passed，语句覆盖率 100%
+make test
+# 期望：376 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo

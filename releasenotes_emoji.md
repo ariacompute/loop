@@ -21,8 +21,9 @@
   控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）🎨
 - 🆕 新端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
   `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged` 🧭
-- ✅ 验收：**361 用例、语句覆盖率 100%**（3203 条语句，0 缺失），`make demo` 6 项断言，
+- ✅ 验收：**376 用例、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失），`make demo` 6 项断言，
   `web/` 与 `ops-screen/` 构建均通过 🎯
+- 🧪 覆盖率门禁：`make test` 与 CI 用 `--cov-branch --cov-fail-under=100` 强制语句 + 分支双 100%，负例与边界分支全补齐 🔒
 
 ## ✨ 本次更新：AG-UI 1.0 + A2UI 1.0
 
@@ -30,7 +31,7 @@
 - 🎨 呈现层换成 **A2UI 1.0 官方 core / catalog / expression / React renderer** 🧱：自建 `seq`、镜像白名单、受限 binding、transport/renderer 全部移除
 - 🧮 官方 `@path` / `@call` 表达式由 core 求值，宿主只管 payload 上限、危险键、组件名与审计边界 🛡️
 - 🔌 接入 **MCP Apps + A2UI catalog** 🧰：工具结果/resource 里的 A2UI 消息可渲染，浏览器 MCP 调用由 `/api/mcp/call` 代理，双门判定仍只在 `mcp.guard` 🔐
-- ✅ 基线更新：pytest **361 passed、语句覆盖率 100%**（3203 条语句，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
+- ✅ 基线更新：pytest **376 passed、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失，含后续平台化），`make demo` 6 项、`make e2e` 13 项断言通过新协议 🎯
 
 > 一句话：**用户点头 → 私密隧道 → 多智能体接力 → 界面自动长出来**，
 > 而资源侧只认一句话——两张门票同时有效才开门。🎫🎫
@@ -168,7 +169,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `uv run pytest -q` | 361 passed，语句覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `make test` | 376 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
@@ -179,7 +180,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 
-Python 测试套件现为 **361 用例、语句覆盖率 100%** 🧪（3203 条语句，0 缺失）：
+Python 测试套件现为 **376 用例、语句与分支覆盖率 100%** 🧪（3203 条语句 / 716 个分支，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一个都没松 🔒
 

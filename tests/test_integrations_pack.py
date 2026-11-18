@@ -86,6 +86,42 @@ def test_adjudicate_all_skill_paths():
         assert answer.conclusion.text
 
 
+def test_install_without_optional_runtime_parts():
+    class _EmptyRuntime:
+        plugins = None
+        ledger = None
+        answers = None
+        orchestrator = None
+
+    runtime = _EmptyRuntime()
+    assert integrations.install(runtime) == "ext-integrations"
+    assert runtime.orchestrator is None
+
+
+async def test_install_dispatch_without_answer_registry():
+    class _Orchestrator:
+        pass
+
+    class _Runtime:
+        plugins = None
+        ledger = None
+        answers = None
+        orchestrator = _Orchestrator()
+
+    runtime = _Runtime()
+    integrations.install(runtime)
+    events: list = []
+
+    async def emit(event):
+        events.append(event)
+
+    adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
+    skill = AgentSkill(id="ops.fault-detect", name="定界", plugin_of="ext-integrations")
+    result = await runtime.orchestrator.plugin_dispatch(skill, "GPU OOM", "token", adapter)
+    assert result["result"]["ok"] is True
+    assert any(getattr(event, "name", "") == "loop:envelope" for event in events)
+
+
 def test_install(runtime):
     events: list = []
 
