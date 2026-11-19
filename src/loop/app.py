@@ -23,6 +23,7 @@ from .mcp.server import _execute as mcp_execute
 from .audit import redact
 from .config import load_settings
 from .errors import SESSION_MISSING, LoopError
+from .harness.api import create_router as create_harness_router
 from .mcp import create_router
 from .oauth import OAuthClient, new_pkce_pair, TokenSet
 from .oauth.pkce import generate_nonce, generate_state, verify_state
@@ -223,6 +224,8 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         if answer is None:
             raise HTTPException(status_code=404, detail={"code": "ENVELOPE_INVALID", "message": "answer not found"})
         return answer.to_dict()
+
+    app.include_router(create_harness_router(runtime, _require_session))
 
     # ---- auth ----
     @app.get("/login")

@@ -112,3 +112,18 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
 `BAD_SIGNATURE`、`TOKEN_EXPIRED`、`WRONG_ISSUER`、`WRONG_AUDIENCE`、
 `SCOPE_DENIED`、`TOKEN_REVOKED`、`CAPABILITY_DENIED`、`SCHEMA_INVALID`、
 `UNKNOWN_COMPONENT`、`SEQ_INVALID`。
+
+## 7. 自我优化边界
+
+- 凭据：`LOOP_HARNESS_LLM_KEY_ENV` 只保存环境变量名；OpenAI 兼容出口需主机名白名单，
+  未配置 URL / 模型 / 白名单或读取失败一律 fail-closed。日志与错误只含状态码、主机与错误类名，
+  不含 Bearer、prompt 正文或模型原始输出。
+- 候选校验：只接受白名单组件，拒绝危险键、超长内容、照抄评测样本、破坏输出结构与试图关闭闸口的补丁；
+  拒绝原因只回传错误码与字段位置，供优化 agent 重试。
+- 不变量：自我优化不授予资源权限；`Executor` 不直连资源，插件/子 agent 仍只经 `mcp.guard` 双门；
+  三闸口不可关闭。采纳先过 `AIAnswerEnvelope`，低置信度（` < 0.6`）或 `degraded=true` 强制人工闸口，
+  禁止自动定稿。
+- 审计：`layer=harness`，action 为 `base` / `probe` / `compose` / `adopt` / `reflect`，
+  `subject` 只出 `sha256` 指纹，`detail` 只含组件名、版本摘要、指标与阈值。
+- 文件权威：`harness/base/` 与 `harness/versions/` 落盘、原子写；storage SPI 只建索引，
+  不把 prompt 正文写入向量库或日志。

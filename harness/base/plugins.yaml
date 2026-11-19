@@ -1,0 +1,2 @@
+plugins: []
+# Plugins must pass manifest validation and keep all three workflow gates enabled.

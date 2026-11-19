@@ -1,5 +1,28 @@
 # Loop Release Notes
 
+## What's new — Harness² agent self-optimization
+
+Inspired by the Harness² (Recursive Agent Harnessing) article and project page, `loop`
+now optimises the agent's external harness while keeping the model frozen:
+
+- **Eight editable components** — `systemprompt`, `guardrails`, `memory`,
+  `tool_guidance`, `subagents`, `skills`, `scripts`, `plugins`, versioned as files in
+  `harness/base/` and `harness/versions/` with atomic writes and content digests.
+- **Two-level recursion** — task-level `base → INV/DOM propose → probe → compose →
+  select → reflect`, with `k=1..5` and parallel/serial modes; harness-level experience
+  is written to `harness/library/EXPERIENCE.md`, indexed through the existing storage
+  SPI, retrieved on demand and never silently inherited.
+- **Evidence-based adoption** — precision/recall/F1 plus valid-sample ratio and
+  regression guards; low-confidence or degraded decisions are blocked by the
+  four-element envelope gate. The dual-gate and three-gate invariants are unchanged.
+- **Provider SPI** — deterministic offline mock by default (zero sockets); optional
+  OpenAI-compatible adapter with hostname allowlist, env-var-name-only credentials and
+  fail-closed errors.
+- **New API** — `/api/harness/status`, `/versions`, `/versions/{version}`,
+  `/experience`, `/runs/{run_id}`, `POST /optimize` and `POST /versions/{version}/promote`.
+- **Acceptance** — **467 tests, 100% statement and branch coverage** (4051 statements /
+  952 branches). All new validation, rejection, gate and egress branches are covered.
+
 ## What's new — platform (contracts / components / plugins)
 
 This release turns `loop` from an end-to-end security PoC into a **stable kernel +
@@ -35,7 +58,7 @@ customised by plugins rather than by editing the kernel.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards` (merged AgentCards).
-- **Verification** — 376 tests at 100% statement and branch coverage (3203 statements, 716 branches, 0 missed);
+- **Verification** — 467 tests at 100% statement and branch coverage (4051 statements, 952 branches, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 - **Coverage gate** — `make test` and CI now enforce statement + branch coverage at 100%
   via `--cov-branch --cov-fail-under=100`; the remaining negative-path branches are covered.
@@ -268,7 +291,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `make test` | 376 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `make test` | 467 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -287,8 +310,9 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **376 tests at 100% statement and branch coverage** (3203 statements,
-0 missed) after the AG-UI 1.0 + A2UI 1.0 migration and the platform build: legacy
+The Python test suite now counts **467 tests at 100% statement and branch coverage** (4051 statements,
+952 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
+Harness² self-optimization: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests
 were added, while every dual-gate security assertion remains intact.

@@ -57,7 +57,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：376 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：467 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -336,3 +336,26 @@ A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 ### 公共 DERP best-effort
 - tailcat 优先直连 UDP，失败才走中继；中继抖动会表现为首次连接变慢。
 - 可自建 DERP（`LOOP_TAILCAT_FORWARD_ARGS` 可覆盖转发命令模板）。
+
+## 11. Harness 自我优化
+
+默认 `LOOP_HARNESS_ENABLED=1`、`LOOP_HARNESS_LLM_PROVIDER=mock`，启动零 socket。
+`harness/base/` 是种子组件，`harness/versions/` 保存采纳版本，`harness/library/EXPERIENCE.md` 是经验权威源。
+
+```bash
+# 离线触发一轮（需先 GET /login 获取会话 cookie）
+curl -b cookies.txt -X POST http://127.0.0.1:8000/api/harness/optimize \
+  -H 'Content-Type: application/json' \
+  -d '{"task_id":"t1","category":"ops","samples":[{"id":"a","expected":"problem"}]}'
+
+curl http://127.0.0.1:8000/api/harness/status
+curl http://127.0.0.1:8000/api/harness/experience?category=ops
+```
+
+接真实模型时设置 `LOOP_HARNESS_LLM_PROVIDER=openai`、`LOOP_HARNESS_LLM_BASE_URL`、
+`LOOP_HARNESS_LLM_MODEL`、`LOOP_HARNESS_LLM_ALLOWED_HOSTS=<主机名>`，
+并把 Bearer 写入 `LOOP_HARNESS_LLM_KEY_ENV` 指向的环境变量；仓库只保存变量名。
+
+排错：候选被拒看 `HARNESS_PATCH_REJECTED` 与审计 `reason_code`；`HARNESS_RUN_NOT_FOUND`
+表示 run_id 不在当前进程；`GATE_REQUIRED` 表示采纳置信度不足，需 `auto_approve` 或人工提升版本；
+`EGRESS_DENIED` 表示模型出口主机名未白名单。任何失败都保留原 harness，不会降级定稿。

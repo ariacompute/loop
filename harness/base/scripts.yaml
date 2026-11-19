@@ -1,0 +1,2 @@
+scripts: []
+# Scripts are declared by id and only executed from the trusted workspace.

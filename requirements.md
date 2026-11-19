@@ -296,7 +296,7 @@ CI 刻意不跑 `make demo` / `make e2e` / `docker build`：前者断言已在 p
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | **376 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **467 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -365,4 +365,43 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 376 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 467 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+
+## 11. 自我优化子系统（harness）
+
+> 基于 Harness²（Recursive Agent Harnessing）：模型权重冻结，只修改模型外部的 execution harness；
+> 新增 improvement harness 负责跨任务沉淀经验。仓库 `harness/base/` 为种子组件，`src/loop/harness/` 为实现。
+
+### 11.1 功能边界
+- 8 类可编辑组件：`systemprompt` / `guardrails` / `memory` / `tool_guidance` / `subagents` / `skills` / `scripts` / `plugins`，
+  每个组件对应一个文件；`Harness` 为不可变快照，支持 `clone` / `diff` / `apply` / `digest`。
+- 任务级递归：`base` 执行 → INV（怎么工作）与 DOM（需要知道什么）双路隔离提案 → 逐候选探测 →
+  依证据合成 → 最终执行 → 主指标加阈值择优采纳（否则保留原版）。
+- 探索预算 `k`（1–5）与模式 `parallel` / `serial`；`rounds` 支持串行递归，串行时上一轮采纳版本作为下一轮基线。
+- harness 级递归：反思只保留有行为对比支撑的经验，写入 `library/EXPERIENCE.md`；下一任务从 base harness 出发，
+  提案阶段按需检索、有选择地复用，不自动继承。
+- 机械校验：仅白名单组件可改、长度上限（默认 50000 字符）、禁止照抄评测样本、禁止改变输出结构与三闸口。
+- 不变量：双门判定仍只在 `mcp.guard`；三闸口不可跳过；采纳先组装 `AIAnswerEnvelope`，低置信度/降级强制人工闸口且禁止定稿。
+
+### 11.2 API 与数据布局
+- 新增端点：`GET /api/harness/status`、`GET /api/harness/versions`、`GET /api/harness/versions/{version}`、
+  `GET /api/harness/experience`、`GET /api/harness/runs/{run_id}`、`POST /api/harness/optimize`（需会话）、
+  `POST /api/harness/versions/{version}/promote`（需会话）。
+- 工作区目录：`harness/base/`（种子，Git 可追踪）、`harness/versions/<version>/`（版本文件）、
+  `harness/versions/current.json`（当前版本指针）、`harness/library/EXPERIENCE.md`（经验库）。
+- 文件为权威源，storage SPI 只建索引：`KnowledgeStore` 存经验正文与回源引用，`GraphStore` 记 `derived_from` /
+  `applies_to`，`EventSource` 记 `harness.experience` / `harness.run`。
+
+### 11.3 模型接入
+- `LLMProvider` 协议 + `LLMRequest` / `LLMResponse`；默认 `MockProvider` 确定性、零 socket。
+- 可选 `OpenAICompatibleProvider`：主机名白名单 + 独立 Bearer + httpx；凭据只以环境变量名引用
+  （`LOOP_HARNESS_LLM_KEY_ENV`），URL/模型/凭据缺失或出口未白名单时 fail-closed。
+- `Executor` 协议 + `MockExecutor`：以内容摘要驱动的确定性预测，提供 precision / recall / F1、
+  有效样本数、分歧样本（含模型判断依据）；评估器同时检查有效样本比例与其他指标回退，避免虚高。
+
+### 11.4 异常与验收
+- 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
+  `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
+- 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
+- 验收：新增 9 个测试文件、91 个用例；`make test` 467 passed、4051 语句 / 952 分支零缺失；
+  默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

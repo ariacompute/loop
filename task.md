@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 376 passed（语句 + 分支覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 467 passed（语句 + 分支覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 24 项断言（大屏可达时追加 smoke）。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -337,7 +337,7 @@
 - [x] `answer` 无 `errors()` 的异常映射；`storage` 引用不存在文档不计引用；`mcp.server` 无 audit 仍执行门与工具
 - [x] `oauth` 无 nonce 授权 URL 与无内置 client 的 close；`plugins` 已发现状态 load 与重复 discover
 - [x] `runtime` peer 已在白名单时不重复追加；`tailcat` 非零退出忽略输出；`integrations` 无可选部件安装与无答案注册表 dispatch
-- [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **376 用例、3203 语句 + 716 分支全覆盖**；
+- [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **467 用例、4051 语句 + 952 分支全覆盖**；
       `AGENTS.md` / `README*` / `requirements.md` / `docs/runbook.md` / `releasenotes*` 同步
 
 ## M20 — 浏览器 E2E 扩展与加固（本次）
@@ -356,8 +356,29 @@
       DPoP-ready、A2UI 校验边界与大屏 smoke 说明
 - [x] CI 修复：`test_static_frontend_branches` 显式构造有/无 `web/dist` 两条路径，
       不再依赖开发者本机是否跑过 `make build`；`ci.yml` E2E 步骤名同步为 24 assertions
-- [x] 验收：浏览器 E2E **24 项全绿、页面与大屏控制台 0 error**；`make test` 376 passed、
+- [x] 验收：浏览器 E2E **24 项全绿、页面与大屏控制台 0 error**；`make test` 467 passed、
       语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
+
+## M21 — 基于 Harness² 的 agent 自我优化（本次）
+
+> 参考微信实践文章与 harness2.github.io，按「完整两层递归 + 通用可插拔 Harness + Provider SPI + 文件权威/SPI 索引」落地。
+> 双门与三闸口不变量不变，默认离线零网络。
+
+- [x] 核对接入点：`code-explorer` 梳理 `app.py` / `config.py` / `audit.py` / `contracts/storage.py` / `errors.py` /
+      `tests/conftest.py` / `.env.example` 与文档结构，确认只做加法
+- [x] `src/loop/harness/components.py`：8 类组件常量、`Harness` 不可变快照（clone/diff/apply/digest）、
+      `HarnessPatch` 与内容校验；`versions.py`：文件原子写、版本目录、current 指针、经验文件与安全命名
+- [x] `llm.py`：`LLMProvider` 协议、确定性 `MockProvider`、`OpenAICompatibleProvider`（主机白名单/独立 Bearer/
+      错误红化）、`build_provider` 工厂；`executor.py`：`Executor` 协议、`MockExecutor`、证据结构与指标/阈值守卫
+- [x] `improvements.py`：INV/DOM 双路提案、五类机械校验与一次反馈重试、冲突裁决、反思；
+      `library.py`：`EXPERIENCE.md` 读写、按需检索、storage SPI 索引；`engine.py`：任务级递归、k/mode/rounds、
+      四要素采纳闸口、全阶段脱敏审计
+- [x] 接线：`config.py` 新增 18 个 `LOOP_HARNESS_*` 配置与 fail-closed 校验；`errors.py` 新增 6 个错误码；
+      `runtime.py` 默认装配 mock 引擎；`app.py` 挂载 7 个 `/api/harness/*` 端点；`.env.example` 同步
+- [x] 测试：新增 9 个 `test_harness_*.py`，覆盖成功/拒绝/降级/超时/白名单/闸口/审计/索引分支；
+      `make test` **467 passed、4051 语句 + 952 分支 100%**
+- [x] 文档与发布：`requirements.md`、`task.md`、`docs/{architecture,protocol,security,runbook}.md`、
+      `README*` 与三种 `releasenotes*` 同步
 
 ## 未做 / 后续可选
 

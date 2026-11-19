@@ -1,0 +1,7 @@
+subagents:
+  - id: specialist
+    role: execute a declared skill over the guarded MCP catalog
+    delegable: true
+  - id: improver
+    role: propose and compose harness edits from execution evidence
+    delegable: false

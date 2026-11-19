@@ -15,6 +15,7 @@ from .components import AdapterHub, GraphQuery, InspectionService, KnowledgeLoop
 from .config import DEFAULT_SCOPES, Settings, load_settings
 from .contracts import AIAnswerEnvelope, StorageBundle
 from .contracts.backends import build_storage
+from .harness import ExperienceIndexer, HarnessEngine, HarnessStore, MockExecutor, build_provider
 from .mcp import Guard, new_tunnel_token
 from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
 from .plugins import PluginRegistry
@@ -53,6 +54,8 @@ class Runtime:
     inspections: InspectionService | None = None
     answers: dict[str, AIAnswerEnvelope] | None = None
     adapters: AdapterHub | None = None
+    harness_store: HarnessStore | None = None
+    harness_engine: HarnessEngine | None = None
 
     # ---- construction ----
     @classmethod
@@ -109,6 +112,31 @@ class Runtime:
             tunnel_token=tunnel_token,
         )
         storage, backend_name = build_storage(settings, subject=settings.agent_peer_key)
+        harness_store: HarnessStore | None = None
+        harness_engine: HarnessEngine | None = None
+        if settings.harness_enabled:
+            harness_store = HarnessStore(settings.harness_dir, max_chars=settings.harness_max_chars)
+            key_value = (
+                os.environ.get(settings.harness_llm_key_env, "")
+                if settings.harness_llm_provider == "openai"
+                else ""
+            )
+            provider = build_provider(
+                provider=settings.harness_llm_provider,
+                model=settings.harness_llm_model,
+                base_url=settings.harness_llm_base_url,
+                api_key=key_value,
+                allowed_hosts=frozenset(settings.harness_llm_allowed_hosts),
+                timeout=settings.harness_llm_timeout,
+            )
+            harness_engine = HarnessEngine(
+                store=harness_store,
+                provider=provider,
+                executor=MockExecutor(),
+                audit=audit,
+                indexer=ExperienceIndexer(storage.knowledge, storage.graph, storage.events),
+                max_chars=settings.harness_max_chars,
+            )
         plugin_registry = PluginRegistry(
             allowed_scopes=frozenset(DEFAULT_SCOPES),
             audit=audit,
@@ -159,6 +187,8 @@ class Runtime:
             inspections=inspections,
             answers={},
             adapters=adapters,
+            harness_store=harness_store,
+            harness_engine=harness_engine,
         )
 
         # Late-bound hooks avoid an import cycle (app_platform imports Runtime).

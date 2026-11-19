@@ -1,0 +1,7 @@
+skills:
+  - id: read_metrics
+    description: read metrics through loop.read_metrics
+    required_scope: mcp:read
+  - id: write_note
+    description: write a note through loop.write_note
+    required_scope: mcp:write

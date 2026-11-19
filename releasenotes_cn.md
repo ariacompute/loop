@@ -1,5 +1,24 @@
 # Loop 发布说明
 
+## 本次更新：基于 Harness² 的 Agent 自我优化
+
+参考 Harness²（Recursive Agent Harnessing）文章与项目主页，`loop` 现可在**冻结模型**的前提下优化 Agent 外部 harness：
+
+- **8 类可编辑组件**：`systemprompt` / `guardrails` / `memory` / `tool_guidance` /
+  `subagents` / `skills` / `scripts` / `plugins`；以文件形式版本化在 `harness/base/` 与
+  `harness/versions/`，原子写、按内容摘要命名。
+- **两层递归**：任务内 `base → INV/DOM 双路提案 → Probe → Compose → 择优 → Reflect`，
+  支持 `k=1..5` 与并行/串行模式；跨任务经验写入 `harness/library/EXPERIENCE.md`，
+  经存储 SPI 建索引、按需检索，绝不静默继承。
+- **依证据采纳**：同时检查 precision/recall/F1、有效样本比例与回退幅度；低置信度或降级
+  由四要素信封闸口拦截。双门与三闸口不变量不变。
+- **模型 Provider SPI**：默认确定性 mock、零 socket；可选 OpenAI 兼容适配器带主机名白名单、
+  凭据只按环境变量名引用，错误红化且 fail-closed。
+- **新增端点**：`/api/harness/status`、`/versions`、`/versions/{version}`、`/experience`、
+  `/runs/{run_id}`、`POST /optimize`、`POST /versions/{version}/promote`。
+- **验收**：**467 用例、语句与分支覆盖率 100%**（4051 条语句 / 952 个分支，0 缺失），
+  新增校验、拒绝、闸口与出口负例全部覆盖。
+
 ## 本次更新（平台化）
 
 `loop` 从端到端安全 PoC 升级为「**稳定内核 + 通用组件 + 领域插件**」三层平台。
@@ -25,7 +44,7 @@
   隔离彩色色板；控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）。
 - **新增端点**：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
   `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards`（合并 AgentCard）。
-- **验收基线**：**376 用例、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失）；`make demo` 6 项断言；
+- **验收基线**：**467 用例、语句与分支覆盖率 100%**（4051 条语句 / 952 个分支，0 缺失）；`make demo` 6 项断言；
   `web/` 与 `ops-screen/` 构建均通过。
 - **覆盖率门禁**：`make test` 与 CI 通过 `--cov-branch --cov-fail-under=100` 强制语句 + 分支双 100%，
   补齐的均为负例与边界分支。
@@ -44,7 +63,7 @@
 - 官方 `@path` / `@call` 表达式由 core 求值；宿主只保留 payload 上限、危险键、组件名检查与脱敏审计。
 - 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
   浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
-- 测试基线更新为 **376 passed、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失，含后续平台化）；
+- 测试基线更新为 **467 passed、语句与分支覆盖率 100%**（4051 条语句 / 952 个分支，0 缺失，含后续平台化）；
   `make demo` 6 项、`make e2e` 24 项断言通过新协议。
 
 ## 一、总览
@@ -237,7 +256,7 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 376 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `make test` | 467 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -254,7 +273,7 @@ docker run --rm -p 8000:8000 \
 交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现为 **376 用例、语句与分支覆盖率 100%**（3203 条语句 / 716 个分支，0 缺失）：
+Python 测试套件现为 **467 用例、语句与分支覆盖率 100%**（4051 条语句 / 952 个分支，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一条未松。
 

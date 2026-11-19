@@ -145,6 +145,20 @@ web-core 渲染。
 | `GET` | `/api/status` / `/api/audit` / `/api/cards` | 状态、审计、AgentCard |
 | `GET` | `/login` / `/callback` | OAuth 授权入口与回调 |
 | `POST` | `/api/revoke` / `/api/peers/remove` / `/api/logout` | 撤销、移除白名单、登出 |
+| `GET` | `/api/harness/status` | 子系统开关、provider、k、版本列表、当前版本、经验条数 |
+| `GET` | `/api/harness/versions` / `/api/harness/versions/{version}` | 版本列表 / 单版本 8 组件快照 |
+| `GET` | `/api/harness/experience?category=` | 经验库条目（按类别 + general 检索） |
+| `GET` | `/api/harness/runs/{run_id}` | 完整优化运行记录（每轮 base/candidate/composed 证据） |
+| `POST` | `/api/harness/optimize` | 触发优化；需会话；body 见下 |
+| `POST` | `/api/harness/versions/{version}/promote` | 人工提升当前版本；需会话 |
+
+`POST /api/harness/optimize` 请求体：`task_id`、`category`、`samples:[{id,expected,context?}]`，
+可选 `k`(1–5)、`mode`(parallel|serial)、`rounds`、`threshold`、`min_valid_ratio`、
+`max_metric_drop`、`max_concurrency`、`auto_approve`。响应为 `OptimizationRun.to_dict()`。
+
+执行证据（`ExecutionEvidence.to_dict()`）字段：`precision` / `recall` / `f1` /
+`valid_samples` / `total_samples` / `disagreements[{sample_id,expected,predicted,reasoning,kind}]` /
+`trace`；`kind` 为 `miss` / `false_positive` / `format`。响应不回传 harness 之外的凭据或 token。
 
 `/api/intent`、`/api/events`、`/api/stream/{id}` 已删除，不是兼容别名。
 

@@ -153,3 +153,20 @@ LOOP_PLUGIN_PACK=integrations → verticals/integrations.install(runtime)（可�
 - 出口调用是**出站**能力：不获得资源权限、不替代双门；`layer_health()["adapters"]` 只给 kind 数与
   白名单主机数，不暴露 URL / Bearer。默认未配置 URL 时零网络、零额外开销。
 - `ops-screen/` 的 `theme/opsTech.ts` 是独立彩色白名单色板，与工作台单色守卫隔离（见 §6）。
+
+## 8. 自我优化子系统（Harness²）
+
+```
+API /api/harness/*  → HarnessEngine.optimize
+                       ├─ HarnessStore：base / versions / library（文件权威，原子写）
+                       ├─ Executor SPI：base / INV probe / DOM probe / composed probe
+                       ├─ Improver：INV + DOM 隔离提案 → Probe 证据 → Compose 择优合并 → Reflect
+                       ├─ LLMProvider SPI：默认 Mock（零 socket）；可选 OpenAI 兼容（白名单 + 独立 Bearer）
+                       ├─ ExperienceIndexer：KnowledgeStore / GraphStore / EventSource（只建索引）
+                       └─ AuditLog：base / probe / compose / adopt / reflect（主体只出哈希）
+```
+
+- 模型冻结，只改 8 类 harness 组件；每个任务从 base harness 出发，改进经验进 library 而非直接继承到执行器。
+- 采纳需主指标 F1 超过阈值、有效样本比例达标且 precision/recall 无回退；低置信度或降级先过人工闸口。
+- 双门不变量：`Executor` 不持有资源权限，插件/子 Agent 仍只经 `mcp.guard`；三闸口不可关闭。
+- 目录：`harness/base/` 种子、`harness/versions/<version>/` 版本、`harness/library/EXPERIENCE.md` 经验。

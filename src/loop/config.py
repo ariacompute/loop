@@ -122,6 +122,25 @@ class Settings:
     agentmem_timeout: float = 5.0
     agentmem_top_k: int = 20
 
+    # Harness self-optimization. Credentials stay as environment variable names.
+    harness_enabled: bool = True
+    harness_dir: str = "./harness"
+    harness_k: int = 1
+    harness_mode: str = "parallel"
+    harness_rounds: int = 1
+    harness_threshold: float = 0.01
+    harness_min_valid_ratio: float = 0.8
+    harness_max_metric_drop: float = 0.05
+    harness_max_chars: int = 50_000
+    harness_max_concurrency: int = 4
+    harness_auto_approve: bool = True
+    harness_llm_provider: str = "mock"
+    harness_llm_base_url: str = ""
+    harness_llm_model: str = ""
+    harness_llm_key_env: str = "LOOP_HARNESS_LLM_KEY"
+    harness_llm_allowed_hosts: tuple[str, ...] = ()
+    harness_llm_timeout: float = 10.0
+
     # ---- Derived endpoints ----
     @property
     def issuer(self) -> str:
@@ -202,6 +221,23 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         agentmem_token_env=env.get("LOOP_AGENTMEM_TOKEN_ENV", "LOOP_AGENTMEM_TOKEN"),
         agentmem_timeout=_get_float(env, "LOOP_AGENTMEM_TIMEOUT", 5.0),
         agentmem_top_k=_get_int(env, "LOOP_AGENTMEM_TOP_K", 20),
+        harness_enabled=_get_bool(env, "LOOP_HARNESS_ENABLED", True),
+        harness_dir=env.get("LOOP_HARNESS_DIR", "./harness"),
+        harness_k=_get_int(env, "LOOP_HARNESS_K", 1),
+        harness_mode=env.get("LOOP_HARNESS_MODE", "parallel").strip().lower(),
+        harness_rounds=_get_int(env, "LOOP_HARNESS_ROUNDS", 1),
+        harness_threshold=_get_float(env, "LOOP_HARNESS_THRESHOLD", 0.01),
+        harness_min_valid_ratio=_get_float(env, "LOOP_HARNESS_MIN_VALID_RATIO", 0.8),
+        harness_max_metric_drop=_get_float(env, "LOOP_HARNESS_MAX_METRIC_DROP", 0.05),
+        harness_max_chars=_get_int(env, "LOOP_HARNESS_MAX_CHARS", 50_000),
+        harness_max_concurrency=_get_int(env, "LOOP_HARNESS_MAX_CONCURRENCY", 4),
+        harness_auto_approve=_get_bool(env, "LOOP_HARNESS_AUTO_APPROVE", True),
+        harness_llm_provider=env.get("LOOP_HARNESS_LLM_PROVIDER", "mock").strip().lower(),
+        harness_llm_base_url=env.get("LOOP_HARNESS_LLM_BASE_URL", ""),
+        harness_llm_model=env.get("LOOP_HARNESS_LLM_MODEL", ""),
+        harness_llm_key_env=env.get("LOOP_HARNESS_LLM_KEY_ENV", "LOOP_HARNESS_LLM_KEY"),
+        harness_llm_allowed_hosts=_parse_hosts(env.get("LOOP_HARNESS_LLM_ALLOWED_HOSTS", "")),
+        harness_llm_timeout=_get_float(env, "LOOP_HARNESS_LLM_TIMEOUT", 10.0),
     )
 
     _validate(settings, env)
@@ -268,6 +304,47 @@ def _validate(settings: Settings, env: Mapping[str, str]) -> None:
             "LOOP_EGRESS_ALLOWED_HOSTS is required when an adapter URL is configured",
             500,
         )
+
+    from .harness.engine import MODES
+    from .harness.llm import PROVIDERS
+
+    if not 1 <= settings.harness_k <= 5:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_K must be between 1 and 5", 500)
+    if settings.harness_mode not in MODES:
+        raise LoopError(CONFIG_INVALID, f"unknown LOOP_HARNESS_MODE {settings.harness_mode!r}", 500)
+    if settings.harness_rounds < 1:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_ROUNDS must be positive", 500)
+    if settings.harness_threshold < 0:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_THRESHOLD must not be negative", 500)
+    if not 0 <= settings.harness_min_valid_ratio <= 1:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_MIN_VALID_RATIO must be within 0..1", 500)
+    if settings.harness_max_metric_drop < 0:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_MAX_METRIC_DROP must not be negative", 500)
+    if settings.harness_max_chars < 1:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_MAX_CHARS must be positive", 500)
+    if settings.harness_max_concurrency < 1:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_MAX_CONCURRENCY must be positive", 500)
+    if settings.harness_llm_timeout <= 0:
+        raise LoopError(CONFIG_INVALID, "LOOP_HARNESS_LLM_TIMEOUT must be positive", 500)
+    if settings.harness_llm_provider not in PROVIDERS:
+        raise LoopError(
+            CONFIG_INVALID,
+            f"LOOP_HARNESS_LLM_PROVIDER must be one of {PROVIDERS}",
+            500,
+        )
+    if settings.harness_llm_provider == "openai":
+        if not settings.harness_llm_base_url or not settings.harness_llm_model:
+            raise LoopError(
+                CONFIG_INVALID,
+                "OpenAI-compatible harness provider requires base URL and model",
+                500,
+            )
+        if not settings.harness_llm_key_env or not settings.harness_llm_allowed_hosts:
+            raise LoopError(
+                CONFIG_INVALID,
+                "OpenAI-compatible harness provider requires a credential env name and host allowlist",
+                500,
+            )
 
 
 _DOTENV_LOADED = False

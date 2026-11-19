@@ -1,0 +1,14 @@
+{
+  "version": "base",
+  "schema": "harness/1.0",
+  "components": [
+    "systemprompt",
+    "guardrails",
+    "memory",
+    "tool_guidance",
+    "subagents",
+    "skills",
+    "scripts",
+    "plugins"
+  ]
+}

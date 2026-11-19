@@ -53,6 +53,11 @@ observable interaction loop, and proves a single security invariant:
 | Transport | AG-UI 1.0 (official runtime + HTTP/SSE) | standard run/tool/state/reasoning/custom event stream |
 | Presentation | A2UI 1.0 (official core / catalog / React renderer) | UI as data, official expressions, component whitelist, no DOM injection |
 
+- **Agent self-optimization (Harness²)** — the model stays frozen while eight
+  editable harness components are improved through task-level `INV`/`DOM` proposals,
+  evidence-backed probes and compositing, plus a cross-task experience library. The
+  default LLM provider is a deterministic offline mock; real providers are opt-in with
+  a host allowlist. See `/api/harness/*` and `harness/base/`.
 - **Dual-gate access control** — the network gate (peer key in the tailcat
   `--allow` allowlist) and the authorization gate (valid, unrevoked token with the
   required scope) must *both* pass; either one failing is a denial, so a leaked token
@@ -178,7 +183,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 376 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins and dual-gate assertions
+make test         # pytest: 467 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins, harness self-optimization and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e          # browser flow: consent → stream → platform APIs → both two-gate denials → revoke (24 assertions, optional ops-screen smoke)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/
