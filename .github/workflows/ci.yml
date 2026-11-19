@@ -258,7 +258,7 @@ jobs:
 
       # run-demo.sh backgrounds the API and Vite dev server. Keep start, test and stop
       # in one shell so the trap tears both down even when an assertion fails.
-      - name: Browser end-to-end flow (24 assertions)
+      - name: Browser end-to-end flow (29 assertions)
         run: |
           set -euo pipefail
           trap 'make down' EXIT

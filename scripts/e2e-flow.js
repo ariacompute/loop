@@ -218,6 +218,64 @@ async page => {
   }
   mark('audit API returns redacted events only');
 
+  // --- harness self-optimization: offline run, version trail and redacted audit ---
+  // An empty sample set keeps the mock evaluation deterministic (no adoption), so the
+  // browser flow exercises the API/engine without mutating the experience library.
+  const harnessStatus = await fetchJson('/api/harness/status');
+  const harnessExperience = await fetchJson('/api/harness/experience');
+  if (harnessStatus.status !== 200 || harnessStatus.body?.enabled !== true) {
+    fail('harness subsystem is not enabled: ' + harnessStatus.status);
+  }
+  if (!Array.isArray(harnessStatus.body?.versions) || !Array.isArray(harnessExperience.body?.entries)) {
+    fail('harness status and experience endpoints did not return arrays');
+  }
+  mark('harness status and read-only endpoints respond in-browser');
+
+  const optimizeResponse = await page.request.post(base + '/api/harness/optimize', {
+    data: {
+      task_id: 'e2e-harness-task',
+      category: 'ops',
+      samples: [],
+      k: 1,
+      mode: 'parallel',
+      rounds: 1,
+    },
+  });
+  const optimized = await optimizeResponse.json();
+  if (optimizeResponse.status() !== 200 || typeof optimized?.run_id !== 'string') {
+    fail('harness optimize failed: ' + optimizeResponse.status());
+  }
+  mark('browser-triggered harness optimization completed');
+
+  const runRecord = await fetchJson('/api/harness/runs/' + encodeURIComponent(optimized.run_id));
+  if (runRecord.status !== 200 || !Array.isArray(runRecord.body?.rounds) || runRecord.body.rounds.length !== 1) {
+    fail('harness run record missing one round');
+  }
+  if (typeof runRecord.body?.base_version !== 'string' || typeof runRecord.body?.final_version !== 'string') {
+    fail('harness run record missing version trail');
+  }
+  mark('harness run lookup exposes base and final versions');
+
+  const promoteResponse = await page.request.post(
+    base + '/api/harness/versions/' + encodeURIComponent(runRecord.body.base_version) + '/promote'
+  );
+  const promoted = await promoteResponse.json();
+  if (promoteResponse.status() !== 200 || promoted?.version !== runRecord.body.base_version) {
+    fail('harness version promotion failed: ' + promoteResponse.status());
+  }
+  mark('manual harness version promotion accepted with session');
+
+  const harnessAudit = await fetchJson('/api/audit?limit=200');
+  const harnessEvents = (harnessAudit.body?.events ?? []).filter(e => e.layer === 'harness');
+  if (!harnessEvents.some(e => e.action === 'base') || !harnessEvents.some(e => e.action === 'compose')) {
+    fail('harness audit trail missing base or compose events');
+  }
+  const harnessAuditBlob = JSON.stringify(harnessEvents);
+  if (harnessAuditBlob.includes('Bearer ') || harnessAuditBlob.includes('eyJ')) {
+    fail('harness audit leaked a raw token');
+  }
+  mark('harness optimization wrote redacted audit events');
+
   // --- negative network path: removing the allow-listed peer fails the first gate ---
   await page.getByRole('button', { name: 'Remove allow-listed peer' }).click();
   await page.waitForSelector('text=Removed peer', { timeout: 15000 });

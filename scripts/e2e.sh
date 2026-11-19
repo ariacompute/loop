@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Browser end-to-end verification: consent auth -> status/capability shell -> streamed render ->
-# audit dialog -> presets -> platform API assertions -> two-gate state -> scope-denied
+# audit dialog -> presets -> platform API assertions -> harness self-optimization (offline run,
+# version promotion and redacted audit trail) -> two-gate state -> scope-denied
 # (SCOPE_DENIED) -> recover -> peer-removed (PEER_NOT_ALLOWED) -> audit matrix -> revocation
 # -> lost authorization. An optional ops-screen smoke runs when LOOP_E2E_SCREEN_URL is reachable.
 #

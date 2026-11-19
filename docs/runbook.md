@@ -108,10 +108,13 @@ playwright-cli install-browser      # 首次：安装 chromium
 make e2e                            # 授权 → 渲染 → 交互回传 → 撤销
 ```
 
-`make e2e` 断言 12 项（控制台加载、授权完成、资源指标渲染（含指标行）、双门徽标
-allow、交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
-四象限、撤销提示、撤销后 UI 失去授权、后端 `revoked=true`），并输出
-`artifacts/e2e-console.png`。
+`make e2e` 断言 **29 项**：控制台加载、授权与状态壳、AgentCard 技能、A2UI 1.0 多 surface/Tabs、
+资源指标渲染、审计原生对话框、composer 预设、页脚状态、交互回传、双门 allow、
+写操作 `SCOPE_DENIED` 与恢复 allow、平台/catalog/组件 API、审计脱敏、harness 状态与经验端点、
+浏览器触发的离线优化与运行记录、人工版本提升与 harness 审计脱敏、移除对端后
+`PEER_NOT_ALLOWED`、四象限、撤销提示、撤销后 UI 失去授权、后端 `revoked=true`，并输出
+`artifacts/e2e-console.png`。harness 优化请求使用空样本集，不会写 `EXPERIENCE.md`；
+生成的 `harness/versions/` 已 gitignore。
 
 无浏览器或缺少系统库（如 `libnspr4.so`）时，脚本打印 **SKIP** 并以 0 退出；
 需要严格模式则 `LOOP_E2E_STRICT=1 make e2e`。此情形下用 `make demo` 完成
