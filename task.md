@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 467 passed（语句 + 分支覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 496 passed（语句 + 分支覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 29 项断言（大屏可达时追加 smoke）。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
@@ -97,7 +97,7 @@
 
 ## M7 — 验收、交付与文档
 
-35. [x] `tests/`：175 用例、20 个文件、语句覆盖率 **100%**；覆盖全部模块与边界路径
+35. [x] `tests/`：496 用例、56 个测试文件、语句与分支覆盖率 **100%**；覆盖全部模块与边界路径
     （app 13 条路由 + SSE + `main()` 入口、runtime 四层装配、verifier/JWKS、oauth client、
     mcp 双门、tailcat 二进制探测与隧道、a2ui schema/generator/catalog、a2a specialist、
     config 校验、errors、audit、session、pkce）
@@ -337,7 +337,7 @@
 - [x] `answer` 无 `errors()` 的异常映射；`storage` 引用不存在文档不计引用；`mcp.server` 无 audit 仍执行门与工具
 - [x] `oauth` 无 nonce 授权 URL 与无内置 client 的 close；`plugins` 已发现状态 load 与重复 discover
 - [x] `runtime` peer 已在白名单时不重复追加；`tailcat` 非零退出忽略输出；`integrations` 无可选部件安装与无答案注册表 dispatch
-- [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **467 用例、4051 语句 + 952 分支全覆盖**；
+- [x] `make test` / CI 改用 `--cov-branch --cov-fail-under=100`；全量 **496 用例、4358 语句 + 1040 分支全覆盖**；
       `AGENTS.md` / `README*` / `requirements.md` / `docs/runbook.md` / `releasenotes*` 同步
 
 ## M20 — 浏览器 E2E 扩展与加固（本次）
@@ -356,7 +356,7 @@
       DPoP-ready、A2UI 校验边界与大屏 smoke 说明
 - [x] CI 修复：`test_static_frontend_branches` 显式构造有/无 `web/dist` 两条路径，
       不再依赖开发者本机是否跑过 `make build`；`ci.yml` E2E 步骤名同步为 29 assertions
-- [x] 验收：浏览器 E2E **29 项全绿、页面与大屏控制台 0 error**；`make test` 467 passed、
+- [x] 验收：浏览器 E2E **29 项全绿、页面与大屏控制台 0 error**；`make test` 496 passed、
       语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
 
 ## M21 — 基于 Harness² 的 agent 自我优化（本次）
@@ -376,7 +376,7 @@
 - [x] 接线：`config.py` 新增 18 个 `LOOP_HARNESS_*` 配置与 fail-closed 校验；`errors.py` 新增 6 个错误码；
       `runtime.py` 默认装配 mock 引擎；`app.py` 挂载 7 个 `/api/harness/*` 端点；`.env.example` 同步
 - [x] 测试：新增 9 个 `test_harness_*.py`，覆盖成功/拒绝/降级/超时/白名单/闸口/审计/索引分支；
-      `make test` **467 passed、4051 语句 + 952 分支 100%**
+      `make test` **496 passed、4358 语句 + 1040 分支 100%**
 - [x] 文档与发布：`requirements.md`、`task.md`、`docs/{architecture,protocol,security,runbook}.md`、
       `README*` 与三种 `releasenotes*` 同步
 
@@ -391,7 +391,7 @@
       `harness/versions/` 加入 `.gitignore`，避免生成版本污染工作区
 - [x] `scripts/e2e.sh` 头部流程说明与 `.github/workflows/ci.yml` 步骤名同步为 29 assertions
 - [x] `requirements.md` / `README*` / `AGENTS.md` / `task.md` / 三种 `releasenotes*` 验收基线同步；
-      `make test` 仍为 467 passed、语句与分支 100%
+      `make test` 仍为 496 passed、语句与分支 100%
 
 ## 未做 / 后续可选
 
