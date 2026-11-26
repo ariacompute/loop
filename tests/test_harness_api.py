@@ -39,6 +39,7 @@ def _body() -> dict[str, object]:
             {"id": "a", "expected": "problem", "context": "ctx-a"},
             {"id": "b", "expected": "normal"},
         ],
+        "auto_approve": True,
     }
 
 

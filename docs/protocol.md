@@ -116,6 +116,13 @@ web-core 渲染。
 浏览器不直接持有 peer key / tunnel token。`web/src/a2ui/catalog.tsx` 配置的 MCP
 客户端把 `listTools` / `readResource` / `tools/call` 代理到 `POST /api/mcp/call`，
 服务端仍调用唯一的 `loop.mcp.guard.Guard.verify_request` 做双门判定。
+`tools/list`、`resources/read`、`tools/call` 三个方法统一从 `mcp/server.py:TOOLS`
+读取描述与 scope，并在返回任何内容前完成双门判定；未知 URI/工具返回 `MCP_METHOD_INVALID`。
+
+三闸口触发时发 `CUSTOM(loop:gate)`，value 含
+`{gate, passed, reason_code, task_id}`；`task_id` 即 AG-UI `run_id`。
+浏览器用 `POST /api/gates/{task_id}/decision`（JSON：`gate`、`approved`）回写决定，
+服务端校验会话主体与 pending gate 绑定；未决定 / 超时 / 跨主体回写均为 `GATE_REQUIRED`。
 
 ## 4. A2A Agent Card
 
@@ -142,7 +149,9 @@ web-core 渲染。
 | `POST` | `/api/agui/run` | AG-UI 1.0 run，返回标准 SSE |
 | `POST` | `/api/mcp/call` | MCP catalog 浏览器代理（服务端双门） |
 | `GET` | `/api/catalog` | A2UI 1.0 catalog 与 AG-UI 1.0 事件摘要 |
-| `GET` | `/api/status` / `/api/audit` / `/api/cards` | 状态、审计、AgentCard |
+| `GET` | `/api/status` | 公开状态 + `ops` 态势指标（大屏数据源） |
+| `GET` | `/api/audit` / `/api/cards` / `/api/cards.merged` | 审计、AgentCard、插件合并后的 Card（需会话） |
+| `POST` | `/api/gates/{task_id}/decision` | 人工闸口审批回写（需会话，按主体绑定） |
 | `GET` | `/login` / `/callback` | OAuth 授权入口与回调 |
 | `POST` | `/api/revoke` / `/api/peers/remove` / `/api/logout` | 撤销、移除白名单、登出 |
 | `GET` | `/api/harness/status` | 子系统开关、provider、k、版本列表、当前版本、经验条数 |

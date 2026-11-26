@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import select
 import shlex
 import socket
@@ -22,11 +23,14 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from ..errors import TAILCAT_MISSING, LoopError
+from ..errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
 
 log = logging.getLogger(__name__)
 
 DEFAULT_FORWARD_TEMPLATE = "{bin} forward {port} {addr}"
+PEER_KEY_PATTERN = re.compile(r"^(?!-)[A-Za-z0-9._~+/=-]{4,256}$")
+ENV_NAME_PATTERN = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+CHILD_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL")
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,7 @@ def build_forward_command(
     binary: str, spec: TunnelSpec, template: str | None = None
 ) -> list[str]:
     raw = template or os.environ.get("LOOP_TAILCAT_FORWARD_ARGS") or DEFAULT_FORWARD_TEMPLATE
-    return shlex.split(
+    command = shlex.split(
         raw.format(
             bin=binary,
             addr=spec.address,
@@ -57,6 +61,11 @@ def build_forward_command(
             upstream=f"{spec.upstream_host}:{spec.upstream_port}",
         )
     )
+    for peer in spec.allowed_peers:
+        if not isinstance(peer, str) or not PEER_KEY_PATTERN.fullmatch(peer):
+            raise LoopError(CONFIG_INVALID, "Allowed peer key contains unsafe characters", 400)
+        command.extend(("--allow", peer))
+    return command
 
 
 class _ProxyServer(socketserver.ThreadingTCPServer):
@@ -99,12 +108,14 @@ class TailcatTunnel:
         binary_path: str | None = None,
         allow_insecure: bool = False,
         command_template: str | None = None,
+        psk_value: str = "",
         checker: Callable[[str, int, float], bool] = port_open,
     ) -> None:
         self.spec = spec
         self._binary = binary_path
         self._allow_insecure = allow_insecure
         self._command_template = command_template
+        self._psk_value = psk_value
         self._checker = checker
         self._process: subprocess.Popen[bytes] | None = None
         self._stderr_file = None
@@ -137,8 +148,18 @@ class TailcatTunnel:
 
     def _start_tailcat(self) -> None:
         assert self._binary is not None
+        if not ENV_NAME_PATTERN.fullmatch(self.spec.psk_env):
+            raise LoopError(CONFIG_INVALID, "PSK environment variable name is invalid", 503)
+        psk = self._psk_value or os.environ.get(self.spec.psk_env, "")
+        if not psk:
+            raise LoopError(
+                CONFIG_INVALID,
+                f"Missing PSK value in environment variable {self.spec.psk_env}",
+                503,
+            )
         command = build_forward_command(self._binary, self.spec, self._command_template)
-        env = os.environ.copy()
+        env = {key: os.environ[key] for key in CHILD_ENV_KEYS if key in os.environ}
+        env[self.spec.psk_env] = psk
         self._stderr_file = tempfile.TemporaryFile()
         self._process = subprocess.Popen(
             command,

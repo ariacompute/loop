@@ -76,6 +76,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-install-project
 
 COPY src ./src
+COPY harness ./harness
 RUN uv sync --frozen
 
 # Front-end assets + runtime dirs (keys/ bin/ artifacts/ are gitignored and rebuilt inside the image).

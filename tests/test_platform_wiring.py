@@ -50,15 +50,30 @@ def _manifest():
 
 def test_new_routes_without_session(runtime):
     client = TestClient(create_api_app(runtime))
+    for path in (
+        "/api/plugins",
+        "/api/assets",
+        "/api/graph/query?source=A",
+        "/api/ai-answers/nope",
+        "/api/inspection/templates",
+        "/api/knowledge/stale",
+        "/api/cards",
+        "/api/cards.merged",
+        "/api/catalog",
+        "/api/audit",
+    ):
+        assert client.get(path).status_code == 401, path
+    assert client.post("/api/plugins", json=_manifest()).status_code == 401
+    assert client.post("/api/assets/import", json={"rows": []}).status_code == 401
+    assert client.post("/api/plugins/ext-integrations/unload").status_code == 401
+
+    client.get("/login", follow_redirects=False)
     assert client.get("/api/plugins").json() == {"plugins": []}
     assert client.get("/api/assets").json() == {"assets": []}
     assert client.get("/api/graph/query", params={"source": "A"}).json() == {"edges": []}
     assert client.get("/api/ai-answers/nope").status_code == 404
     assert client.get("/api/inspection/templates").json() == {"templates": []}
     assert client.get("/api/knowledge/stale").json() == {"stale": []}
-    assert client.post("/api/plugins", json=_manifest()).status_code == 401
-    assert client.post("/api/assets/import", json={"rows": []}).status_code == 401
-    assert client.post("/api/plugins/ext-integrations/unload").status_code == 401
     assert "merged" in client.get("/api/cards").json()
 
 
@@ -108,8 +123,11 @@ def test_none_fallback_routes_and_platform_helpers(runtime):
     from loop.app_platform import inspection_service
 
     client = TestClient(create_api_app(runtime))
+    client.get("/login", follow_redirects=False)
     runtime.plugins = None
     assert client.get("/api/plugins").json() == {"plugins": []}
+    assert "merged" not in client.get("/api/cards.merged").json()
+    assert client.get("/api/cards.merged").json()["card"]["skills"]
     runtime.answers = None
     assert get_answer(runtime, "anything") is None
     runtime.answers = {}

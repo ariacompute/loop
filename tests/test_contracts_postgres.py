@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from loop.contracts.postgres import MIGRATION_SQL, PostgresBackend
+from loop.contracts.postgres import PostgresBackend, _migration_statements
 from loop.contracts.storage import Edge, KnowledgeDoc, current_subject
 from loop.errors import GRAPH_INVALID, KNOWLEDGE_INVALID, PG_UNAVAILABLE, LoopError
 
@@ -71,12 +71,23 @@ def make_backend(results=None, rowcount=1, fail=False):
 
 
 def test_migrate_applies_all_statements():
+    statements = _migration_statements("migrations")
     backend, conn, cursor = make_backend()
     backend.migrate()
-    assert len([c for c in cursor.calls if c[0] in MIGRATION_SQL]) == len(MIGRATION_SQL)
-    assert cursor.calls[0][0] == "SET LOCAL app.subject = %s"
+    assert len([c for c in cursor.calls if c[0] in statements]) == len(statements)
+    assert any("FORCE ROW LEVEL SECURITY" in statement for statement in statements)
+    assert any("PRIMARY KEY (subject, id)" in statement for statement in statements)
+    assert cursor.calls[0][0] == "SELECT set_config('app.subject', %s, true)"
     assert cursor.calls[0][1] == ("alice",)
     assert conn.commits == 1 and cursor.closed and conn.closed
+
+
+def test_migrate_fails_closed_without_migrations(tmp_path):
+    backend, _, _ = make_backend()
+    backend.migrations_dir = str(tmp_path)
+    with pytest.raises(LoopError) as exc:
+        backend.migrate()
+    assert exc.value.code == PG_UNAVAILABLE
 
 
 def test_request_subject_overrides_default():
@@ -120,6 +131,7 @@ def test_put_new_and_existing_version():
     assert backend.knowledge.put(doc) == "okf:/k1.md@1"
     assert backend.knowledge.put(doc) == "okf:/k1.md@4"
     insert = [c for c in cursor.calls if c[0].strip().startswith("INSERT INTO loop_knowledge")][0]
+    assert "ON CONFLICT (subject, id)" in insert[0]
     assert json.loads(insert[1][5]) == ["s1"]
 
 

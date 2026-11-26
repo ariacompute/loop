@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Iterator
 
 from ..errors import GRAPH_INVALID, KNOWLEDGE_INVALID, PG_UNAVAILABLE, LoopError
@@ -22,74 +23,18 @@ from .storage import (
     current_subject,
 )
 
-# Mirrors migrations/001_storage.sql and migrations/002_indexes.sql.
-MIGRATION_SQL: tuple[str, ...] = (
-    """
-    CREATE TABLE IF NOT EXISTS loop_knowledge (
-        id TEXT PRIMARY KEY,
-        subject TEXT NOT NULL,
-        type TEXT NOT NULL,
-        title TEXT NOT NULL DEFAULT '',
-        body TEXT NOT NULL DEFAULT '',
-        sources JSONB NOT NULL DEFAULT '[]'::jsonb,
-        stale_after INTEGER,
-        version INTEGER NOT NULL DEFAULT 1,
-        citation_count INTEGER NOT NULL DEFAULT 0
-    )
-    """,
-    "ALTER TABLE loop_knowledge ENABLE ROW LEVEL SECURITY",
-    "DROP POLICY IF EXISTS loop_knowledge_rls ON loop_knowledge",
-    """
-    CREATE POLICY loop_knowledge_rls ON loop_knowledge
-        USING (subject = current_setting('app.subject', true))
-        WITH CHECK (subject = current_setting('app.subject', true))
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS loop_graph_edges (
-        subject TEXT NOT NULL,
-        source TEXT NOT NULL,
-        relation TEXT NOT NULL,
-        target TEXT NOT NULL,
-        PRIMARY KEY (subject, source, relation, target)
-    )
-    """,
-    "ALTER TABLE loop_graph_edges ENABLE ROW LEVEL SECURITY",
-    "DROP POLICY IF EXISTS loop_graph_edges_rls ON loop_graph_edges",
-    """
-    CREATE POLICY loop_graph_edges_rls ON loop_graph_edges
-        USING (subject = current_setting('app.subject', true))
-        WITH CHECK (subject = current_setting('app.subject', true))
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS loop_events (
-        seq BIGSERIAL PRIMARY KEY,
-        subject TEXT NOT NULL,
-        payload JSONB NOT NULL DEFAULT '{}'::jsonb
-    )
-    """,
-    "ALTER TABLE loop_events ENABLE ROW LEVEL SECURITY",
-    "DROP POLICY IF EXISTS loop_events_rls ON loop_events",
-    """
-    CREATE POLICY loop_events_rls ON loop_events
-        USING (subject = current_setting('app.subject', true))
-        WITH CHECK (subject = current_setting('app.subject', true))
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS loop_notifications (
-        seq BIGSERIAL PRIMARY KEY,
-        subject TEXT NOT NULL,
-        channel TEXT NOT NULL,
-        created_at TEXT NOT NULL DEFAULT ''
-    )
-    """,
-    "ALTER TABLE loop_notifications ENABLE ROW LEVEL SECURITY",
-    "DROP POLICY IF EXISTS loop_notifications_rls ON loop_notifications",
-    """
-    CREATE POLICY loop_notifications_rls ON loop_notifications
-        USING (subject = current_setting('app.subject', true))
-        WITH CHECK (subject = current_setting('app.subject', true))
-    """,
-)
+def _migration_statements(migrations_dir: str) -> list[str]:
+    """Read versioned SQL files as the single source of truth for schema changes."""
+    directory = Path(migrations_dir)
+    statements: list[str] = []
+    for path in sorted(directory.glob("*.sql")):
+        for raw in path.read_text(encoding="utf-8").split(";"):
+            statement = "\n".join(
+                line.split("--", 1)[0] for line in raw.splitlines()
+            ).strip()
+            if statement:
+                statements.append(statement)
+    return statements
 
 
 def _doc_id(ref: str) -> str:
@@ -130,7 +75,10 @@ class PostgresBackend:
         try:
             cur = conn.cursor()
             try:
-                cur.execute("SET LOCAL app.subject = %s", (current_subject.get() or self._subject,))
+                cur.execute(
+                    "SELECT set_config('app.subject', %s, true)",
+                    (current_subject.get() or self._subject,),
+                )
                 yield conn, cur
                 conn.commit()
             except Exception as exc:
@@ -142,9 +90,12 @@ class PostgresBackend:
             conn.close()
 
     def migrate(self) -> None:
-        """Apply the versioned, idempotent schema statements."""
+        """Apply the versioned, idempotent schema files."""
+        statements = _migration_statements(self.migrations_dir)
+        if not statements:
+            raise LoopError(PG_UNAVAILABLE, "no migration statements found")
         with self.session() as (_, cur):
-            for statement in MIGRATION_SQL:
+            for statement in statements:
                 cur.execute(statement)
 
     def bundle(self) -> StorageBundle:
@@ -172,7 +123,7 @@ class PostgresKnowledgeStore:
                 INSERT INTO loop_knowledge
                     (id, subject, type, title, body, sources, stale_after, version, citation_count)
                 VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)
-                ON CONFLICT (id) DO UPDATE SET
+                ON CONFLICT (subject, id) DO UPDATE SET
                     type = EXCLUDED.type, title = EXCLUDED.title, body = EXCLUDED.body,
                     sources = EXCLUDED.sources, stale_after = EXCLUDED.stale_after,
                     version = EXCLUDED.version

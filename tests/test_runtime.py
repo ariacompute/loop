@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from loop.config import load_settings
-from loop.runtime import Runtime
+from loop.errors import TAILCAT_VERSION_MISMATCH, LoopError
+from loop.runtime import Runtime, _tailcat_binary
 
 
 def _keycloak_env() -> dict[str, str]:
@@ -41,6 +43,21 @@ def test_build_keycloak(monkeypatch) -> None:
     assert runtime.dev_provider is None
     assert runtime.verifier is not None
     assert runtime.verifier.jwks_uri.endswith("/certs")
+
+
+def test_tailcat_binary_gate_and_explicit_degradation(settings, monkeypatch) -> None:
+    monkeypatch.setattr("loop.runtime.require", lambda s: "/bin/tailcat")
+    assert _tailcat_binary(settings) == "/bin/tailcat"
+
+    def mismatch(_settings):
+        raise LoopError(TAILCAT_VERSION_MISMATCH, "version mismatch", 503)
+
+    monkeypatch.setattr("loop.runtime.require", mismatch)
+    strict = settings.__class__(**{**settings.__dict__, "allow_insecure_tunnel": False})
+    with pytest.raises(LoopError) as cap:
+        _tailcat_binary(strict)
+    assert cap.value.code == TAILCAT_VERSION_MISMATCH
+    assert _tailcat_binary(settings) is None
 
 
 def test_build_with_peer_already_allowed(settings) -> None:
@@ -79,6 +96,7 @@ def test_plugin_pack_opt_in(monkeypatch) -> None:
 
     enabled = Runtime.build(load_settings({**env, "LOOP_PLUGIN_PACK": "integrations"}))
     assert [p.id for p in enabled.plugins.all()] == ["ext-integrations"]
+    assert enabled.plugins.get("ext-integrations").lifecycle.state == "loaded"
     assert enabled.orchestrator.plugin_dispatch.__module__.endswith("integrations")
 
 
@@ -97,4 +115,6 @@ def test_api_app_serves(runtime) -> None:
     app = create_api_app(runtime)
     client = TestClient(app)
     assert client.get("/healthz").status_code == 200
+    assert client.get("/api/catalog").status_code == 401
+    client.get("/login", follow_redirects=False)
     assert client.get("/api/catalog").json()["components"]

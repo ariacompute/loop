@@ -1,5 +1,31 @@
 # Loop Release Notes
 
+## What's new — security contract hardening
+
+- **All three workflow gates are live** — `a2a/orchestrator.py` now evaluates
+  `BEFORE_DISPATCH`, `BEFORE_INGEST` and `BEFORE_REPORT`; low-confidence or degraded
+  answers require an explicit decision through `POST /api/gates/{task_id}/decision`.
+  The harness defaults to `auto_approve=False`, and patch text that tries to bypass
+  or disable a gate is rejected structurally.
+- **Network and authorization** — tailcat receives `--allow` as argv, PSK is injected
+  from `LOOP_PSK_ENV` into a whitelisted child environment, and the binary version
+  prefix is enforced by `require()`. `openid` joins the default scopes; ID-token
+  nonce and `sub` are bound to the local pending auth.
+- **A2UI and plugins** — the official core runs with `STRICT_VALIDATION`; the official
+  MCP catalog is vendored and registered server-side. Plugin skills are filtered by
+  lifecycle state and AgentCard capability sets, with no silent fallback in
+  `choose_skill`.
+- **Storage and API** — PostgreSQL RLS uses `set_config('app.subject', %s, true)`,
+  `FORCE ROW LEVEL SECURITY` and `(subject, id)` keys, with the request subject bound
+  once at the HTTP boundary. Revoked sessions are rejected everywhere;
+  `/api/cards.merged` is added and every `/api/mcp/call` method goes through the
+  shared `TOOLS` registry and the dual gate.
+- **Delivery** — CI has seven jobs (including ops-screen build and browser E2E),
+  images carry the harness seeds, the ops-screen reads real `/api/status` metrics,
+  and GHCR publishing uses the long-lived `ARIACOMPUTE_TOKEN` PAT.
+- **Acceptance** — **496 tests, 100% statement and branch coverage** (4358 statements /
+  1040 branches); `make demo` 6 assertions and `make e2e` 29 assertions pass.
+
 ## What's new — browser E2E for harness self-optimization
 
 - Extended `make e2e` from 24 to **29 browser assertions**. The new checks run in the
@@ -30,8 +56,8 @@ now optimises the agent's external harness while keeping the model frozen:
   fail-closed errors.
 - **New API** — `/api/harness/status`, `/versions`, `/versions/{version}`,
   `/experience`, `/runs/{run_id}`, `POST /optimize` and `POST /versions/{version}/promote`.
-- **Acceptance** — **467 tests, 100% statement and branch coverage** (4051 statements /
-  952 branches). All new validation, rejection, gate and egress branches are covered.
+- **Acceptance** — **496 tests, 100% statement and branch coverage** (4358 statements /
+  1040 branches). All new validation, rejection, gate and egress branches are covered.
 
 ## What's new — platform (contracts / components / plugins)
 
@@ -54,7 +80,7 @@ customised by plugins rather than by editing the kernel.
   customisation (installed via `install(runtime)`), with in-memory storage and mock
   external-system adapters.
 - **Selectable storage backends** — `LOOP_STORAGE_BACKEND=memory|postgres|agentmem`.
-  PostgreSQL/RLS uses the OAuth `sub` as the row subject (`SET LOCAL app.subject`);
+  PostgreSQL/RLS uses the OAuth `sub` as the row subject (`set_config('app.subject', %s, true)`);
   agentmem is reached over HTTP `/v1/knowledge` + `/v1/query` with an independent
   Bearer. Credentials are referenced by env-var name only; errors are redacted and
   fail-closed. The dual-gate check stays in `mcp.guard`.
@@ -68,7 +94,7 @@ customised by plugins rather than by editing the kernel.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards` (merged AgentCards).
-- **Verification** — 467 tests at 100% statement and branch coverage (4051 statements, 952 branches, 0 missed);
+- **Verification** — 496 tests at 100% statement and branch coverage (4358 statements, 1040 branches, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 - **Coverage gate** — `make test` and CI now enforce statement + branch coverage at 100%
   via `--cov-branch --cov-fail-under=100`; the remaining negative-path branches are covered.
@@ -292,7 +318,8 @@ docker run --rm -p 8000:8000 \
   smoke test (`/healthz` returns `layers`, `/` renders the console title) → only then the
   `linux/amd64,linux/arm64` push. `concurrency: release` keeps `:latest` from being
   overwritten by a slower older release. Required settings: `DOCKERHUB_USERNAME`,
-  `DOCKERHUB_TOKEN`, plus the built-in `GITHUB_TOKEN` (`packages: write`) for GHCR.
+  `DOCKERHUB_TOKEN`, `QUAY_USERNAME` / `QUAY_TOKEN`, plus the long-lived
+  `ARIACOMPUTE_TOKEN` PAT (`packages: write`) for GHCR.
 
 ---
 
@@ -301,7 +328,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `make test` | 467 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `make test` | 496 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -320,8 +347,8 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **467 tests at 100% statement and branch coverage** (4051 statements,
-952 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
+The Python test suite now counts **496 tests at 100% statement and branch coverage** (4358 statements,
+1040 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
 Harness² self-optimization: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests

@@ -79,7 +79,7 @@ def probe(settings: Settings) -> BinaryProbe:
 
     version = read_version(path)
     expected = settings.tailcat_version_prefix
-    matches = bool(version and expected and expected in version)
+    matches = bool(version and expected and version.strip().startswith(expected))
     message = "Version matches" if matches else f"Version does not match expected prefix {expected!r} (actual {version!r})"
     return BinaryProbe(path, True, True, version, matches, message)
 

@@ -1,11 +1,12 @@
 name: CI
 
 # The same gate set runs on every push to main, on every pull request and on manual
-# dispatch. The six jobs are independent and run in parallel:
+# dispatch. The seven jobs are independent and run in parallel:
 #
 #   lint         ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
 #   backend      uv sync --frozen --extra dev + make test (statement + branch coverage gate)
 #   web          npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
+#   ops-screen   npm ci + typecheck/build of the independent 3D status screen
 #   policy       repo hard conventions: no credentials/local state in VCS, zero code execution in
 #                the front end, official A2UI 1.0 / AG-UI 1.0 dependency anchors.
 #   e2e          Playwright browser flow (== `make e2e`) against a dev-auth, insecure-tunnel
@@ -138,6 +139,31 @@ jobs:
       - name: Legacy scan (advisory)
         continue-on-error: true
         run: npm --prefix web run mwg:scan
+
+  ops-screen:
+    name: Ops screen (typecheck + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ops-screen/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ops-screen
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: ops-screen
+        run: npm run build
 
   policy:
     name: Policy (repository guards)

@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from loop.app import _port_open, create_api_app, create_mcp_app, main
+from loop.errors import NONCE_MISMATCH, LoopError
 from loop.oauth.client import TokenSet
 from loop.oauth.verifier import TokenClaims
 from loop.session import PendingAuth
@@ -40,6 +41,8 @@ def test_health_and_status(runtime) -> None:
 
 def test_catalog_cards_audit(runtime) -> None:
     client = TestClient(create_api_app(runtime))
+    assert client.get("/api/catalog").status_code == 401
+    _login(client)
     catalog = client.get("/api/catalog").json()
     assert catalog["a2ui"]["version"] == "1.0"
     assert catalog["agui"]["version"] == "1.0"
@@ -47,6 +50,8 @@ def test_catalog_cards_audit(runtime) -> None:
         assert custom in catalog["agui"]["customEvents"]
     cards = client.get("/api/cards").json()
     assert "orchestrator" in cards and "specialist" in cards
+    merged = client.get("/api/cards.merged").json()
+    assert {skill["id"] for skill in merged["card"]["skills"]} >= {"read_metrics", "write_note"}
     assert "events" in client.get("/api/audit").json()
 
 
@@ -61,8 +66,27 @@ def test_login_dev_and_status(runtime) -> None:
     _login(client)
     status = client.get("/api/status").json()
     assert status["auth"]["authenticated"] is True
-    assert status["auth"]["scopes"] == ["mcp:read"]
+    assert status["auth"]["scopes"] == ["openid", "mcp:read"]
     assert status["auth"]["token"].startswith("token:sha256:")
+
+
+def test_gate_decision_endpoint(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    decision = {"gate": "before_dispatch", "approved": True}
+    assert client.post("/api/gates/run-1/decision", json=decision).status_code == 401
+    _login(client)
+    subject = client.get("/api/status").json()["auth"]["subject"]
+    assert client.post(
+        "/api/gates/run-1/decision",
+        content="not json",
+        headers={"content-type": "application/json"},
+    ).status_code == 400
+    assert client.post("/api/gates/run-1/decision", json={"gate": 1, "approved": True}).status_code == 400
+    assert client.post("/api/gates/run-1/decision", json={"gate": "before_dispatch", "approved": "yes"}).status_code == 400
+    assert client.post("/api/gates/run-1/decision", json=decision).status_code == 409
+    runtime.gates.request("run-1", "before_dispatch", subject)
+    assert client.post("/api/gates/run-1/decision", json=decision).json() == {"ok": True}
+    assert client.post("/api/gates/run-1/decision", json=decision).status_code == 409
 
 
 def test_login_keycloak_redirect(runtime) -> None:
@@ -83,20 +107,76 @@ def test_callback_error_and_validation(runtime) -> None:
 
 def test_callback_success(runtime, monkeypatch) -> None:
     runtime.dev_provider = None
-    runtime.pending.add(PendingAuth(state="s1", verifier="v", scopes=("mcp:read",)))
+    runtime.pending.add(PendingAuth(state="s1", verifier="v", scopes=("openid", "mcp:read"), nonce="n1"))
     monkeypatch.setattr(
         "loop.app.OAuthClient.exchange_code",
-        AsyncMock(return_value=TokenSet(access_token="at", expires_in=300, scope="mcp:read")),
+        AsyncMock(
+            return_value=TokenSet(
+                access_token="at", expires_in=300, scope="openid mcp:read", id_token="idt"
+            )
+        ),
     )
     monkeypatch.setattr(
         runtime.verifier,
         "verify",
         AsyncMock(return_value=TokenClaims(subject="alice", scopes=("mcp:read",), raw={"jti": "j1"})),
     )
+    monkeypatch.setattr(
+        runtime.verifier,
+        "verify_id_token",
+        AsyncMock(return_value={"sub": "alice", "nonce": "n1"}),
+    )
     client = TestClient(create_api_app(runtime))
     resp = client.get("/callback?code=x&state=s1", follow_redirects=False)
     assert resp.status_code == 303
     assert runtime.sessions.get(client.cookies["loop_session"]) is not None
+
+
+def test_callback_rejects_nonce_mismatch(runtime, monkeypatch) -> None:
+    runtime.dev_provider = None
+    runtime.pending.add(PendingAuth(state="s2", verifier="v", scopes=("openid", "mcp:read"), nonce="n1"))
+    monkeypatch.setattr(
+        "loop.app.OAuthClient.exchange_code",
+        AsyncMock(return_value=TokenSet(access_token="at", id_token="idt")),
+    )
+    monkeypatch.setattr(
+        runtime.verifier,
+        "verify",
+        AsyncMock(return_value=TokenClaims(subject="alice", scopes=("mcp:read",), raw={})),
+    )
+    monkeypatch.setattr(
+        runtime.verifier,
+        "verify_id_token",
+        AsyncMock(side_effect=LoopError(NONCE_MISMATCH, "nonce mismatch", 401)),
+    )
+    client = TestClient(create_api_app(runtime))
+    resp = client.get("/callback?code=x&state=s2", follow_redirects=False)
+    assert resp.status_code == 401
+    assert resp.json()["detail"]["code"] == NONCE_MISMATCH
+    assert client.cookies.get("loop_session") is None
+
+
+def test_callback_rejects_id_token_subject_mismatch(runtime, monkeypatch) -> None:
+    runtime.dev_provider = None
+    runtime.pending.add(PendingAuth(state="s3", verifier="v", scopes=("openid", "mcp:read"), nonce="n1"))
+    monkeypatch.setattr(
+        "loop.app.OAuthClient.exchange_code",
+        AsyncMock(return_value=TokenSet(access_token="at", id_token="idt")),
+    )
+    monkeypatch.setattr(
+        runtime.verifier,
+        "verify",
+        AsyncMock(return_value=TokenClaims(subject="alice", scopes=("mcp:read",), raw={})),
+    )
+    monkeypatch.setattr(
+        runtime.verifier,
+        "verify_id_token",
+        AsyncMock(return_value={"sub": "bob", "nonce": "n1"}),
+    )
+    client = TestClient(create_api_app(runtime))
+    resp = client.get("/callback?code=x&state=s3", follow_redirects=False)
+    assert resp.status_code == 401
+    assert resp.json()["detail"]["code"] == NONCE_MISMATCH
 
 
 def test_revoke_and_logout(runtime) -> None:
@@ -105,6 +185,21 @@ def test_revoke_and_logout(runtime) -> None:
     assert client.post("/api/revoke").json()["revoked"] is True
     assert client.post("/api/logout").json()["ok"] is True
     assert client.post("/api/logout").json()["ok"] is True
+
+
+def test_revoked_session_cannot_read_platform_routes(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    _login(client)
+    assert client.get("/api/cards").status_code == 200
+    assert client.post("/api/revoke").status_code == 200
+    assert client.get("/api/cards").status_code == 401
+    status = client.get("/api/status")
+    assert status.status_code == 200
+    assert status.json()["auth"]["revoked"] is True
+    assert status.json()["auth"]["authenticated"] is False
+    assert "mcp:read" in status.json()["auth"]["scopes"]
+    assert status.json()["auth"]["token"] is None
+    assert client.post("/api/mcp/call", json={"method": "tools/list"}).status_code == 401
 
 
 def test_revoke_keycloak_branch(runtime, monkeypatch) -> None:
@@ -177,6 +272,19 @@ def test_mcp_proxy_tools_call_allow_and_deny(runtime) -> None:
     invalid = client.post("/api/mcp/call", json={"method": "bogus"})
     assert invalid.status_code == 400
     assert invalid.json()["detail"]["code"] == "MCP_METHOD_INVALID"
+    bad_json = client.post(
+        "/api/mcp/call", content="not json", headers={"content-type": "application/json"}
+    )
+    assert bad_json.status_code == 400
+    bad_params = client.post(
+        "/api/mcp/call", json={"method": "tools/call", "params": ["bad"]}
+    )
+    assert bad_params.status_code == 400
+
+    listed = client.post("/api/mcp/call", json={"method": "tools/list"}).json()
+    assert [tool["name"] for tool in listed["tools"]] == ["loop.read_metrics", "loop.write_note"]
+    resource = client.post("/api/mcp/call", json={"method": "resources/read"}).json()
+    assert resource["contents"][0]["mimeType"] == "application/a2ui+json"
 
     body = {
         "method": "tools/call",
@@ -186,9 +294,10 @@ def test_mcp_proxy_tools_call_allow_and_deny(runtime) -> None:
     assert allowed["structuredContent"]
 
     client.post("/api/peers/remove")
-    denied = client.post("/api/mcp/call", json=body).json()
-    assert denied["isError"] is True
-    assert "PEER_NOT_ALLOWED" in denied["content"][0]["text"]
+    for payload in ({"method": "tools/list"}, {"method": "resources/read"}, body):
+        denied = client.post("/api/mcp/call", json=payload).json()
+        assert denied["isError"] is True
+        assert "PEER_NOT_ALLOWED" in denied["content"][0]["text"]
 
 
 def test_mcp_app_healthz(runtime) -> None:

@@ -27,6 +27,7 @@ def _base_card():
         name="loop-orchestrator",
         description="d",
         endpoint="loop://orchestrator",
+        required_scopes=("mcp:read",),
         skills=(__import__("loop.a2a.cards", fromlist=["AgentSkill"]).AgentSkill(id="read_metrics", name="read"),),
     )
 
@@ -46,6 +47,18 @@ def test_register_discover_merge_and_route(tmp_path):
     assert len(merged.skills) == 2
     assert choose_skill(merged, "请做 ops.fault-detect 定界").id == "ops.fault-detect"
     assert choose_skill(merged, "collect metrics").id == "read_metrics"
+
+
+def test_unload_removes_capability_from_merged_card():
+    registry = PluginRegistry(audit=AuditLog())
+    registry.register(_data())
+    merged = registry.merge_card(_base_card())
+    assert len(merged.skills) == 2
+
+    registry.unload("ext-integrations")
+    after = registry.merge_card(_base_card())
+    assert len(after.skills) == 1
+    assert choose_skill(after, "请做 ops.fault-detect") is None
 
 
 def test_merge_card_no_plugins_returns_same():

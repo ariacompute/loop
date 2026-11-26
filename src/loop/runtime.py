@@ -12,17 +12,31 @@ from .a2a import AgentCard, Orchestrator, SpecialistAgent, orchestrator_card, sp
 from .a2ui import ALLOWED_COMPONENTS
 from .audit import AuditLog
 from .components import AdapterHub, GraphQuery, InspectionService, KnowledgeLoop, Ledger, NotifyHub
-from .config import DEFAULT_SCOPES, Settings, load_settings
+from .config import Settings, load_settings
 from .contracts import AIAnswerEnvelope, StorageBundle
 from .contracts.backends import build_storage
+from .contracts.storage import SERVICE_SUBJECT
+from .errors import TAILCAT_MISSING, TAILCAT_VERSION_MISMATCH, LoopError
+from .gates import GateDecisionStore
 from .harness import ExperienceIndexer, HarnessEngine, HarnessStore, MockExecutor, build_provider
 from .mcp import Guard, new_tunnel_token
 from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
 from .plugins import PluginRegistry
 from .session import PendingStore, SessionStore
-from .tailcat import TailcatTunnel, TunnelSpec, load_allowed_peers, locate
+from .tailcat import TailcatTunnel, TunnelSpec, load_allowed_peers, require
 
 log = logging.getLogger(__name__)
+
+
+def _tailcat_binary(settings: Settings) -> str | None:
+    """Run the real version gate; only the explicit insecure mode may degrade."""
+    try:
+        return require(settings)
+    except LoopError as exc:
+        if settings.allow_insecure_tunnel and exc.code in (TAILCAT_MISSING, TAILCAT_VERSION_MISMATCH):
+            log.warning("Tailcat version/location gate degraded by LOOP_ALLOW_INSECURE_TUNNEL=1")
+            return None
+        raise
 
 
 @dataclass
@@ -33,6 +47,7 @@ class Runtime:
     dev_provider: DevAuthProvider | None
     sessions: SessionStore
     pending: PendingStore
+    gates: GateDecisionStore
     guard: Guard
     tunnel: TailcatTunnel
     orchestrator: Orchestrator
@@ -100,8 +115,9 @@ class Runtime:
         )
         tunnel = TailcatTunnel(
             spec,
-            binary_path=locate(settings),
+            binary_path=_tailcat_binary(settings),
             allow_insecure=settings.allow_insecure_tunnel,
+            psk_value=os.environ.get(settings.psk_env, ""),
         )
 
         expert_card = specialist_card()
@@ -111,7 +127,7 @@ class Runtime:
             peer_key=settings.agent_peer_key,
             tunnel_token=tunnel_token,
         )
-        storage, backend_name = build_storage(settings, subject=settings.agent_peer_key)
+        storage, backend_name = build_storage(settings, subject=SERVICE_SUBJECT)
         harness_store: HarnessStore | None = None
         harness_engine: HarnessEngine | None = None
         if settings.harness_enabled:
@@ -138,7 +154,7 @@ class Runtime:
                 max_chars=settings.harness_max_chars,
             )
         plugin_registry = PluginRegistry(
-            allowed_scopes=frozenset(DEFAULT_SCOPES),
+            allowed_scopes=frozenset(settings.oauth_scopes),
             audit=audit,
         )
         ledger = Ledger(kinds=("compute", "network", "storage", "security", "business", "gpu", "rack", "queue"), audit=audit)
@@ -154,11 +170,13 @@ class Runtime:
         )
 
         conductor_card = orchestrator_card()
+        gates = GateDecisionStore()
         orchestrator = Orchestrator(
             card=conductor_card,
             specialist=specialist,
             specialist_card=expert_card,
             audit=audit,
+            gate_store=gates,
         )
 
         runtime = cls(
@@ -168,6 +186,7 @@ class Runtime:
             dev_provider=dev_provider,
             sessions=SessionStore(),
             pending=PendingStore(),
+            gates=gates,
             guard=guard,
             tunnel=tunnel,
             orchestrator=orchestrator,
@@ -192,10 +211,11 @@ class Runtime:
         )
 
         # Late-bound hooks avoid an import cycle (app_platform imports Runtime).
-        from .app_platform import dispatch_plugin, resolve_card
+        from .app_platform import dispatch_plugin, put_answer, resolve_card
 
         orchestrator.skill_resolver = lambda intent: resolve_card(runtime)
         orchestrator.plugin_dispatch = dispatch_plugin
+        orchestrator.answer_sink = lambda answer: put_answer(runtime, answer)
 
         # A plugin pack is opt-in: default runtime keeps the same registry size and
         # default dispatch, so offline tests and the e2e selector contract are unchanged.
@@ -203,6 +223,9 @@ class Runtime:
             from .verticals.integrations import install as install_integrations
 
             install_integrations(runtime)
+            for plugin in plugin_registry.all():
+                for alias in plugin.skills()[:1]:
+                    plugin_registry.load(alias.id)
         return runtime
 
     # ---- lifecycle ----

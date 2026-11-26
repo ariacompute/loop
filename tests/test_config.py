@@ -19,7 +19,7 @@ from loop.errors import CONFIG_INVALID, LoopError
 
 
 def test_default_scope_constants() -> None:
-    assert DEFAULT_SCOPES == ("mcp:read",)
+    assert DEFAULT_SCOPES == ("openid", "mcp:read")
     assert RESOURCE_SCOPE == "mcp:read"
     assert WRITE_SCOPE == "mcp:write"
 

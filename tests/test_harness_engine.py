@@ -68,7 +68,7 @@ async def test_optimize_validation(tmp_path: Path, optimization: OptimizationReq
 async def test_optimize_retains_without_gain(tmp_path: Path) -> None:
     audit = AuditLog()
     engine = _engine(tmp_path, [_ev(0.5), _ev(0.5), _ev(0.5), _ev(0.5)], audit=audit)
-    run = await engine.optimize(OptimizationRequest(task=_task()))
+    run = await engine.optimize(OptimizationRequest(task=_task(), auto_approve=True))
     assert run.status == "retained"
     assert run.final_version == "base"
     assert run.rounds[0].reason_code == "NO_GAIN"
@@ -88,7 +88,7 @@ async def test_optimize_adopts_and_indexes(tmp_path: Path) -> None:
         InMemoryKnowledgeStore(), InMemoryGraphStore(), InMemoryEventSource()
     )
     engine = _engine(tmp_path, [_ev(0.4), _ev(0.7), _ev(0.75), _ev(0.9)], audit=audit, indexer=indexer)
-    request = OptimizationRequest(task=_task(), k=1, mode="parallel", rounds=2)
+    request = OptimizationRequest(task=_task(), k=1, mode="parallel", rounds=2, auto_approve=True)
     run = await engine.optimize(request)
     assert run.status == "completed"
     assert run.rounds[0].adopted is True
@@ -110,9 +110,32 @@ async def test_optimize_gate_required(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_optimize_default_requires_approval(tmp_path: Path) -> None:
+    degraded = ExecutionEvidence(0.9, 0.9, 0.9, 8, 10)
+    engine = _engine(tmp_path, [_ev(0.4), degraded, degraded, degraded])
+    run = await engine.optimize(OptimizationRequest(task=_task()))
+    assert run.rounds[0].reason_code == "GATE_REQUIRED"
+    assert run.status == "retained"
+
+
+@pytest.mark.asyncio
+async def test_optimize_k5_valid_round(tmp_path: Path) -> None:
+    audit = AuditLog()
+    engine = _engine(tmp_path, [_ev(0.4)] + [_ev(0.9)] * 10, audit=audit)
+    run = await engine.optimize(
+        OptimizationRequest(task=_task(), k=5, auto_approve=True)
+    )
+    assert run.status == "completed"
+    assert len(run.rounds[0].candidates) == 2
+    assert sum(1 for event in audit.recent() if event.action == "probe") == 10
+
+
+@pytest.mark.asyncio
 async def test_optimize_serial_and_default_paths(tmp_path: Path) -> None:
     engine = _engine(tmp_path, [_ev(0.4), _ev(0.7), _ev(0.7), _ev(0.7), _ev(0.7), _ev(0.9)])
-    run = await engine.optimize(OptimizationRequest(task=_task(), k=2, mode="serial"))
+    run = await engine.optimize(
+        OptimizationRequest(task=_task(), k=2, mode="serial", auto_approve=True)
+    )
     assert run.status == "completed"
     assert len(run.rounds) == 1
     assert len(run.rounds[0].candidates) == 2

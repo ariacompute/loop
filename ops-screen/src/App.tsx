@@ -55,7 +55,7 @@ export default function App() {
       <header className="screen-header">
         <div>
           <h1>Loop · 运维态势大屏</h1>
-          <p>内核双门 ∧ 授权 · 插件化垂直定制（外部系统样例）</p>
+          <p>内核双门 ∧ 授权 · 插件化垂直定制（外部系统样例） · 数据源：{situation.source === "api" ? "实时状态" : "演示回退"}</p>
         </div>
         <div className="screen-controls">
           <button type="button" onClick={() => setMode(mode === "demo" ? "watch" : "demo")}>

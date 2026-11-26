@@ -25,6 +25,14 @@ make down
 安全隧道在运行时仍是硬错误，`make up` 前需安装固定版本的 `bin/tailcat`，或显式
 `export LOOP_ALLOW_INSECURE_TUNNEL=1` 走不安全回环（状态标注 `e2e_encrypted=false`）。
 
+运行期由 `tailcat/binary.py:require()` 做真实版本门禁（严格前缀匹配）；隧道命令用 argv
+追加 `--allow <peer>`，PSK 由 `LOOP_PSK_ENV` 指向的变量名显式注入子进程，且子进程只继承
+`PATH`/`HOME`/`LANG`/`LC_ALL` 与该 PSK 变量。白名单公钥含参数分隔符或 PSK 缺失时启动即拒绝。
+
+低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
+在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
+拒绝、超时或跨主体回写均返回 `GATE_REQUIRED`，不会定稿。
+
 ## 3. 版本锁定
 
 | 组件 | 锁定值 | 说明 |
@@ -57,7 +65,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：467 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：496 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -191,7 +199,7 @@ LOOP_AGENTMEM_TOP_K=20              # ≤100
   （索引），**幂等**（`CREATE TABLE IF NOT EXISTS` / `INSERT ... ON CONFLICT DO NOTHING`），
   按文件名顺序在后端装配时执行。
 - RLS 主体来自 OAuth `sub`：AG-UI 请求期写入 `current_subject`，事务内参数化执行
-  `SET LOCAL app.subject = %s`，策略用 `current_setting('app.subject', true)` 过滤。
+  `SELECT set_config('app.subject', %s, true)`，策略用 `current_setting('app.subject', true)` 过滤。
 - RLS 只做行隔离，**双门判定仍在 `mcp.guard`**；不要把 RLS 当作第二套授权逻辑。
 
 ### 排错
@@ -291,10 +299,11 @@ docker run --rm -p 8000:8000 loop:dev
 | --- | --- |
 | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` | 推送 DockerHub，token 需 write 权限 |
 | `QUAY_USERNAME` / `QUAY_TOKEN` | 推送 Quay.io，token 需 write 权限；登录名可为 `<namespace>+<robot>` |
-| `GITHUB_TOKEN` | 推送 GHCR（依赖 workflow 的 `packages: write`） |
+| `ARIACOMPUTE_TOKEN` | 推送 GHCR 的 GitHub PAT，需 `packages: write` |
 
-CI（`ci.yml`）不接触任何 secret，四个 job 分别是 ruff 静态检查、pytest、
-前端构建 + `mwg:scan`（仅提示）与仓库策略检查（凭据不入库、前端零代码执行、
+CI（`ci.yml`）不接触任何 secret，七个 job 分别是 ruff 静态检查、pytest、
+前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E、
+Impeccable 源码扫描与仓库策略检查（凭据不入库、前端零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
 ## 10. 排错

@@ -48,10 +48,20 @@ def orchestrator_card(endpoint: str = "loop://orchestrator") -> AgentCard:
         description="Receives user intent, discovers capabilities via Agent Card and delegates to the specialist agent",
         endpoint=endpoint,
         capabilities={"streaming": True, "a2a": True, "a2ui": True},
-        required_scopes=("mcp:read",),
+        required_scopes=("openid", "mcp:read", "mcp:write"),
         skills=(
-            AgentSkill(id="read_metrics", name="Collect metrics", description="Delegate read-only metrics collection"),
-            AgentSkill(id="write_note", name="Write note", description="Delegate note writing (requires mcp:write)"),
+            AgentSkill(
+                id="read_metrics",
+                name="Collect metrics",
+                description="Delegate read-only metrics collection",
+                required_scope="mcp:read",
+            ),
+            AgentSkill(
+                id="write_note",
+                name="Write note",
+                description="Delegate note writing (requires mcp:write)",
+                required_scope="mcp:write",
+            ),
         ),
     )
 
@@ -90,7 +100,18 @@ def choose_skill(card: AgentCard, intent: str) -> AgentSkill | None:
     lowered = (intent or "").lower()
     for skill in card.skills:
         if skill.plugin_of and skill.id.lower() in lowered:
-            return skill
-    wants_write = any(token in lowered for token in ("write", "note"))
-    target = "write_note" if wants_write else "read_metrics"
-    return card.skill(target)
+            return skill if skill.required_scope in card.required_scopes else None
+
+    declared = {skill.required_scope for skill in card.skills}
+    wants_write = any(
+        token in lowered for token in ("write", "note", "写入", "笔记", "记录")
+    )
+    wants_read = any(
+        token in lowered
+        for token in ("metric", "collect", "read", "status", "指标", "采集", "读取", "监控")
+    )
+    if wants_write and "mcp:write" in declared:
+        return card.skill("write_note")
+    if wants_read and "mcp:read" in declared:
+        return card.skill("read_metrics")
+    return None

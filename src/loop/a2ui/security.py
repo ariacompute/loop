@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from a2ui.core import MessageProcessor
+from a2ui.core import STRICT_VALIDATION, MessageProcessor, MessageProcessorOptions
 from a2ui.core.exceptions import A2uiError
 
 from ..errors import SCHEMA_INVALID, LoopError
@@ -20,6 +20,7 @@ from .catalog import (
     MAX_TEXT_LENGTH,
     basic_catalog,
 )
+from .official_mcp_catalog import mcp_catalog
 
 # The browser-side A2UI core applies a UAX #31 identifier check to component ids.
 # Keep the server-side host boundary on the same ASCII-safe subset so an invalid
@@ -55,8 +56,9 @@ def _walk(value: Any, depth: int, nodes: list[int]) -> None:
 
 
 def create_message_processor() -> MessageProcessor:
-    """Create an official-core validator with the host catalog."""
-    return MessageProcessor(catalogs=[basic_catalog()])
+    """Create an official-core validator with strict schema and graph checks."""
+    options = MessageProcessorOptions(validation_config=STRICT_VALIDATION)
+    return MessageProcessor(catalogs=[basic_catalog(), mcp_catalog()], options=options)
 
 
 def validate_messages(

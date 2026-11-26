@@ -67,11 +67,10 @@ def install(runtime: Any) -> str:
 
     async def dispatch(skill: Any, intent: str, token: str, events: Any) -> dict[str, Any]:
         answer = adjudicate(intent, skill_id=getattr(skill, "id", "ops.fault-detect"))
-        if runtime.answers is not None:
-            runtime.answers[answer.answer_id] = answer
-        await events.envelope(answer)
+        # The orchestrator owns gating, registration and emission: a low-confidence
+        # answer must not reach the answer registry or the UI before a human decides.
         return {
-            "envelope": answer.to_dict(),
+            "envelope": answer,
             "result": {
                 "ok": True,
                 "tool": f"plugin:{getattr(skill, 'id', 'integrations')}",

@@ -42,6 +42,9 @@ allowed = network_gate and auth_gate
 | 授权服务不可用导致放行 | 验签失败即拒绝，不 fail-open |
 | 日志泄露凭据 | 主体统一哈希前缀脱敏；`.env`/`keys/` gitignore |
 | 越权写入 | 写入工具需 `mcp:write`，默认不授予 |
+| OIDC 授权响应被替换 | `openid` scope + ID token nonce 绑定本地 `PendingAuth.nonce`，并比对 `sub` |
+| 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁 + argv 注入 `--allow` + 子进程仅继承白名单环境并按 `psk_env` 注入 PSK |
+| 低置信度/降级输出被当成定稿 | 三闸口真实求值 + `GATE_REQUIRED` + 显式人工审批；超时无决定即拒绝 |
 
 ## 4. 撤销
 
@@ -83,7 +86,7 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
 ## 4.3 存储后端边界（RLS ≠ 双门）
 
 - **RLS 只做行隔离，不替代双门**：`postgres` 后端在短事务内参数化执行
-  `SET LOCAL app.subject = %s`，主体为 OAuth `sub`（AG-UI 请求期注入 `current_subject`）；
+  `SELECT set_config('app.subject', %s, true)`，主体为 OAuth `sub`（HTTP 请求期注入 `current_subject`）；
   RLS 策略用 `current_setting('app.subject', true)` 过滤行。它防止跨主体读，但**不判断**
   网络门/授权门；资源访问仍只能走 `Guard.verify_request`。
 - **agentmem 凭据隔离**：`LOOP_AGENTMEM_TOKEN_ENV` 只保存环境变量名，Bearer 值是 loop 与

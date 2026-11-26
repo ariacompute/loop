@@ -12,8 +12,20 @@ from loop.contracts.storage import (
     InMemoryNotifier,
     KnowledgeDoc,
     MemoryStorage,
+    current_subject,
+    request_subject,
 )
 from loop.errors import GRAPH_INVALID, KNOWLEDGE_INVALID, LoopError
+
+
+def test_request_subject_context_is_scoped():
+    assert current_subject.get() == ""
+    with request_subject("alice"):
+        assert current_subject.get() == "alice"
+        with request_subject("bob"):
+            assert current_subject.get() == "bob"
+        assert current_subject.get() == "alice"
+    assert current_subject.get() == ""
 
 
 def test_knowledge_store_put_get_version_cite_stale_query_remove():

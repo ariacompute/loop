@@ -19,3 +19,10 @@ def test_allowed_components_come_from_official_catalog() -> None:
     assert "Text" in ALLOWED_COMPONENTS
     assert "Tabs" in ALLOWED_COMPONENTS
     assert "createSurface" not in ALLOWED_COMPONENTS
+
+
+def test_official_mcp_catalog_is_registered() -> None:
+    snapshot = describe()
+    assert "McpApp" in ALLOWED_COMPONENTS
+    assert "McpApp" in snapshot["mcpComponents"]
+    assert "McpApp" not in snapshot["components"]

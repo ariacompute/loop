@@ -19,10 +19,11 @@ from .a2a import orchestrator_card, specialist_card
 from .agui.runtime import AguiRuntime
 from .agui.server import create_router as create_agui_router
 from .a2ui import describe, mcp_tool_surface
-from .mcp.server import _execute as mcp_execute
+from .mcp.server import TOOLS, _execute as mcp_execute
 from .audit import redact
 from .config import load_settings
-from .errors import SESSION_MISSING, LoopError
+from .contracts.storage import request_subject
+from .errors import GATE_REQUIRED, NONCE_MISMATCH, SESSION_MISSING, LoopError
 from .harness.api import create_router as create_harness_router
 from .mcp import create_router
 from .oauth import OAuthClient, new_pkce_pair, TokenSet
@@ -31,11 +32,15 @@ from .runtime import Runtime
 from .session import PendingAuth, SessionState
 
 COOKIE_NAME = "loop_session"
+RESOURCE_TOOL = {"a2ui://loop/read-metrics": "loop.read_metrics"}
 log = logging.getLogger("loop.app")
 
 
 def _session_of(runtime: Runtime, request: Request) -> SessionState | None:
-    return runtime.sessions.get(request.cookies.get(COOKIE_NAME))
+    session = runtime.sessions.get(request.cookies.get(COOKIE_NAME))
+    if session is None or session.revoked or session.is_expired():
+        return None
+    return session
 
 
 def _require_session(runtime: Runtime, request: Request) -> SessionState:
@@ -43,6 +48,28 @@ def _require_session(runtime: Runtime, request: Request) -> SessionState:
     if session is None:
         raise HTTPException(status_code=401, detail={"code": SESSION_MISSING, "message": "Not authenticated"})
     return session
+
+
+def _ops_snapshot(runtime: Runtime) -> dict[str, Any]:
+    """Derive ops-screen metrics from live assets and layer health (no mock data)."""
+    assets = runtime.ledger.list() if runtime.ledger is not None else ()
+    def count(kind: str) -> int:
+        return sum(1 for asset in assets if asset.kind == kind)
+    layers = runtime.layer_health()
+    healthy = sum(1 for layer in layers.values() if bool(layer.get("ok")))
+    compute = round(100 * healthy / len(layers)) if layers else 0
+    kinds = sorted({asset.kind for asset in assets})
+    return {
+        "racks": count("rack"),
+        "gpus": count("gpu"),
+        "compute": compute,
+        "queues": count("queue"),
+        "alerts": len(layers) - healthy,
+        "businessLines": [
+            {"name": kind, "health": compute if layers else 0} for kind in kinds
+        ] or [{"name": "loop", "health": compute}],
+        "source": "api/status",
+    }
 
 
 def create_api_app(runtime: Runtime) -> FastAPI:
@@ -65,6 +92,12 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def bind_request_subject(request: Request, call_next):
+        session = _session_of(runtime, request)
+        with request_subject(session.subject if session else ""):
+            return await call_next(request)
+
     # ---- health and status ----
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
@@ -75,16 +108,17 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     @app.get("/api/status")
     async def status(request: Request) -> dict[str, Any]:
         session = _session_of(runtime, request)
+        raw_session = runtime.sessions.get(request.cookies.get(COOKIE_NAME))
         peers = runtime.guard.allowed_peers
         return {
             "auth": {
                 "mode": settings.auth_mode,
                 "authenticated": session is not None,
-                "subject": session.subject if session else None,
-                "scopes": list(session.scopes) if session else [],
+                "subject": raw_session.subject if raw_session else None,
+                "scopes": list(raw_session.scopes) if raw_session else [],
                 "token": redact(session.access_token, "token") if session else None,
-                "expires_at": session.expires_at if session else None,
-                "revoked": session.revoked if session else False,
+                "expires_at": raw_session.expires_at if raw_session else None,
+                "revoked": bool(raw_session and raw_session.revoked),
                 "required_scope": settings.required_scope,
             },
             "network": {
@@ -94,6 +128,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
                 "allowed_peer_subjects": [redact(p, "peer") for p in peers],
             },
             "layers": runtime.layer_health(),
+            "ops": _ops_snapshot(runtime),
             "cards": {
                 "orchestrator": runtime.orchestrator_card.to_dict(),
                 "specialist": runtime.specialist_card.to_dict(),
@@ -101,7 +136,8 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         }
 
     @app.get("/api/catalog")
-    async def catalog() -> dict[str, Any]:
+    async def catalog(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
         catalog_snapshot = describe()
         return {
             "a2ui": catalog_snapshot,
@@ -130,13 +166,20 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         }
 
     @app.get("/api/audit")
-    async def audit_tail(limit: int = 120) -> dict[str, Any]:
+    async def audit_tail(request: Request, limit: int = 120) -> dict[str, Any]:
+        _require_session(runtime, request)
         records = runtime.audit.recent(max(1, min(limit, 300)))
         return {"events": [record.to_dict() for record in records]}
 
+    def _merged_card():
+        if runtime.plugins is None:
+            return runtime.orchestrator_card
+        return runtime.plugins.merge_card(runtime.orchestrator_card)
+
     @app.get("/api/cards")
-    async def cards() -> dict[str, Any]:
-        merged = runtime.plugins.merge_card(runtime.orchestrator_card) if runtime.plugins else runtime.orchestrator_card
+    async def cards(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
+        merged = _merged_card()
         return {
             "orchestrator": runtime.orchestrator_card.to_dict(),
             "specialist": specialist_card().to_dict(),
@@ -144,9 +187,15 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             "merged": merged.to_dict(),
         }
 
+    @app.get("/api/cards.merged")
+    async def cards_merged(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
+        return {"card": _merged_card().to_dict()}
+
     # ---- platform: plugins / components / contracts ----
     @app.get("/api/plugins")
-    async def plugins() -> dict[str, Any]:
+    async def plugins(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
         if runtime.plugins is None:
             return {"plugins": []}
         return {"plugins": [p.manifest.model_dump(mode="json") for p in runtime.plugins.all()]}
@@ -179,7 +228,8 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         return {"id": plugin_id, "status": "unloaded"}
 
     @app.get("/api/assets")
-    async def assets(kind: str = "") -> dict[str, Any]:
+    async def assets(request: Request, kind: str = "") -> dict[str, Any]:
+        _require_session(runtime, request)
         if runtime.ledger is None:
             return {"assets": []}
         return {"assets": [a.to_dict() for a in runtime.ledger.list(kind)]}
@@ -197,27 +247,31 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         return runtime.ledger.import_rows(rows)
 
     @app.get("/api/inspection/templates")
-    async def inspection_templates() -> dict[str, Any]:
+    async def inspection_templates(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
         from .app_platform import inspection_service
 
         service = inspection_service(runtime)
         return {"templates": [t.__dict__ for t in service.templates()]}
 
     @app.get("/api/knowledge/stale")
-    async def knowledge_stale() -> dict[str, Any]:
+    async def knowledge_stale(request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
         if runtime.knowledge is None:
             return {"stale": []}
         return {"stale": [d.__dict__ for d in runtime.knowledge.stale()]}
 
     @app.get("/api/graph/query")
-    async def graph_query(source: str, relation: str = "") -> dict[str, Any]:
+    async def graph_query(request: Request, source: str, relation: str = "") -> dict[str, Any]:
+        _require_session(runtime, request)
         if runtime.graph is None:
             return {"edges": []}
         edges = runtime.graph.query(source, relation)
         return {"edges": [{"source": e.source, "relation": e.relation, "target": e.target} for e in edges]}
 
     @app.get("/api/ai-answers/{answer_id}")
-    async def ai_answer(answer_id: str) -> dict[str, Any]:
+    async def ai_answer(answer_id: str, request: Request) -> dict[str, Any]:
+        _require_session(runtime, request)
         from .app_platform import get_answer
 
         answer = get_answer(runtime, answer_id)
@@ -278,6 +332,15 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         client = OAuthClient(settings)
         token: TokenSet = await client.exchange_code(code=code, code_verifier=pending.verifier)
         claims = await runtime.verifier.verify(token.access_token, None)
+        try:
+            id_claims = await runtime.verifier.verify_id_token(token.id_token, pending.nonce)
+        except LoopError as exc:
+            raise HTTPException(status_code=exc.http_status, detail=exc.to_payload()) from exc
+        if id_claims.get("sub") != claims.subject:
+            raise HTTPException(
+                status_code=401,
+                detail={"code": NONCE_MISMATCH, "message": "ID token subject does not match the access token"},
+            )
         session = runtime.sessions.create(
             access_token=token.access_token,
             scopes=claims.scopes,
@@ -334,45 +397,31 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     @app.post("/api/mcp/call")
     async def mcp_call(request: Request) -> dict[str, Any]:
         session = _require_session(runtime, request)
-        body = await request.json()
-        body = body or {}
+        try:
+            body = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"}) from exc
+        body = body if isinstance(body, dict) else {}
         method = str(body.get("method", ""))
         params = body.get("params") or {}
-
-        if method == "tools/list":
-            return {
-                "tools": [
-                    {
-                        "name": "loop.read_metrics",
-                        "description": "Return redacted resource metrics and an A2UI 1.0 payload.",
-                        "_meta": {"ui": {"resourceUri": "a2ui://loop/read-metrics"}},
-                    },
-                    {
-                        "name": "loop.write_note",
-                        "description": "Write a note (requires mcp:write).",
-                    },
-                ]
-            }
-        if method == "resources/read":
-            uri = str(params.get("uri", "a2ui://loop/read-metrics"))
-            return {
-                "contents": [
-                    {
-                        "uri": uri,
-                        "mimeType": "application/a2ui+json",
-                        "text": json.dumps(
-                            mcp_tool_surface("loop.read_metrics", "MCP UI resource via A2UI catalog"),
-                            ensure_ascii=False,
-                            separators=(",", ":"),
-                        ),
-                    }
-                ]
-            }
-        if method != "tools/call":
+        if not isinstance(params, dict):
             raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"})
 
+        uri = str(params.get("uri", "a2ui://loop/read-metrics"))
         tool_name = str(params.get("name", ""))
-        scope = "mcp:write" if tool_name == "loop.write_note" else "mcp:read"
+        if method == "tools/list":
+            scope = "mcp:read"
+        elif method == "resources/read":
+            tool_name = RESOURCE_TOOL.get(uri, "")
+            scope = TOOLS[tool_name]["scope"] if tool_name in TOOLS else ""
+        elif method == "tools/call":
+            scope = TOOLS[tool_name]["scope"] if tool_name in TOOLS else ""
+        else:
+            scope = ""
+
+        if not scope:
+            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"})
+
         decision = await runtime.guard.verify_request(
             runtime.settings.agent_peer_key, session.access_token, scope
         )
@@ -381,6 +430,31 @@ def create_api_app(runtime: Runtime) -> FastAPI:
                 "content": [{"type": "text", "text": f"DENIED {decision.reason_code}"}],
                 "isError": True,
             }
+
+        if method == "tools/list":
+            tools = []
+            for descriptor in TOOLS.values():
+                item = dict(descriptor)
+                if item["name"] == "loop.read_metrics":
+                    item["_meta"] = {"ui": {"resourceUri": uri}}
+                tools.append(item)
+            return {"tools": tools}
+
+        if method == "resources/read":
+            return {
+                "contents": [
+                    {
+                        "uri": uri,
+                        "mimeType": "application/a2ui+json",
+                        "text": json.dumps(
+                            mcp_tool_surface(tool_name, "MCP UI resource via A2UI catalog"),
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                    }
+                ]
+            }
+
         payload = mcp_execute(tool_name, params.get("arguments") or {})
         return {
             "content": [
@@ -391,6 +465,31 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             ],
             "structuredContent": payload,
         }
+
+    @app.post("/api/gates/{task_id}/decision")
+    async def gate_decision(task_id: str, request: Request) -> dict[str, Any]:
+        session = _require_session(runtime, request)
+        try:
+            body = await request.json()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": GATE_REQUIRED, "message": "invalid gate decision"},
+            ) from exc
+        gate = body.get("gate") if isinstance(body, dict) else None
+        approved = body.get("approved") if isinstance(body, dict) else None
+        if not isinstance(gate, str) or not gate or not isinstance(approved, bool):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": GATE_REQUIRED, "message": "gate and approved are required"},
+            )
+        accepted = runtime.gates.decide(task_id, gate, session.subject, approved)
+        if not accepted:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": GATE_REQUIRED, "message": "no pending gate for this subject"},
+            )
+        return {"ok": True}
 
     # ---- AG-UI 1.0 runtime ----
     app.include_router(create_agui_router(app.state.agui))

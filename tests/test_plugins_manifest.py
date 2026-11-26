@@ -43,7 +43,7 @@ def test_valid_manifest():
 
 def test_manifest_defaults():
     manifest = PluginManifest(id="x", version="1")
-    assert manifest.required_scopes == ("mcp:read",)
+    assert manifest.required_scopes == ("openid", "mcp:read")
     assert manifest.a2ui.surfaces == ("main",)
     assert manifest.gates == REQUIRED_GATES
 

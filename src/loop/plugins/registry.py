@@ -29,6 +29,11 @@ class RegisteredPlugin:
     def id(self) -> str:
         return self.manifest.id
 
+    @property
+    def active(self) -> bool:
+        """Unloaded plugins must disappear from capability discovery immediately."""
+        return self.lifecycle.state != "unloaded"
+
     def skills(self) -> tuple[PluginSkillAlias, ...]:
         return tuple(
             PluginSkillAlias(skill.id, skill.required_scope, self.id)
@@ -93,6 +98,8 @@ class PluginRegistry:
         existing = {s.id for s in card.skills}
         extra: list[AgentSkill] = []
         for plugin in self._plugins.values():
+            if not plugin.active:
+                continue
             for skill in plugin.manifest.skills:
                 if skill.id in existing:
                     raise LoopError(PLUGIN_NOT_FOUND, f"plugin skill {skill.id} shadows a declared skill")

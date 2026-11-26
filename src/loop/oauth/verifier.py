@@ -22,6 +22,7 @@ from jwt import PyJWK
 from ..errors import (
     BAD_SIGNATURE,
     NO_TOKEN,
+    NONCE_MISMATCH,
     SCOPE_DENIED,
     TOKEN_EXPIRED,
     TOKEN_REVOKED,
@@ -192,6 +193,53 @@ class TokenVerifier:
             raise LoopError(TOKEN_REVOKED, "Access token has been revoked", 401)
 
         return TokenClaims(subject=str(payload.get("sub", "")), scopes=scopes, raw=payload)
+
+    async def verify_id_token(
+        self, id_token: str | None, expected_nonce: str | None
+    ) -> Mapping[str, Any]:
+        """Bind the OIDC authentication result to the locally staged nonce."""
+        if not id_token or not expected_nonce:
+            raise LoopError(NONCE_MISMATCH, "OIDC ID token or nonce is missing", 401)
+
+        try:
+            header = jwt.get_unverified_header(id_token)
+        except jwt.InvalidTokenError as exc:
+            raise LoopError(BAD_SIGNATURE, "ID token header is not parseable", 401) from exc
+        alg = header.get("alg")
+        kid = header.get("kid")
+        if alg not in ALLOWED_ALGORITHMS:
+            raise LoopError(BAD_SIGNATURE, f"Unsupported signing algorithm: {alg}", 401)
+
+        keys = await self._get_keys()
+        key = self._select_key(keys, kid)
+        if key is None:
+            keys = await self._get_keys(force=True)
+            key = self._select_key(keys, kid)
+        if key is None:
+            raise LoopError(BAD_SIGNATURE, "No signing public key matches the ID token kid", 401)
+
+        try:
+            payload = jwt.decode(
+                id_token,
+                key,
+                algorithms=[alg],
+                issuer=self.issuer,
+                leeway=self._leeway,
+                options={"verify_aud": False, "require": ["exp", "iat", "iss", "nonce"]},
+            )
+        except jwt.ExpiredSignatureError as exc:
+            raise LoopError(TOKEN_EXPIRED, "ID token has expired", 401) from exc
+        except jwt.InvalidIssuerError as exc:
+            raise LoopError(WRONG_ISSUER, "ID token issuer does not match", 401) from exc
+        except jwt.InvalidSignatureError as exc:
+            raise LoopError(BAD_SIGNATURE, "ID token signature is invalid", 401) from exc
+        except jwt.InvalidTokenError as exc:
+            raise LoopError(BAD_SIGNATURE, f"ID token verification failed: {exc.__class__.__name__}", 401) from exc
+
+        self._check_audience(payload)
+        if payload.get("nonce") != expected_nonce:
+            raise LoopError(NONCE_MISMATCH, "ID token nonce does not match the authorization request", 401)
+        return payload
 
     def _check_audience(self, payload: Mapping[str, Any]) -> None:
         azp = payload.get("azp")

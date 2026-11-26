@@ -43,9 +43,9 @@ loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」�
 - 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）、`psycopg[binary]`（可选 PG 后端）；官方 AG-UI/A2UI 仍为硬依赖。
 - 新增端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
-- 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`SET LOCAL app.subject`）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。
+- 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`set_config('app.subject', %s, true)` + `FORCE ROW LEVEL SECURITY` + `(subject,id)` 复合主键）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。
 - 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
-- 验收：467 用例全绿，语句与分支覆盖率均为 100%（4051 语句 / 952 分支，0 缺失）。
+- 验收：496 用例全绿，语句与分支覆盖率均为 100%（4358 语句 / 1040 分支，0 缺失）。
 
 ## 分层与目录
 
@@ -55,6 +55,7 @@ src/loop/
   audit.py      结构化审计（JSONL + 800 条环形缓冲，主体只出哈希前缀）
   errors.py     错误码常量与 LoopError
   session.py    会话 / PKCE 暂存（TTL 600s，内存）
+  gates.py      人工闸口决策存储（按 run id + subject 绑定，超时 fail-closed）
   runtime.py    四层装配、layer_health()、白名单与隧道令牌、存储后端装配
   contracts/    storage.py（SPI + 内存实现）、backends.py（工厂）、postgres.py（RLS）、agentmem.py（HTTP）
   agui/         AG-UI 1.0 runtime、事件适配器与 HTTP/SSE 绑定
@@ -62,11 +63,14 @@ src/loop/
   oauth/        pkce.py  client.py  verifier.py  dev_provider.py
   tailcat/      binary.py  address.py  tunnel.py
   a2a/          cards.py  orchestrator.py  specialist.py
-  a2ui/         catalog.py  schema.py  generator.py
+  a2ui/         catalog.py  schema.py  security.py  generator.py  mcp_catalog.py
+                official_mcp_catalog.py  mcp_catalog.json
   mcp/          guard.py  server.py
+  plugins/      manifest.py  registry.py  lifecycle.py
+  harness/      engine.py  improvements.py  api.py  base/（种子配置）
 migrations/     001_storage.sql、002_indexes.sql（幂等表结构与索引，RLS 策略）
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          46 个测试文件 / 467 用例，语句与分支覆盖率 100%。核心：test_app_routes /
+tests/          56 个测试文件 / 496 用例，语句与分支覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors /
@@ -86,6 +90,12 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 `a2a` 只通过 AgentCard 声明委派，不绕过 `mcp.guard` 直接摸资源；
 组件层只依赖 `contracts.storage` 的 Protocol，不绑定具体后端；后端 `postgres`/`agentmem`
 只在 `runtime` 一处装配，RLS 只做行隔离、不替代双门。
+
+自我优化子系统（`harness/`）：`engine.py` 负责 k 路候选、三闸口与采纳；
+`improvements.py` 只接受结构化补丁，禁止改写三闸口 required/enabled；
+`api.py` 暴露只读状态/经验与离线优化端点。`auto_approve` 默认 `False`，
+低置信度或降级产出必须显式审批才能定稿；`harness/base/` 为种子，
+`harness/versions/`、`harness/library/` 是运行期状态且不入库。
 
 ## 硬性约定
 
@@ -137,7 +147,7 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 - 推镜像前必须先 amd64 落地冒烟：`/healthz` 有响应且首页是控制台；
   冒烟失败时 registry 里不得出现任何 tag。
 - CI 全部 job 只读、不接触 secret；发布只用 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`、
-  `QUAY_USERNAME` / `QUAY_TOKEN` 与内置 `GITHUB_TOKEN`（GHCR 需 `packages: write`）。
+  `QUAY_USERNAME` / `QUAY_TOKEN`，GHCR 用长期 PAT `ARIACOMPUTE_TOKEN`（需 `packages: write`）。
 
 ### 前端约定（web guidance）
 - 前端权威指南是 `docs/web-guidance.md`，内容来自
@@ -178,7 +188,7 @@ make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：29 项断言（双门负例 + 平台 API + 审计脱敏）；大屏可达时追加 smoke；无浏览器 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
-make test          # pytest，期望 467 passed，语句与分支覆盖率 100%
+make test          # pytest，期望 496 passed，语句与分支覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
@@ -214,7 +224,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 467 passed，语句与分支覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
+| 单元 + 集成 | `make test` | 496 passed，语句与分支覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
@@ -223,9 +233,11 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 自动截图 | `make screenshots` | 在 `screenshots/en/` 与 `screenshots/zh/` 各生成 8 张 PNG（未授权 → 失权全链路）；无浏览器 SKIP，`LOOP_SHOT_LANGS` 可收窄输出目录 |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
-CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend`（pytest）、
-`web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`policy`
-（凭据/本地状态不入库、`web/src` 零代码执行、A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
+CI（`.github/workflows/ci.yml`）七个并行 job：`lint`（ruff）、`backend`（pytest）、
+`web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`ops-screen`
+（独立大屏 typecheck + build）、`e2e`（浏览器流，缺浏览器按策略 SKIP/STRICT 失败）、
+`impeccable`（源码扫描）、`policy`（凭据/本地状态不入库、`web/src` 零代码执行、
+A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
 与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-namespace>/loop`，
 由登录名去掉 `+<robot>` 后缀、去空白、转小写得到）与 GHCR
@@ -234,8 +246,9 @@ CI（`.github/workflows/ci.yml`）四个并行 job：`lint`（ruff）、`backend
 ## 改动守则
 
 - 安全断言失败时只能修实现，**禁止**放宽双门、scope 或 A2UI 校验。
-- 新增组件 / 属性必须同时改 `a2ui/catalog.py` 与 `web/src/a2ui/transport.ts`，
-  并补 `tests/test_a2ui_schema.py`。
+- 新增组件 / 属性必须同时改 `src/loop/a2ui/catalog.py`、`web/src/a2ui/catalog.tsx`
+  与内置官方 catalog（如涉及 MCP catalog），并补 `tests/test_a2ui_catalog.py` /
+  `tests/test_a2ui_generator.py`。
 - 改 `web/` 前后各跑一次 `mwg:scan` 与 `make impeccable`（源码扫描应为 `[]`）；改完必须 `make build` 与 `make test`。
 - 不新增运行期依赖而不更新 `uv.lock` / `package-lock.json`；
   CI 使用 `--frozen` / `npm ci`，锁文件是唯一事实来源。

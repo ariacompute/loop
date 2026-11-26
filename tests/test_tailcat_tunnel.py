@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-from loop.errors import TAILCAT_MISSING, LoopError
+from loop.errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
 from loop.tailcat import TailcatTunnel, TunnelSpec, build_forward_command, port_open
 
 
@@ -106,17 +106,30 @@ def test_health_insecure_server_none() -> None:
 
 
 def test_lifecycle_success(monkeypatch) -> None:
-    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", lambda *a, **k: FakeProc(returncode=None))
+    captured: dict[str, object] = {}
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        captured["env"] = kwargs["env"]
+        return FakeProc(returncode=None)
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", fake_popen)
     checker_calls = {"n": 0}
 
     def checker(host, port, timeout):
         checker_calls["n"] += 1
         return checker_calls["n"] > 1  # fail once, then ready -> exercise sleep path
 
-    spec = TunnelSpec(address="tcX", local_port=1234)
-    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=checker)
+    spec = TunnelSpec(
+        address="tcX", local_port=1234, allowed_peers=("peer-a", "peer-b"), psk_env="LOOP_TEST_PSK"
+    )
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk", checker=checker)
     endpoint = tunnel.start()
     assert endpoint == "127.0.0.1:1234"
+    assert captured["command"][-4:] == ["--allow", "peer-a", "--allow", "peer-b"]
+    child_env = captured["env"]
+    assert child_env["LOOP_TEST_PSK"] == "test-psk"
+    assert set(child_env) <= {"PATH", "HOME", "LANG", "LC_ALL", "LOOP_TEST_PSK"}
     assert tunnel.mode == "tailcat"
     assert tunnel.health() is True
     status = tunnel.status()
@@ -130,7 +143,7 @@ def test_lifecycle_early_exit(monkeypatch) -> None:
     monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", lambda *a, **k: FakeProc(returncode=1))
     monkeypatch.setattr("loop.tailcat.tunnel.tempfile.TemporaryFile", lambda *a, **k: FakeFile(b"early failure"))
     spec = TunnelSpec(address="tcX", local_port=1234)
-    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=lambda *a: False)
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk", checker=lambda *a: False)
     with pytest.raises(LoopError) as cap:
         tunnel.start()
     assert cap.value.code == TAILCAT_MISSING
@@ -142,10 +155,30 @@ def test_lifecycle_wait_timeout_kills(monkeypatch) -> None:
         "loop.tailcat.tunnel.subprocess.Popen", lambda *a, **k: FakeProc(returncode=None, wait_raises=True)
     )
     spec = TunnelSpec(address="tcX", local_port=1234)
-    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=lambda *a: True)
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk", checker=lambda *a: True)
     tunnel.start()
     tunnel.close()  # wait raises -> kill path
     assert tunnel.mode == "closed"
+
+
+def test_tailcat_requires_psk_and_safe_peer_keys(monkeypatch) -> None:
+    monkeypatch.delenv("LOOP_TAILCAT_PSK", raising=False)
+    spec = TunnelSpec(address="tcX", local_port=1234)
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=lambda *a: True)
+    with pytest.raises(LoopError) as cap:
+        tunnel.start()
+    assert cap.value.code == CONFIG_INVALID
+
+    unsafe = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("--inject",), psk_env="BAD-ENV")
+    with pytest.raises(LoopError) as cap:
+        build_forward_command("/bin/tailcat", unsafe)
+    assert cap.value.code == CONFIG_INVALID
+
+    bad_env = TunnelSpec(address="tcX", local_port=1234, psk_env="BAD-ENV")
+    tunnel = TailcatTunnel(bad_env, binary_path="/bin/tailcat", checker=lambda *a: True)
+    with pytest.raises(LoopError) as cap:
+        tunnel.start()
+    assert cap.value.code == CONFIG_INVALID
 
 
 def test_stderr_tail() -> None:
@@ -209,7 +242,7 @@ def test_wait_ready_timeout(monkeypatch) -> None:
 
     monkeypatch.setattr("loop.tailcat.tunnel.time.time", fake_time)
     spec = TunnelSpec(address="tcX", local_port=1234)
-    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk")
     tunnel._checker = lambda *a: False
     with pytest.raises(LoopError) as captured:
         tunnel._wait_ready(timeout=8.0)
@@ -218,7 +251,7 @@ def test_wait_ready_timeout(monkeypatch) -> None:
 
 def test_health_tailcat_process_exited() -> None:
     spec = TunnelSpec(address="tcX", local_port=1234)
-    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk")
     tunnel._mode = "tailcat"
     tunnel._process = FakeProc(returncode=1)
     tunnel._checker = lambda *a: True

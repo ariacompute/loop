@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from loop.a2ui import BASIC_CATALOG_ID, validate_messages
-from loop.a2ui.security import _walk
+from loop.a2ui.security import _walk, create_message_processor
 from loop.errors import LoopError
 
 
@@ -24,6 +24,21 @@ def _expression_surface(text: object) -> list[dict]:
             },
         }
     ]
+
+
+def test_strict_validation_rejects_orphan_component() -> None:
+    from loop.a2ui.generator import thinking
+
+    orphan = {
+        "version": "1.0",
+        "updateComponents": {
+            "surfaceId": "main",
+            "components": [{"component": "Text", "id": "orphan", "text": "hidden"}],
+        },
+    }
+    with pytest.raises(LoopError) as cap:
+        validate_messages(thinking("x") + [orphan], create_message_processor())
+    assert "A2UI" in cap.value.message
 
 
 def test_official_expression_is_accepted() -> None:

@@ -34,7 +34,13 @@ def basic_catalog() -> BasicCatalog:
     return BasicCatalog(PROTOCOL_VERSION)
 
 
-ALLOWED_COMPONENTS: Final[tuple[str, ...]] = tuple(sorted(basic_catalog().components.keys()))
+def _allowed_components() -> tuple[str, ...]:
+    from .official_mcp_catalog import mcp_catalog
+
+    return tuple(sorted({*basic_catalog().components.keys(), *mcp_catalog().components.keys()}))
+
+
+ALLOWED_COMPONENTS: Final[tuple[str, ...]] = _allowed_components()
 
 
 def describe() -> dict[str, object]:
@@ -45,6 +51,9 @@ def describe() -> dict[str, object]:
         "catalogId": catalog.catalog_id,
         "mcpCatalogId": MCP_CATALOG_ID,
         "components": sorted(catalog.components.keys()),
+        "mcpComponents": sorted(
+            key for key in ALLOWED_COMPONENTS if key not in catalog.components
+        ),
         "functions": sorted(catalog.functions.keys()),
         "limits": {
             "payloadBytes": MAX_PAYLOAD_BYTES,

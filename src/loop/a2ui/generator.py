@@ -12,7 +12,6 @@ from a2ui.builder.v1_0 import (
     Column,
     DataBinding,
     Divider,
-    DynamicChildList,
     FunctionCall,
     List,
     TabItem,
@@ -29,6 +28,23 @@ INSIGHT_SURFACE = "insights"
 
 def _components(root: Any) -> list[dict[str, Any]]:
     return list(flatten_component_tree(root))
+
+
+def _bound_list(
+    list_id: str, data_path: str, key: str, length: int
+) -> Any:
+    """Static list of bound Texts; every node stays reachable under strict validation."""
+    return List(
+        id=list_id,
+        children=[
+            Text(
+                id=f"{list_id}_item_{index}",
+                text=DataBinding(path=f"{data_path}/{index}/{key}"),
+                variant="body",
+            )
+            for index in range(length)
+        ],
+    )
 
 
 def _create_surface(
@@ -124,12 +140,20 @@ def result(
                     ),
                     variant="body",
                 ),
-                List(
-                    id="metrics_list",
-                    children=DynamicChildList(
-                        path="/metrics/lines", template=Text(text=DataBinding(path="line"))
+                Text(
+                    id="flow_intent",
+                    text=FunctionCall(
+                        call="formatString", args={"value": DataBinding(path="/workflow/intent")}
                     ),
+                    variant="body",
                 ),
+                TextField(
+                    id="intent_input",
+                    label="Append instruction",
+                    placeholder="e.g. collect metrics again",
+                    value=DataBinding(path="/workflow/intent"),
+                ),
+                _bound_list("metrics_list", "/metrics/lines", "line", len(lines)),
                 Tabs(
                     id="metrics_tabs",
                     tabs=[
@@ -183,7 +207,20 @@ def denied(reason_code: str, message: str) -> list[dict[str, Any]]:
                     id="flow_status",
                     text=f"Request denied ({reason_code}): {message}",
                     variant="body",
-                )
+                ),
+                Text(
+                    id="flow_intent",
+                    text=FunctionCall(
+                        call="formatString", args={"value": DataBinding(path="/workflow/intent")}
+                    ),
+                    variant="body",
+                ),
+                TextField(
+                    id="intent_input",
+                    label="Append instruction",
+                    placeholder="e.g. collect metrics again",
+                    value=DataBinding(path="/workflow/intent"),
+                ),
             ]
         ),
     )
@@ -253,17 +290,17 @@ def four_element(answer: Any) -> list[dict[str, Any]]:
                     variant="caption",
                 ),
                 Divider(id="fe_divider"),
-                List(
-                    id="fe_reasoning_list",
-                    children=DynamicChildList(
-                        path="/answer/reasoning_chain", template=Text(text=DataBinding(path="claim"))
-                    ),
+                _bound_list(
+                    "fe_reasoning_list",
+                    "/answer/reasoning_chain",
+                    "claim",
+                    len(data.get("reasoning_chain") or []),
                 ),
-                List(
-                    id="fe_evidence_list",
-                    children=DynamicChildList(
-                        path="/answer/evidence", template=Text(text=DataBinding(path="ref"))
-                    ),
+                _bound_list(
+                    "fe_evidence_list",
+                    "/answer/evidence",
+                    "ref",
+                    len(data.get("evidence") or []),
                 ),
             ]
         ),

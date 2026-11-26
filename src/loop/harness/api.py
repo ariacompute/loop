@@ -37,7 +37,7 @@ def _task_from(body: Any) -> Task:
 
 
 def _request_from(body: dict[str, Any]) -> OptimizationRequest:
-    settings_hint = body.get("auto_approve", True)
+    settings_hint = body.get("auto_approve", False)
     if not isinstance(settings_hint, bool):
         raise LoopError(HARNESS_INVALID, "auto_approve must be a boolean")
     return OptimizationRequest(

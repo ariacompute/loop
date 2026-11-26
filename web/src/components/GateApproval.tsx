@@ -32,7 +32,10 @@ export function GateApproval({ gate, onApprove }: Props) {
       id="gate-approval"
       aria-labelledby={titleId}
       onClose={() => {
-        onApprove(false);
+        const dialog = dialogRef.current;
+        const choice = dialog?.returnValue ?? "";
+        if (dialog) dialog.returnValue = "";
+        onApprove(choice === "approve");
       }}
     >
       <div className="glass rounded-xl p-5 max-w-md">
@@ -43,14 +46,10 @@ export function GateApproval({ gate, onApprove }: Props) {
           此闸口由平台强制，低置信度或降级产出不可跳过。请人工确认后继续。
         </p>
         <form method="dialog" className="flex gap-2 justify-end mt-4">
-          <button value="cancel" className="btn-ghost" onClick={() => onApprove(false)}>
+          <button value="cancel" className="btn-ghost" autoFocus>
             拒绝
           </button>
-          <button
-            value="approve"
-            className="btn-primary"
-            onClick={() => onApprove(true)}
-          >
+          <button value="approve" className="btn-primary">
             确认通过
           </button>
         </form>

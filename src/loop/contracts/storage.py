@@ -7,9 +7,10 @@ these interfaces, never on a concrete backend.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Iterator, Protocol, runtime_checkable
 
 from ..errors import GRAPH_INVALID, KNOWLEDGE_INVALID, LoopError
 
@@ -18,8 +19,19 @@ BACKEND_POSTGRES = "postgres"
 BACKEND_AGENTMEM = "agentmem"
 STORAGE_BACKENDS = (BACKEND_MEMORY, BACKEND_POSTGRES, BACKEND_AGENTMEM)
 
-# Request-scoped OAuth subject used by RLS; empty means use the backend default.
+# Request-scoped OAuth subject used by RLS; empty means use the explicit service subject.
 current_subject: ContextVar[str] = ContextVar("loop_current_subject", default="")
+SERVICE_SUBJECT = "loop-service"
+
+
+@contextmanager
+def request_subject(subject: str) -> Iterator[None]:
+    """Bind one request's OAuth subject for every storage call in that request."""
+    token = current_subject.set(subject)
+    try:
+        yield
+    finally:
+        current_subject.reset(token)
 
 
 @dataclass(frozen=True)

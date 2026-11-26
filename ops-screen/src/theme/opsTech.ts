@@ -14,6 +14,7 @@ export const palette = {
 } as const;
 
 export interface Situation {
+  source: "api" | "demo";
   racks: number;
   gpus: number;
   compute: number;
@@ -23,6 +24,7 @@ export interface Situation {
 }
 
 export const DEMO_SITUATION: Situation = {
+  source: "demo",
   racks: 24,
   gpus: 192,
   compute: 86,

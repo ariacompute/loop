@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ShieldAlert } from "lucide-react";
-import { AuditRecord, fetchAuditTail, logout, removePeer, revokeToken } from "./api/client";
+import { AuditRecord, fetchAuditTail, logout, removePeer, revokeToken, submitGateDecision } from "./api/client";
 import { useStatus } from "./hooks/useStatus";
 import { useStream } from "./a2ui/useStream";
 import { TopBar, ConsoleTab } from "./components/TopBar";
@@ -120,6 +120,17 @@ export default function App() {
     [authenticated, send]
   );
 
+  const handleGateDecision = useCallback(
+    (approved: boolean) => {
+      const decision = gate;
+      if (!decision) return;
+      submitGateDecision(decision.task_id, decision.gate, approved)
+        .then(() => clearGate())
+        .catch(() => setNotice({ tone: "fail", text: "闸口审批回写失败；请重新确认。" }));
+    },
+    [gate, clearGate]
+  );
+
   const handleRevoke = useCallback(() => {
     setBusy(true);
     revokeToken()
@@ -230,7 +241,7 @@ export default function App() {
         }}
       />
 
-      <GateApproval gate={gate} onApprove={clearGate} />
+      <GateApproval gate={gate} onApprove={handleGateDecision} />
       <Toast notice={notice} />
     </div>
   );

@@ -17,7 +17,7 @@ from typing import Mapping
 
 from .errors import CONFIG_INVALID, LoopError
 
-DEFAULT_SCOPES = ("mcp:read",)
+DEFAULT_SCOPES = ("openid", "mcp:read")
 RESOURCE_SCOPE = "mcp:read"
 WRITE_SCOPE = "mcp:write"
 
@@ -133,7 +133,7 @@ class Settings:
     harness_max_metric_drop: float = 0.05
     harness_max_chars: int = 50_000
     harness_max_concurrency: int = 4
-    harness_auto_approve: bool = True
+    harness_auto_approve: bool = False
     harness_llm_provider: str = "mock"
     harness_llm_base_url: str = ""
     harness_llm_model: str = ""
@@ -231,7 +231,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         harness_max_metric_drop=_get_float(env, "LOOP_HARNESS_MAX_METRIC_DROP", 0.05),
         harness_max_chars=_get_int(env, "LOOP_HARNESS_MAX_CHARS", 50_000),
         harness_max_concurrency=_get_int(env, "LOOP_HARNESS_MAX_CONCURRENCY", 4),
-        harness_auto_approve=_get_bool(env, "LOOP_HARNESS_AUTO_APPROVE", True),
+        harness_auto_approve=_get_bool(env, "LOOP_HARNESS_AUTO_APPROVE", False),
         harness_llm_provider=env.get("LOOP_HARNESS_LLM_PROVIDER", "mock").strip().lower(),
         harness_llm_base_url=env.get("LOOP_HARNESS_LLM_BASE_URL", ""),
         harness_llm_model=env.get("LOOP_HARNESS_LLM_MODEL", ""),

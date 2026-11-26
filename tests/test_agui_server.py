@@ -23,7 +23,7 @@ def test_agui_run_requires_session(runtime) -> None:
 
 
 def test_agui_run_streams_official_events(runtime, monkeypatch) -> None:
-    async def fake_handle(*, intent, token, peer_key, events):
+    async def fake_handle(*, intent, token, peer_key, events, **kwargs):
         await events.step_started("stub")
         await events.a2ui([{"version": "1.0", "deleteSurface": {"surfaceId": "x"}}])
         return {"ok": True}

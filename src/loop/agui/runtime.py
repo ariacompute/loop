@@ -36,13 +36,21 @@ def _input_intent(input: RunAgentInput) -> str:
     forwarded = input.forwarded_props or {}
     if isinstance(forwarded, dict):
         explicit = forwarded.get("intent")
-        if isinstance(explicit, str) and explicit.strip():
+        if (
+            isinstance(explicit, str)
+            and explicit.strip()
+            and explicit.strip().lower() != "ui action"
+        ):
             return explicit.strip()
         action = forwarded.get("action")
         if isinstance(action, str) and action.strip():
             mapping = {"loop:refresh": "Re-collect one resource metric"}
             value = forwarded.get("value")
-            if isinstance(value, str) and value.strip():
+            if (
+                isinstance(value, str)
+                and value.strip()
+                and value.strip().lower() != "ui action"
+            ):
                 return value.strip()
             return mapping.get(action, action)
     for message in reversed(input.messages or []):
@@ -67,9 +75,10 @@ class AguiRuntime:
         async def emit(event: Any) -> None:
             await queue.put(self.encoder.encode(event))
 
+        task_id = input.run_id or uuid.uuid4().hex
         adapter = AguiEventAdapter(
             thread_id=input.thread_id or uuid.uuid4().hex,
-            run_id=input.run_id or uuid.uuid4().hex,
+            run_id=task_id,
             emit=emit,
         )
         last_audit = 0
@@ -96,6 +105,8 @@ class AguiRuntime:
                     token=session.access_token,
                     peer_key=self.runtime.settings.agent_peer_key,
                     events=adapter,
+                    task_id=task_id,
+                    subject=session.subject,
                 )
                 ok = bool(result.get("ok"))
                 reason_code = str(result.get("reason_code", "OK"))

@@ -114,9 +114,24 @@ def test_intent_from_forwarded_props() -> None:
     )
     assert _input_intent(input) == "collect again"
 
+    placeholder = RunAgentInput(
+        thread_id="t",
+        run_id="r",
+        messages=[],
+        forwarded_props={"action": "loop:refresh", "value": "UI action"},
+    )
+    assert _input_intent(placeholder) == "Re-collect one resource metric"
+    placeholder_intent = RunAgentInput(
+        thread_id="t",
+        run_id="r",
+        messages=[],
+        forwarded_props={"intent": "UI action", "action": "loop:refresh"},
+    )
+    assert _input_intent(placeholder_intent) == "Re-collect one resource metric"
+
 
 async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
-    async def fake_handle(*, intent, token, peer_key, events):
+    async def fake_handle(*, intent, token, peer_key, events, **kwargs):
         runtime.audit.record(
             layer="a2a",
             action="stub",
@@ -147,7 +162,7 @@ async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     assert names.index(AUDIT_EVENT) < names.index(DONE_EVENT)
     assert events[-1]["type"] == "RUN_FINISHED"
 
-    async def failing_handle(*, intent, token, peer_key, events):
+    async def failing_handle(*, intent, token, peer_key, events, **kwargs):
         runtime.audit.record(
             layer="a2a",
             action="stub",
@@ -215,10 +230,36 @@ def test_intent_ignores_unusable_forwarded_props_and_messages() -> None:
     assert _input_intent(input) == "Collect one resource metric"
 
 
+async def test_runtime_cancels_worker_on_stream_close(runtime, monkeypatch) -> None:
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def hanging_handle(*, intent, token, peer_key, events, **kwargs):
+        started.set()
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", hanging_handle)
+    agui = AguiRuntime(runtime)
+    input = RunAgentInput(
+        thread_id="t", run_id="r", messages=[], forwarded_props={"intent": "Collect metrics"}
+    )
+    session = SessionState(session_id="s", access_token="token")
+    stream = agui.stream(input, session)
+    await anext(stream)
+    await asyncio.wait_for(started.wait(), timeout=1)
+    await stream.aclose()
+    await asyncio.sleep(0)
+    assert cancelled.is_set()
+
+
 async def test_runtime_sets_request_subject_for_rls(runtime, monkeypatch) -> None:
     seen = {}
 
-    async def fake_handle(*, intent, token, peer_key, events):
+    async def fake_handle(*, intent, token, peer_key, events, **kwargs):
         seen["subject"] = current_subject.get()
         return {"ok": True, "reason_code": "OK"}
 
@@ -232,7 +273,7 @@ async def test_runtime_sets_request_subject_for_rls(runtime, monkeypatch) -> Non
 
 
 async def test_runtime_streams_denied_path(runtime, monkeypatch) -> None:
-    async def denied_handle(*, intent, token, peer_key, events):  # type: ignore[no-untyped-def]
+    async def denied_handle(*, intent, token, peer_key, events, **kwargs):  # type: ignore[no-untyped-def]
         return {"ok": False, "reason_code": "SCOPE_DENIED"}
 
     monkeypatch.setattr(runtime.orchestrator, "handle", denied_handle)

@@ -111,6 +111,9 @@ def test_probe_version_mismatch_and_match(monkeypatch) -> None:
     assert mismatch.matches is False
     assert "does not match" in mismatch.message
 
+    monkeypatch.setattr(binary, "read_version", lambda p, **k: "v2 tailcat 1.0")
+    assert binary.probe(_settings()).matches is False
+
     monkeypatch.setattr(binary, "read_version", lambda p, **k: "tailcat 1.0")
     ok = binary.probe(_settings())
     assert ok.matches is True

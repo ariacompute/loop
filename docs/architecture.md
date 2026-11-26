@@ -53,7 +53,7 @@ flowchart TB
 | API | `src/loop/app.py` | 授权回调、AG-UI run、MCP catalog 代理、独立 MCP 服务 |
 | 存储 SPI | `src/loop/contracts/storage.py` | Knowledge/Graph/Event/Notify Protocol + 内存实现 + `StorageBundle` |
 | 后端工厂 | `src/loop/contracts/backends.py` | `build_storage` 单一切换点，装配 memory/postgres/agentmem |
-| PostgreSQL/RLS | `src/loop/contracts/postgres.py` | 短事务 `SET LOCAL app.subject`、CRUD、图/事件/通知、错误红化 |
+| PostgreSQL/RLS | `src/loop/contracts/postgres.py` | 短事务 `SELECT set_config('app.subject', %s, true)`、CRUD、图/事件/通知、错误红化 |
 | agentmem | `src/loop/contracts/agentmem.py` | HTTP `/v1` 客户端、独立 Bearer、图 RAG 投影 |
 | 迁移 | `migrations/*.sql` | 幂等表结构与索引，RLS 策略 |
 
@@ -115,7 +115,7 @@ flowchart TB
 | `contracts/answer.py` | 四要素 `AIAnswerEnvelope`，低置信度强制闸口、降级禁止定稿 | 严格 schema，所有层只读 |
 | `contracts/storage.py` | Knowledge/Graph/Event/Notify SPI + 内存实现 + `StorageBundle` | 替换后端不改插件 |
 | `contracts/backends.py` | `build_storage` 工厂：memory/postgres/agentmem 三选一 | 未知值或缺凭据启动即失败 |
-| `contracts/postgres.py` | PostgreSQL/RLS 后端：`SET LOCAL app.subject`、CRUD、图/事件/通知 | 短事务；错误红化 `PG_UNAVAILABLE` |
+| `contracts/postgres.py` | PostgreSQL/RLS 后端：`SELECT set_config('app.subject', %s, true)`、CRUD、图/事件/通知 | 短事务；错误红化 `PG_UNAVAILABLE` |
 | `contracts/agentmem.py` | HTTP `/v1` 客户端 + Knowledge/Graph facade | 独立 Bearer；错误红化 `AGENTMEM_UNAVAILABLE` |
 | `components/workflow.py` | 任务状态机 + 三闸口 HITL（派单前/报告前/入库前，不可跳过） | 闸口只经状态机 |
 | `components/{ledger,report,inspection,knowledge,graph,rag,notify,envelope}.py` | 通用流程/数据骨架 | 领域语义由插件注入 |
@@ -125,7 +125,7 @@ flowchart TB
 ### 存储后端数据流
 
 - `runtime` 按 `LOOP_STORAGE_BACKEND` 调 `build_storage(settings, subject)` 装配 `StorageBundle`；
-  AG-UI 请求期把 OAuth `sub` 注入 `current_subject`，事务内参数化 `SET LOCAL app.subject` 做 RLS 行过滤。
+  AG-UI 请求期把 OAuth `sub` 注入 `current_subject`，事务内参数化 `SELECT set_config('app.subject', %s, true)` 做 RLS 行过滤。
 - `postgres` 表结构与 RLS 策略在 `migrations/*.sql`（幂等，启动迁移）；只存哈希前缀与元数据，
   不写令牌/PSK/公钥明文。
 - `agentmem` 用独立 Bearer 调 `POST /v1/knowledge`、`GET /v1/knowledge`、`POST /v1/query`；
@@ -135,6 +135,13 @@ flowchart TB
 平台数据流增补：用户意图 → 编排器读**插件合并后的 Card** → 命中 plugin skill → `plugin_dispatch` 产出四要素
 → AG-UI `CUSTOM(loop:envelope)` + `CUSTOM(loop:a2ui)` 官方事件下发 → 工作台 `FourElementCard` 渲染 /
 `ops-screen` 彩色大屏订阅态势；闸口节点发 `CUSTOM(loop:gate)` 由 `GateApproval`（原生 `<dialog>`）确认。
+
+三闸口在 `a2a/orchestrator.py` 的派单前/入库前/报告前三处调用 `Workflow.evaluate_gate`，
+审计落 `gate:before_*`。低置信度或降级信封触发 `loop:gate`（携带 `task_id`），
+浏览器通过 `POST /api/gates/{task_id}/decision` 回写显式决定；
+`src/loop/gates.py` 按 run id + OAuth `sub` 绑定决定，超时/无决定一律 `GATE_REQUIRED`，
+禁止定稿或提前发 `loop:envelope`。HTTP 入口中间件绑定 `request_subject`，
+使 RLS 在所有存储调用上看到同一请求主体。
 插件访问资源仍只经 `Guard.verify_request` 唯一双门（见 `docs/security.md`）。
 
 ## 7. 外部系统集成（adapter）

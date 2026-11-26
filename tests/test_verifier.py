@@ -27,6 +27,72 @@ async def test_valid_token(runtime) -> None:
     assert claims.raw["jti"] == issued["jti"]
 
 
+def _id_token(runtime, nonce="n1", *, secret=None, kid=None, alg="HS256", **claims_override):
+    dev = runtime.dev_provider
+    now = int(time.time())
+    claims = {
+        "iss": dev.issuer,
+        "aud": dev.audience,
+        "azp": dev.audience,
+        "sub": "alice",
+        "iat": now,
+        "exp": now + 300,
+        "nonce": nonce,
+    }
+    claims.update(claims_override)
+    return jwt.encode(
+        claims,
+        secret or dev.secret,
+        algorithm=alg,
+        headers={"kid": kid or dev.kid},
+    )
+
+
+async def test_id_token_nonce_binding(runtime) -> None:
+    token = _id_token(runtime)
+    payload = await runtime.verifier.verify_id_token(token, "n1")
+    assert payload["nonce"] == "n1"
+
+
+async def test_id_token_failures(runtime) -> None:
+    token = _id_token(runtime)
+    await _expect_code(runtime.verifier.verify_id_token(None, "n1"), "NONCE_MISMATCH")
+    await _expect_code(runtime.verifier.verify_id_token(token, None), "NONCE_MISMATCH")
+    await _expect_code(runtime.verifier.verify_id_token(_id_token(runtime, "n2"), "n1"), "NONCE_MISMATCH")
+    await _expect_code(runtime.verifier.verify_id_token("not-a-jwt", "n1"), "BAD_SIGNATURE")
+    await _expect_code(runtime.verifier.verify_id_token(_id_token(runtime, alg="HS512"), "n1"), "BAD_SIGNATURE")
+    await _expect_code(runtime.verifier.verify_id_token(_id_token(runtime, kid="unknown"), "n1"), "BAD_SIGNATURE")
+    await _expect_code(runtime.verifier.verify_id_token(_id_token(runtime, exp=1), "n1"), "TOKEN_EXPIRED")
+    await _expect_code(runtime.verifier.verify_id_token(_id_token(runtime, iss="http://evil"), "n1"), "WRONG_ISSUER")
+    await _expect_code(
+        runtime.verifier.verify_id_token(_id_token(runtime, aud=["other"], azp="other"), "n1"),
+        "WRONG_AUDIENCE",
+    )
+    await _expect_code(
+        runtime.verifier.verify_id_token(_id_token(runtime, secret="another-secret"), "n1"),
+        "BAD_SIGNATURE",
+    )
+    dev = runtime.dev_provider
+    now = int(time.time())
+    missing_nonce = jwt.encode(
+        {
+            "iss": dev.issuer,
+            "aud": dev.audience,
+            "azp": dev.audience,
+            "sub": "alice",
+            "iat": now,
+            "exp": now + 300,
+        },
+        dev.secret,
+        algorithm="HS256",
+        headers={"kid": dev.kid},
+    )
+    await _expect_code(
+        runtime.verifier.verify_id_token(missing_nonce, "n1"),
+        "BAD_SIGNATURE",
+    )
+
+
 async def test_missing_token(runtime) -> None:
     await _expect_code(runtime.verifier.verify(None, "mcp:read"), "NO_TOKEN")
 

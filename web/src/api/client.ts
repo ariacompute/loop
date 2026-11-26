@@ -60,6 +60,13 @@ export const removePeer = () =>
 
 export const logout = () => request<{ ok: boolean }>("/api/logout", { method: "POST" });
 
+export const submitGateDecision = (taskId: string, gate: string, approved: boolean) =>
+  request<{ ok: boolean }>(`/api/gates/${encodeURIComponent(taskId)}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gate, approved }),
+  });
+
 export const loginHref = "/login";
 
 export const fetchAuditTail = (limit = 120) =>

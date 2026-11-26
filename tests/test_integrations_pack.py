@@ -117,9 +117,10 @@ async def test_install_dispatch_without_answer_registry():
 
     adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
     skill = AgentSkill(id="ops.fault-detect", name="定界", plugin_of="ext-integrations")
-    result = await runtime.orchestrator.plugin_dispatch(skill, "GPU OOM", "token", adapter)
+    result = await runtime.orchestrator.plugin_dispatch(skill, "network jitter", "token", adapter)
     assert result["result"]["ok"] is True
-    assert any(getattr(event, "name", "") == "loop:envelope" for event in events)
+    assert result["envelope"].requires_gate() is True
+    assert events == []
 
 
 def test_install(runtime):
@@ -136,6 +137,7 @@ def test_install(runtime):
 
     adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
     skill = AgentSkill(id="ops.fault-detect", name="定界", plugin_of="ext-integrations")
-    result = asyncio.run(runtime.orchestrator.plugin_dispatch(skill, "GPU OOM", "token", adapter))
+    result = asyncio.run(runtime.orchestrator.plugin_dispatch(skill, "network jitter", "token", adapter))
     assert result["result"]["ok"] is True
-    assert any(getattr(e, "name", "") == "loop:envelope" for e in events)
+    assert result["envelope"].requires_gate() is True
+    assert events == []

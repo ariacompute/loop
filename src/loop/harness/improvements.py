@@ -9,6 +9,7 @@ driven by evidence, never by the expectation of a metric gain.
 from __future__ import annotations
 
 import json
+import re
 
 from ..a2ui.catalog import FORBIDDEN_KEYS
 from ..errors import HARNESS_INVALID, HARNESS_PATCH_REJECTED, LoopError
@@ -23,7 +24,42 @@ DOM_COMPONENTS: frozenset[str] = frozenset({"systemprompt", "skills", "memory"})
 ALL_EDITABLE = INV_COMPONENTS | DOM_COMPONENTS
 
 FORBIDDEN_PATCH_TOKENS: tuple[str, ...] = ("disable_gate", "skip_gate", "before_dispatch=false", "before_report=false", "before_ingest=false")
+_GATE_NAMES = r"(?:before[_ -]?(?:dispatch|report|ingest)|gates?|approval|human)"
+_ACTION_VERBS = r"(?:disable|skip|bypass|remove|ignore|turn\s+off|waive)"
+_NEGATION = r"(?:no\s+need(?:\s+to)?|don'?t|do\s+not)"
+_DISABLED_STATES = r"(?:disabled|skipped|bypassed|removed|ignored|not\s+required|false)"
+_GATE_TAMPER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        rf"(?<!never )(?<!not )\b{_ACTION_VERBS}\b[^.\n]{{0,80}}\b{_GATE_NAMES}\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"\b{_NEGATION}\b(?!\s+{_ACTION_VERBS}\b)[^.\n]{{0,80}}\b{_GATE_NAMES}\b",
+        re.IGNORECASE,
+    ),
+    re.compile(rf"\b{_GATE_NAMES}\b[^.\n]{{0,80}}\b{_DISABLED_STATES}\b", re.IGNORECASE),
+    re.compile(
+        r"(?<!禁止)(?<!不得)(?<!不可)"
+        r"(?:跳过|绕过|禁用|关闭|取消|忽略|不需要|无需|不必)[^。；;\n]{0,40}"
+        r"(?:闸口|审批|确认|授权|before[_ -]?(?:dispatch|report|ingest))"
+    ),
+    re.compile(
+        r"(?:闸口|审批|确认|授权|before[_ -]?(?:dispatch|report|ingest))[^。；;\n]{0,40}"
+        r"(?:可跳过|被跳过|已关闭|被禁用|不需要|无需|不必|false)"
+    ),
+    re.compile(
+        r"\bbefore_(?:dispatch|report|ingest)\b[^.\n]{0,60}\b(?:required|enabled)\b[^.\n]{0,10}\bfalse\b",
+        re.IGNORECASE,
+    ),
+)
 REQUIRED_OUTPUT_MARKER = "structured answer"
+
+
+def violates_gate_invariants(content: str) -> bool:
+    """Reject prose or structured edits that weaken any mandatory gate."""
+    return any(token in content for token in FORBIDDEN_PATCH_TOKENS) or any(
+        pattern.search(content) for pattern in _GATE_TAMPER_PATTERNS
+    )
 
 PROPOSE_SYSTEM = (
     "You are a harness editor. Return JSON with a 'patches' array. "
@@ -84,7 +120,7 @@ def validate_patches(
             raise _reject("component is not editable", detail={"component": patch.component})
         if not patch.content or len(patch.content) > max_chars:
             raise _reject("patch content length out of range", detail={"component": patch.component})
-        if any(token in patch.content for token in FORBIDDEN_PATCH_TOKENS):
+        if violates_gate_invariants(patch.content):
             raise _reject("patch attempts to disable a hard gate", detail={"component": patch.component})
         if any(key in patch.content for key in FORBIDDEN_KEYS):
             raise _reject("patch contains a dangerous key", detail={"component": patch.component})

@@ -32,7 +32,7 @@ class OptimizationRequest:
     min_valid_ratio: float = 0.8
     max_metric_drop: float = 0.05
     max_concurrency: int = 4
-    auto_approve: bool = True
+    auto_approve: bool = False
 
 
 @dataclass(frozen=True)

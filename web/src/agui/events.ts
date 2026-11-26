@@ -48,6 +48,7 @@ export interface GateDecision {
   gate: string;
   passed: boolean;
   reason_code: string;
+  task_id: string;
 }
 
 export function gateDecision(event: unknown): GateDecision | null {

@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from loop.a2a.cards import AgentSkill, orchestrator_card
 from loop.a2a.orchestrator import Orchestrator
 from loop.a2a.specialist import SpecialistAgent, SpecialistResult
 from loop.agui.events import AguiEventAdapter
 from loop.app_platform import dispatch_plugin, resolve_card
 from loop.audit import AuditLog
+from loop.components.workflow import (
+    BEFORE_DISPATCH,
+    BEFORE_INGEST,
+    BEFORE_REPORT,
+    Workflow,
+)
+from loop.errors import GATE_REQUIRED, LoopError
+from loop.gates import GateDecisionStore
 from loop.plugins.manifest import REQUIRED_GATES
 
 
@@ -32,7 +42,12 @@ def _events():
     return AguiEventAdapter(thread_id="t", run_id="r", emit=emit), emitted
 
 
-def _orchestrator(tmp_path, card, resolver=None, dispatch=None):
+class _ApprovingGates(GateDecisionStore):
+    async def wait(self, task_id, gate, subject):
+        return self.decide(task_id, gate, subject, True)
+
+
+def _orchestrator(tmp_path, card, resolver=None, dispatch=None, gates=None):
     backup = SpecialistAgent(
         orchestrator_card(),
         mcp_url="http://127.0.0.1:1/mcp",
@@ -45,6 +60,8 @@ def _orchestrator(tmp_path, card, resolver=None, dispatch=None):
         audit=AuditLog(str(tmp_path / "audit.jsonl")),
         skill_resolver=resolver,
         plugin_dispatch=dispatch,
+        gate_store=gates if gates is not None else _ApprovingGates(),
+        answer_sink=lambda answer: None,
     )
 
 
@@ -55,7 +72,14 @@ def test_plugin_skill_dispatch_emits_envelope(tmp_path):
     orch = _orchestrator(tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch)
     adapter, emitted = _events()
     result = asyncio.run(
-        orch.handle(intent="请做 ops.fault-detect", token="t", peer_key="peer", events=adapter)
+        orch.handle(
+            intent="请做 ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="run-1",
+            subject="alice",
+        )
     )
     assert result["ok"] is True
     assert orch.envelopes
@@ -91,6 +115,179 @@ def test_no_plugin_hooks_uses_legacy_path(tmp_path, monkeypatch):
         orch.handle(intent="collect metrics", token="t", peer_key="peer", events=adapter)
     )
     assert result["ok"] is True
+
+
+def test_low_confidence_plugin_denied_without_human_approval(tmp_path):
+    class _DenyingGates(GateDecisionStore):
+        async def wait(self, task_id, gate, subject):
+            return False
+
+    async def dispatch(skill, intent, token, events):
+        return await dispatch_plugin(skill, intent, token, events)
+
+    orch = _orchestrator(
+        tmp_path,
+        _card(),
+        resolver=lambda intent: _card(),
+        dispatch=dispatch,
+        gates=_DenyingGates(),
+    )
+    adapter, emitted = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="请做 ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="deny-1",
+            subject="alice",
+        )
+    )
+    assert result["ok"] is False
+    assert result["reason_code"] == "GATE_REQUIRED"
+    assert orch.envelopes == {}
+    gate_events = [
+        event.value
+        for event in emitted
+        if getattr(event, "name", "") == "loop:gate"
+    ]
+    assert any(item["reason_code"] == "GATE_PENDING" for item in gate_events)
+    assert any(
+        record.action == "gate:before_dispatch"
+        and record.reason_code == "GATE_REQUIRED"
+        for record in orch.audit.recent()
+    )
+
+
+def test_envelope_normalization_and_missing_task_id(tmp_path):
+    orch = _orchestrator(
+        tmp_path,
+        _card(),
+        resolver=lambda intent: _card(),
+        dispatch=lambda skill, intent, token, events: dispatch_plugin(skill, intent, token, events),
+    )
+    adapter, _ = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="请做 ops.fault-detect", token="t", peer_key="peer", events=adapter
+        )
+    )
+    assert result["reason_code"] == GATE_REQUIRED
+
+    answer = asyncio.run(
+        dispatch_plugin(AgentSkill(id="ops.fault-detect", name="x"), "x", "t", adapter)
+    )["envelope"]
+    assert orch._as_envelope(answer.to_dict()).answer_id == answer.answer_id
+    assert orch._as_envelope(object()) is None
+
+
+def test_plugin_success_without_answer_sink(tmp_path):
+    orch = _orchestrator(
+        tmp_path,
+        _card(),
+        resolver=lambda intent: _card(),
+        dispatch=lambda skill, intent, token, events: dispatch_plugin(skill, intent, token, events),
+    )
+    orch.answer_sink = None
+    adapter, _ = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="请做 ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="run-sink",
+            subject="alice",
+        )
+    )
+    assert result["ok"] is True
+    assert orch.envelopes
+
+
+def test_gate_helper_reraises_unrelated_error(tmp_path, monkeypatch):
+    orch = _orchestrator(tmp_path, _card())
+
+    def boom(*args, **kwargs):
+        raise LoopError("CAPABILITY_DENIED", "unexpected", 400)
+
+    monkeypatch.setattr(Workflow, "evaluate_gate", boom)
+    adapter, emitted = _events()
+    workflow = Workflow(task_id="x", audit=orch.audit)
+    workflow.start()
+    with pytest.raises(LoopError) as exc:
+        asyncio.run(
+            orch._evaluate_gate(
+                workflow, BEFORE_DISPATCH, None, adapter, task_id="x", subject="alice"
+            )
+        )
+    assert exc.value.code == "CAPABILITY_DENIED"
+    assert not any(getattr(event, "name", "") == "loop:gate" for event in emitted)
+
+
+@pytest.mark.parametrize("gate", [BEFORE_DISPATCH, BEFORE_INGEST, BEFORE_REPORT])
+def test_specialist_gate_failure_paths(tmp_path, monkeypatch, gate):
+    original = Workflow.evaluate_gate
+
+    def patched(self, actual_gate, *args, **kwargs):
+        if actual_gate == gate:
+            raise LoopError(GATE_REQUIRED, "gate failed", 400)
+        return original(self, actual_gate, *args, **kwargs)
+
+    monkeypatch.setattr(Workflow, "evaluate_gate", patched)
+    orch = _orchestrator(
+        tmp_path, orchestrator_card(), resolver=lambda intent: orchestrator_card()
+    )
+
+    async def successful_run(skill, intent, token):
+        return SpecialistResult(
+            ok=True, tool="loop.read_metrics", payload={"metrics": []}, reason_code="OK"
+        )
+
+    orch.specialist.run = successful_run
+    adapter, _ = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="collect metrics",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="run-g",
+            subject="alice",
+        )
+    )
+    assert result["ok"] is False
+    assert result["reason_code"] == GATE_REQUIRED
+
+
+def test_plugin_report_gate_failure_path(tmp_path, monkeypatch):
+    original = Workflow.evaluate_gate
+
+    def patched(self, actual_gate, *args, **kwargs):
+        if actual_gate == BEFORE_REPORT:
+            raise LoopError(GATE_REQUIRED, "report gate failed", 400)
+        return original(self, actual_gate, *args, **kwargs)
+
+    monkeypatch.setattr(Workflow, "evaluate_gate", patched)
+
+    async def dispatch(skill, intent, token, events):
+        return await dispatch_plugin(skill, intent, token, events)
+
+    orch = _orchestrator(
+        tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
+    )
+    adapter, emitted = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="请做 ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="run-r",
+            subject="alice",
+        )
+    )
+    assert result["reason_code"] == GATE_REQUIRED
+    assert not any(getattr(event, "name", "") == "loop:envelope" for event in emitted)
 
 
 def test_resolve_card_uses_registry(runtime):
