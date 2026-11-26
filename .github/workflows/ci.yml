@@ -199,6 +199,7 @@ jobs:
       - name: Migrate a real database and assert RLS isolation
         env:
           LOOP_PG_DSN: postgresql://loop:loop@localhost:5432/loop
+          LOOP_PG_APP_DSN: postgresql://loop_app:loop_app@localhost:5432/loop
         run: |
           set -euo pipefail
           uv run python - <<'PY'
@@ -210,9 +211,31 @@ jobs:
           from loop.contracts.storage import KnowledgeDoc, current_subject
 
           dsn = os.environ["LOOP_PG_DSN"]
-          backend = PostgresBackend(dsn=dsn, subject="alice")
-          backend.migrate()
+          app_dsn = os.environ["LOOP_PG_APP_DSN"]
 
+          # POSTGRES_USER is a superuser, and superusers bypass RLS even with
+          # FORCE ROW LEVEL SECURITY. Keep it for DDL only; the data-plane isolation
+          # assertions must run as an unprivileged role or they prove nothing.
+          admin = PostgresBackend(dsn=dsn, subject="alice")
+          admin.migrate()
+          with psycopg.connect(dsn) as conn:
+              conn.execute(
+                  "DO $$ BEGIN "
+                  "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loop_app') THEN "
+                  "CREATE ROLE loop_app LOGIN PASSWORD 'loop_app'; "
+                  "END IF; END $$"
+              )
+              conn.execute("GRANT USAGE ON SCHEMA public TO loop_app")
+              conn.execute(
+                  "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO loop_app"
+              )
+              conn.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO loop_app")
+              bypass = conn.execute(
+                  "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = 'loop_app'"
+              ).fetchone()[0]
+          assert bypass is False, "RLS test role must not be a superuser or have BYPASSRLS"
+
+          backend = PostgresBackend(dsn=app_dsn, subject="alice")
           doc = KnowledgeDoc(id="rls-k1", type="runbook", title="t", body="alice-only")
           backend.knowledge.put(doc)
           token = current_subject.set("bob")
@@ -226,7 +249,7 @@ jobs:
           with psycopg.connect(dsn) as conn:
               conn.execute("ALTER TABLE loop_knowledge DROP CONSTRAINT loop_knowledge_pkey")
               conn.execute("ALTER TABLE loop_knowledge ADD PRIMARY KEY (id)")
-          backend.migrate()
+          admin.migrate()
           with psycopg.connect(dsn) as conn:
               definition = conn.execute(
                   "SELECT pg_get_constraintdef(oid) FROM pg_constraint "

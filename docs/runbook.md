@@ -203,6 +203,10 @@ LOOP_AGENTMEM_TOP_K=20              # ≤100
 - RLS 主体来自 OAuth `sub`：AG-UI 请求期写入 `current_subject`，事务内参数化执行
   `SELECT set_config('app.subject', %s, true)`，策略用 `current_setting('app.subject', true)` 过滤。
 - RLS 只做行隔离，**双门判定仍在 `mcp.guard`**；不要把 RLS 当作第二套授权逻辑。
+- **连接 DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色**：这类特权角色会绕过全部
+  RLS 策略（`FORCE ROW LEVEL SECURITY` 也拦不住 superuser），行隔离会静默失效。CI 的
+  PostgreSQL job 用 `POSTGRES_USER` 仅做迁移/DDL，另建 `loop_app` 普通角色跑数据面
+  隔离断言，并在断言前检查 `rolsuper OR rolbypassrls` 为假，避免测试变成假阳性。
 
 ### 排错
 

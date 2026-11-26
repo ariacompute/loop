@@ -89,6 +89,9 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
   `SELECT set_config('app.subject', %s, true)`，主体为 OAuth `sub`（HTTP 请求期注入 `current_subject`）；
   RLS 策略用 `current_setting('app.subject', true)` 过滤行。它防止跨主体读，但**不判断**
   网络门/授权门；资源访问仍只能走 `Guard.verify_request`。
+- **连接角色必须无 RLS 豁免**：superuser 或带 `BYPASSRLS` 的角色无条件绕过 RLS，
+  `FORCE ROW LEVEL SECURITY` 对 superuser 也无效。`LOOP_PG_DSN_ENV` 指向的 DSN 必须是
+  普通应用角色；DDL 迁移可用管理员连接单独执行，但跨主体隔离断言不能用管理员身份自证。
 - **agentmem 凭据隔离**：`LOOP_AGENTMEM_TOKEN_ENV` 只保存环境变量名，Bearer 值是 loop 与
   agentmem 之间的独立凭据，**绝不转发用户令牌**。401/404/5xx、超时、传输失败、非法 JSON
   统一映射为 `AGENTMEM_UNAVAILABLE`，不透传后端 stderr / SQL / DSN。
