@@ -19,6 +19,7 @@
 
 **Get started**
 
+- [🏗️ Architecture](#-architecture)
 - [✨ Features](#-features)
 - [📸 Screenshots](#-screenshots)
 
@@ -42,6 +43,31 @@ observable interaction loop, and proves a single security invariant:
 > A resource is reachable only when the **network gate** (peer key in the tailcat
 > `--allow` allowlist) **AND** the **authorization gate** (valid, unrevoked token with
 > the required scope) both pass.
+
+## 🏗️ Architecture
+
+**Tech stack** — seven layers from the browser workbench and the standalone ops-screen
+down through AG-UI / A2UI / A2A / MCP protocols, the kernel contracts, the component
+and plugin platform, the single dual-gate boundary, swappable storage backends and
+delivery tooling:
+
+![loop tech stack architecture](arch.png)
+
+**Data flow** — seven steps from intent input through OAuth/OIDC authorization,
+AgentCard capability discovery, delegated execution, the four-element envelope plus
+three mandatory gates, `Guard.verify_request(...)`, MCP resource calls, and finally
+AG-UI SSE / A2UI rendering with Harness feedback:
+
+![loop data flow](dataflow.png)
+
+Simplified Chinese versions are available for the [architecture](arch_cn.png) and
+[data flow](dataflow_cn.png) diagrams.
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
 
 ## ✨ Features
 

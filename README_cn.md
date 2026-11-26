@@ -19,6 +19,7 @@
 
 **上手**
 
+- [🏗️ 架构](#-架构)
 - [✨ 功能](#-功能)
 - [📸 快照](#-快照)
 
@@ -40,6 +41,27 @@
 
 > 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
 > **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
+
+## 🏗️ 架构
+
+**技术栈** —— 从浏览器工作台与独立运维大屏，到 AG-UI / A2UI / A2A / MCP 协议层、
+内核契约、组件与插件平台、唯一双门边界、可切换存储后端及交付工具链，共七层：
+
+![loop 技术栈架构图](arch_cn.png)
+
+**数据流** —— 从意图输入开始，经 OAuth/OIDC 授权、AgentCard 能力发现、委派执行、
+四要素信封与三道强制闸口、`Guard.verify_request(...)`、MCP 资源调用，最终到
+AG-UI SSE / A2UI 渲染与 Harness 回流，共七步：
+
+![loop 数据流图](dataflow_cn.png)
+
+另提供 [英文版架构图](arch.png) 与 [英文版数据流图](dataflow.png)。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
 
 ## ✨ 功能
 
