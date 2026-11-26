@@ -1,10 +1,11 @@
 name: CI
 
 # The same gate set runs on every push to main, on every pull request and on manual
-# dispatch. The seven jobs are independent and run in parallel:
+# dispatch. The eight jobs are independent and run in parallel:
 #
 #   lint         ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
 #   backend      uv sync --frozen --extra dev + make test (statement + branch coverage gate)
+#   coverage     dedicated pytest run with XML/HTML reports + --cov-fail-under=100; uploads the report
 #   web          npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
 #   ops-screen   npm ci + typecheck/build of the independent 3D status screen
 #   policy       repo hard conventions: no credentials/local state in VCS, zero code execution in
@@ -23,7 +24,7 @@ name: CI
 #   QEMU multi-arch builds.
 # - No impeccable render pass in CI: it would need a second dev server + Chromium; that
 #   assertion stays local (see docs/runbook.md and web/DESIGN.md).
-# - No secrets touched: all six jobs are read-only on the repo; tests bring their own dev
+# - No secrets touched: all eight jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
 on:
@@ -95,6 +96,50 @@ jobs:
       # LOOP_ALLOW_INSECURE_TUNNEL=1 and isolated ports, so no Keycloak/docker/tailcat needed.
       - name: Tests
         run: make test
+
+  coverage:
+    name: Coverage (statement + branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dev dependencies
+        run: uv sync --frozen --extra dev
+
+      # Same fixtures as `backend`, but also emit machine-readable and browsable
+      # reports so a coverage drop can be inspected from the workflow artifacts.
+      - name: Coverage (100% statement + branch gate)
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/coverage-html
+          uv run pytest -q \
+            --cov=loop \
+            --cov-branch \
+            --cov-report=term-missing:skip-covered \
+            --cov-report=xml:artifacts/coverage.xml \
+            --cov-report=html:artifacts/coverage-html \
+            --cov-fail-under=100
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            artifacts/coverage.xml
+            artifacts/coverage-html
+          if-no-files-found: ignore
+          retention-days: 7
 
   web:
     name: Web (typecheck + build)
