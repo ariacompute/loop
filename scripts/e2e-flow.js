@@ -159,6 +159,11 @@ async page => {
   await expectGate('allow');
   mark('two-gate recovered to allow on read round');
 
+  // --- capability negative: an intent outside the AgentCard never delegates ---
+  await submit('Describe the weather in Paris');
+  await expectText('CAPABILITY_DENIED');
+  mark('undeclared capability rejected with CAPABILITY_DENIED');
+
   // --- platform API from the browser: AG-UI catalog and merged AgentCards ---
   const catalog = await fetchJson('/api/catalog');
   if (catalog.status !== 200) fail('catalog endpoint status ' + catalog.status);
@@ -179,6 +184,35 @@ async page => {
   }
   mark('AgentCard merge endpoint exposes kernel skills');
 
+  const mergedCard = await fetchJson('/api/cards.merged');
+  const skillIds = card => (card?.skills ?? []).map(s => s.id).sort().join(',');
+  if (mergedCard.status !== 200 || skillIds(mergedCard.body?.card) !== skillIds(cards.body?.merged)) {
+    fail('cards.merged did not match the merged AgentCard');
+  }
+  mark('cards.merged exposes the same merged AgentCard');
+
+  // --- gate approval boundary: forged/unknown decisions must fail closed ---
+  const unknownGate = await page.request.post(base + '/api/gates/e2e-no-pending/decision', {
+    data: { gate: 'before_dispatch', approved: true },
+  });
+  const unknownGateBody = await unknownGate.json();
+  if (unknownGate.status() !== 409 || unknownGateBody?.detail?.code !== 'GATE_REQUIRED') {
+    fail('unknown gate task should be rejected with GATE_REQUIRED');
+  }
+  const malformedGate = await page.request.post(base + '/api/gates/e2e-no-pending/decision', {
+    data: 'not-json',
+  });
+  if (malformedGate.status() !== 400) fail('malformed gate decision should be rejected');
+  mark('gate decision endpoint fails closed for unknown task and malformed body');
+
+  // Node-side fetch keeps the intentional 401 out of the browser console.
+  const anonymousResponse = await fetch(base + '/api/cards.merged');
+  const anonymousBody = await anonymousResponse.json().catch(() => null);
+  if (anonymousResponse.status !== 401 || anonymousBody?.detail?.code !== 'SESSION_MISSING') {
+    fail('anonymous cards.merged request should be rejected with SESSION_MISSING');
+  }
+  mark('read-only platform endpoints reject anonymous requests');
+
   // --- platform API from the browser: storage / plugin / adapter layer summary ---
   const plugins = await fetchJson('/api/plugins');
   const statusLayers = (await fetchJson('/api/status')).body?.layers ?? {};
@@ -193,6 +227,54 @@ async page => {
     fail('adapter kinds should contain four integrations');
   }
   mark('status exposes storage/plugin/adapter layers without secrets');
+
+  // --- optional positive gate path: only when the sample plugin pack is installed ---
+  // The default demo keeps LOOP_PLUGIN_PACK empty, so this branch is intentionally
+  // conditional; the fail-closed decision endpoint is asserted unconditionally above.
+  if ((plugins.body.plugins ?? []).some(p => p.id === 'ext-integrations')) {
+    await submit('ops.fault-detect network latency');
+    const approval = page.locator('#gate-approval');
+    // A low-confidence envelope crosses three mandatory gates; approve each one.
+    let approvals = 0;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        await approval.waitFor({ state: 'visible', timeout: 8000 });
+      } catch (err) {
+        break;
+      }
+      await approval.getByRole('button', { name: '确认通过' }).click();
+      await approval.waitFor({ state: 'hidden', timeout: 10000 });
+      approvals += 1;
+    }
+    if (approvals < 1) fail('human gate dialog did not open');
+    await expectText('AI 生成');
+    mark('human gate approval finalized a low-confidence envelope');
+  }
+
+  // --- plugin lifecycle: unload removes the AgentCard skill in the same session ---
+  const pluginId = 'e2e-lifecycle-' + Date.now();
+  const registered = await page.request.post(base + '/api/plugins', {
+    data: {
+      id: pluginId,
+      version: '0.1.0',
+      display_name: 'E2E lifecycle probe',
+      capabilities: ['e2e.capability-check'],
+      required_scopes: ['mcp:read'],
+      skills: [{ id: 'e2e.capability-check', required_scope: 'mcp:read', entry: '' }],
+    },
+  });
+  if (registered.status() !== 200) fail('plugin registration failed: ' + registered.status());
+  let lifecycleCard = await fetchJson('/api/cards.merged');
+  if (!lifecycleCard.body?.card?.skills?.some(s => s.id === 'e2e.capability-check')) {
+    fail('registered plugin skill missing from merged card');
+  }
+  const unloaded = await page.request.post(base + '/api/plugins/' + encodeURIComponent(pluginId) + '/unload');
+  if (unloaded.status() !== 200) fail('plugin unload failed: ' + unloaded.status());
+  lifecycleCard = await fetchJson('/api/cards.merged');
+  if (lifecycleCard.body?.card?.skills?.some(s => s.id === 'e2e.capability-check')) {
+    fail('unloaded plugin skill still present in merged card');
+  }
+  mark('plugin unload immediately removes its AgentCard skill');
 
   // --- component endpoints and redacted envelope error contract ---
   const templates = await fetchJson('/api/inspection/templates');

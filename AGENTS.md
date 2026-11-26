@@ -186,7 +186,7 @@ make impeccable   # Impeccable 前端渲染检查：源码扫描；可传 URL �
 make up            # Keycloak（可选）→ 隧道 → 后端（API + MCP）→ 前端
 make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem（profile backends）
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
-make e2e           # 浏览器 E2E：29 项断言（双门负例 + 平台 API + 审计脱敏）；大屏可达时追加 smoke；无浏览器 SKIP
+make e2e           # 浏览器 E2E：34 项基线断言（双门负例 + 平台 API + 审计脱敏 + 闸口负例 + 插件卸载）；插件包启用时 35 项（含人工审批正例）；大屏可达时追加 smoke；无浏览器 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
 make test          # pytest，期望 496 passed，语句与分支覆盖率 100%
 make build         # tsc --noEmit && vite build
@@ -229,7 +229,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 29 项断言（A2UI 1.0 多 surface/Tabs、审计详情对话框、平台 API、双门负例；`LOOP_E2E_SCREEN_URL` 可达时追加大屏 smoke；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败） |
+| 浏览器 E2E | `make e2e` | 34 项基线断言（A2UI 1.0 多 surface/Tabs、审计详情对话框、平台 API、双门负例、闸口审批负例、匿名拒绝、`cards.merged`、插件卸载即时失效）；`LOOP_PLUGIN_PACK=integrations` 时追加人工审批正例为 35 项；`LOOP_E2E_SCREEN_URL` 可达时追加大屏 smoke；无浏览器 SKIP，`LOOP_E2E_STRICT=1` 转硬失败 |
 | 自动截图 | `make screenshots` | 在 `screenshots/en/` 与 `screenshots/zh/` 各生成 8 张 PNG（未授权 → 失权全链路）；无浏览器 SKIP，`LOOP_SHOT_LANGS` 可收窄输出目录 |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 

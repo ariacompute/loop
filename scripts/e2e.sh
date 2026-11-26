@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Browser end-to-end verification: consent auth -> status/capability shell -> streamed render ->
-# audit dialog -> presets -> platform API assertions -> harness self-optimization (offline run,
-# version promotion and redacted audit trail) -> two-gate state -> scope-denied
+# audit dialog -> presets -> capability denial -> platform API assertions (cards.merged, gate
+# decision fail-closed, anonymous rejection, plugin unload) -> harness self-optimization (offline
+# run, version promotion and redacted audit trail) -> two-gate state -> scope-denied
 # (SCOPE_DENIED) -> recover -> peer-removed (PEER_NOT_ALLOWED) -> audit matrix -> revocation
-# -> lost authorization. An optional ops-screen smoke runs when LOOP_E2E_SCREEN_URL is reachable.
+# -> lost authorization. An optional human-gate approval runs when the sample plugin pack is
+# installed, and an optional ops-screen smoke runs when LOOP_E2E_SCREEN_URL is reachable.
 #
 # Requires playwright-cli and a usable Chromium. If the environment lacks a browser or system
 # libraries, it prints SKIP and exits 0 by default (API-level assertions are covered by `make demo`);

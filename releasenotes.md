@@ -1,5 +1,17 @@
 # Loop Release Notes
 
+## What's new — browser E2E hardening
+
+- `make e2e` now runs **34 baseline assertions**; with `LOOP_PLUGIN_PACK=integrations`
+  it runs **35**, adding a positive human-gate path that approves all three mandatory
+  gates before a low-confidence four-element answer is finalised.
+- New baseline checks cover `CAPABILITY_DENIED`, `/api/cards.merged` parity, fail-closed
+  gate decisions, anonymous `SESSION_MISSING` rejection and immediate AgentCard skill
+  removal after plugin unload.
+- Fixed a front-end race where an approval response could clear the next pending gate,
+  leaving the run stuck in `Orchestrating`; audit tail polling now waits for authentication
+  so the console stays clean before login.
+
 ## What's new — security contract hardening
 
 - **All three workflow gates are live** — `a2a/orchestrator.py` now evaluates
@@ -24,7 +36,7 @@
   images carry the harness seeds, the ops-screen reads real `/api/status` metrics,
   and GHCR publishing uses the long-lived `ARIACOMPUTE_TOKEN` PAT.
 - **Acceptance** — **496 tests, 100% statement and branch coverage** (4358 statements /
-  1040 branches); `make demo` 6 assertions and `make e2e` 29 assertions pass.
+  1040 branches); `make demo` 6 assertions and `make e2e` 34 baseline assertions pass.
 
 ## What's new — browser E2E for harness self-optimization
 
@@ -334,7 +346,7 @@ docker run --rm -p 8000:8000 \
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
 | Build | `make build` && `make screen-build` | console + ops-screen typecheck and bundle OK |
 | API smoke | `make demo` | 6 assertions |
-| Browser E2E | `make e2e` | 29 assertions (status shell, audit dialog, platform APIs, A2UI 1.0 surfaces/Tabs, dual-gate negatives; optional ops-screen smoke) |
+| Browser E2E | `make e2e` | 34 baseline assertions (status shell, audit dialog, platform APIs, A2UI 1.0 surfaces/Tabs, dual-gate negatives, gate/capability negatives, plugin lifecycle; 35 with sample plugin pack; optional ops-screen smoke) |
 | Policy | `git ls-files -- keys bin artifacts`, `grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`, `grep -rq 'ag_ui' src/loop/agui`, `grep -rq 'a2ui.core' src/loop/a2ui` | no stray files, no injection surface, official protocol anchors present |
 | Image | `docker build -t loop:dev .` then `/healthz` and `/` | 200 with `layers`; console HTML served from the image |
 | Release | `release.yml` on `release: published` | tags appear only after the amd64 smoke passes |

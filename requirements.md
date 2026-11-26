@@ -261,7 +261,7 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | `backend` | `uv sync --frozen --extra dev` + `make test`（用例自带 dev 授权与不安全隧道夹具） |
 | `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
 | `ops-screen` | Node 22 + `npm ci` + 独立大屏 `npm run build`（typecheck + Vite） |
-| `e2e` | Playwright 浏览器流（29 项断言）；无浏览器默认 SKIP，`LOOP_E2E_STRICT=1` 转硬失败 |
+| `e2e` | Playwright 浏览器流（34 项基线断言；`LOOP_PLUGIN_PACK=integrations` 时 35 项）；无浏览器默认 SKIP，`LOOP_E2E_STRICT=1` 转硬失败 |
 | `impeccable` | `make impeccable` 源码扫描；渲染扫描仍需 dev server + Chromium，留在本地 |
 | `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；必须命中官方 core 与 AG-UI 1.0 依赖锚点 |
 
@@ -305,8 +305,7 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+A2UI 1.0 多 surface 渲染（main/insights/mcp-tool）、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **29 项断言**：在原 13 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权）之外，补状态徽标与层健康、AgentCard 技能、流程时间线、审计详情原生对话框、composer 预设、页脚隧道模式、`/api/catalog` 自定义事件、`/api/cards` 合并、`/api/plugins` + 存储/适配器层摘要、组件端点与信封 404、审计 API 脱敏、harness 状态/经验只读端点、浏览器触发的离线优化与运行记录、
-人工版本提升及 harness 审计脱敏；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
+| 浏览器 E2E | `make e2e` | **34 项基线断言**：在原 29 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权、状态壳、审计对话框、composer 预设、平台 API、harness 闭环与脱敏）之外，补 `CAPABILITY_DENIED` 负例、`/api/cards.merged` 一致性、闸口审批未知任务与坏请求 fail-closed、匿名端点 401、插件卸载后技能即时失效；`LOOP_PLUGIN_PACK=integrations` 时追加人工审批正例（低置信度四要素定稿）为 35 项；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 无越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |

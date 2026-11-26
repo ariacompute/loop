@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { AuditRecord, fetchAuditTail, logout, removePeer, revokeToken, submitGateDecision } from "./api/client";
 import { useStatus } from "./hooks/useStatus";
@@ -46,6 +46,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<ToastNotice>(null);
   const [history, setHistory] = useState<AuditRecord[]>([]);
+  const auditBlockedRef = useRef(false);
   const [motionOff, setMotionOff] = useState(() => {
     return window.localStorage.getItem("loop:reduce-motion") === "1";
   });
@@ -75,10 +76,11 @@ export default function App() {
   );
 
   const loadAudit = useCallback(() => {
+    if (!authenticated || auditBlockedRef.current) return;
     fetchAuditTail(120)
       .then((payload) => setHistory(payload.events))
       .catch((reason) => console.error("Failed to read audit events", reason));
-  }, []);
+  }, [authenticated]);
 
   useEffect(() => {
     loadAudit();
@@ -125,27 +127,28 @@ export default function App() {
       const decision = gate;
       if (!decision) return;
       submitGateDecision(decision.task_id, decision.gate, approved)
-        .then(() => clearGate())
+        .then(() => clearGate(decision))
         .catch(() => setNotice({ tone: "fail", text: "闸口审批回写失败；请重新确认。" }));
     },
     [gate, clearGate]
   );
 
   const handleRevoke = useCallback(() => {
+    auditBlockedRef.current = true;
     setBusy(true);
     revokeToken()
       .then((result) => {
         reset();
         setNotice({ tone: "ok", text: `Token revoked (jti ${result.jti ?? "—"}); subsequent requests will be rejected with TOKEN_REVOKED.` });
         refresh();
-        loadAudit();
       })
       .catch((reason) => {
+        auditBlockedRef.current = false;
         console.error("Failed to revoke authorization", reason);
         setNotice({ tone: "fail", text: "Revocation failed; check the backend logs." });
       })
       .finally(() => setBusy(false));
-  }, [loadAudit, refresh, reset]);
+  }, [refresh, reset]);
 
   const handleRemovePeer = useCallback(() => {
     setBusy(true);

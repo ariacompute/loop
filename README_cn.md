@@ -184,7 +184,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ```bash
 make test         # pytest：496 个用例、语句与分支覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件、harness 自我优化与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
-make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 平台 API → 双门负例 → 撤销（29 项断言；大屏可达时追加 smoke）
+make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 平台 API → 闸口/能力负例 → 插件卸载 → 双门负例 → 撤销（34 项基线断言；启用 LOOP_PLUGIN_PACK=integrations 时 35 项；大屏可达时追加 smoke）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）
 make impeccable   # 前端渲染检查（源码扫描；可选实时渲染扫描）
 ```

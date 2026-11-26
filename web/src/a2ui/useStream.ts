@@ -26,7 +26,7 @@ export interface StreamState {
   messageCount: number;
   answer: AnswerEnvelope | null;
   gate: GateDecision | null;
-  clearGate: () => void;
+  clearGate: (expected?: GateDecision | null) => void;
   start: (intent: string) => void;
   send: (
     action: string,
@@ -182,7 +182,11 @@ export function useStream(): StreamState {
       messageCount,
       answer,
       gate,
-      clearGate: () => setGate(null),
+      clearGate: (expected) => setGate(current => {
+        if (!expected) return null;
+        const same = current && current.task_id === expected.task_id && current.gate === expected.gate;
+        return same ? null : current;
+      }),
       start,
       send,
       updateData,

@@ -3,7 +3,7 @@
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
 > 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 496 passed（语句 + 分支覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
-> `make e2e` 29 项断言（大屏可达时追加 smoke）。
+> `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；大屏可达时追加 smoke）。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -355,7 +355,7 @@
 - [x] `README.md` / `README_cn.md` 严格对齐：章节、表格、代码块与链接结构一致，补齐协议版本、
       DPoP-ready、A2UI 校验边界与大屏 smoke 说明
 - [x] CI 修复：`test_static_frontend_branches` 显式构造有/无 `web/dist` 两条路径，
-      不再依赖开发者本机是否跑过 `make build`；`ci.yml` E2E 步骤名同步为 29 assertions
+      不再依赖开发者本机是否跑过 `make build`；`ci.yml` E2E 步骤名当时同步为 29 assertions（M23 提升至 34 baseline）
 - [x] 验收：浏览器 E2E **29 项全绿、页面与大屏控制台 0 error**；`make test` 496 passed、
       语句与分支 100%；ruff 零告警；`bash -n` / `node --check` 通过
 
@@ -389,9 +389,24 @@
       `layer=harness` 审计事件及脱敏检查
 - [x] 优化请求使用空样本集：mock 评估无增益、不会写经验库，E2E 可重复运行；
       `harness/versions/` 加入 `.gitignore`，避免生成版本污染工作区
-- [x] `scripts/e2e.sh` 头部流程说明与 `.github/workflows/ci.yml` 步骤名同步为 29 assertions
+- [x] `scripts/e2e.sh` 头部流程说明与 `.github/workflows/ci.yml` 步骤名当时同步为 29 assertions（M23 提升至 34 baseline）
 - [x] `requirements.md` / `README*` / `AGENTS.md` / `task.md` / 三种 `releasenotes*` 验收基线同步；
       `make test` 仍为 496 passed、语句与分支 100%
+
+## M23 — 浏览器 E2E 扩展到闸口、插件生命周期与契约负例（本次）
+
+> 在既有 29 项断言上追加 5 项基线与 1 项可选正例，并修复人工审批回写时误清新闸口的竞态。
+
+- [x] `scripts/e2e-flow.js`：新增 `CAPABILITY_DENIED` 负例、`/api/cards.merged` 与 `/api/cards` 一致性、
+      闸口审批未知任务/坏请求 fail-closed、匿名端点 `SESSION_MISSING`、插件卸载后 AgentCard 技能即时失效
+- [x] 插件包启用时追加低置信度人工闸口正例：连续确认三个强制闸口后四要素信封定稿；
+      默认演示不启用插件包，因此该分支保持可选，不改变基线断言数
+- [x] `web/src/a2ui/useStream.ts` + `web/src/App.tsx`：`clearGate` 按 `task_id + gate` 条件清理，
+      避免审批请求返回时覆盖后到的闸口事件；原生 `<dialog>` 的 `returnValue` 语义保持不变；
+      未授权时不再拉取审计尾部，消除首屏 401 控制台错误
+- [x] `mwg:scan` 0 findings、`make build` 通过；默认栈 E2E **34 项全绿**、
+      `LOOP_PLUGIN_PACK=integrations` 栈 E2E **35 项全绿**
+- [x] `AGENTS.md` / `requirements.md` / `docs/runbook.md` / `README*` / `task.md` / CI 步骤名同步
 
 ## 未做 / 后续可选
 

@@ -1,5 +1,13 @@
 # 🚀 Loop 发布说明
 
+## 🎭 本次更新：浏览器 E2E 加固
+
+- `make e2e` 升到 **34 项基线断言**；启用 `LOOP_PLUGIN_PACK=integrations` 时 **35 项** 🧭：
+  追加人工闸口正例，连续确认三个强制闸口后低置信度四要素信封才定稿 ✅
+- 新增 `CAPABILITY_DENIED`、`/api/cards.merged` 一致性、闸口审批 fail-closed、
+  匿名 `SESSION_MISSING`、插件卸载后技能即时失效等负例 🔍
+- 修复审批回写误清新闸口的竞态，运行不再卡在 `Orchestrating` 🏃；审计轮询等登录后再启动，首屏无 401 🧹
+
 ## 🛡️ 本次更新：安全契约全面落地
 
 - 🚦 **三闸口真跑到**：派单前 / 入库前 / 报告前三处都求值；低置信度或降级输出必须
@@ -16,7 +24,7 @@
 - 🚀 **交付**：CI 7 个 job（含 ops-screen 与浏览器 E2E），镜像带 harness 种子，
   大屏读真实 `/api/status`，GHCR 用长期 PAT `ARIACOMPUTE_TOKEN` 🔑
 - 🎯 **验收**：**496 用例、语句与分支覆盖率 100%**（4358 语句 / 1040 分支，0 缺失），
-  `make demo` 6 项、`make e2e` 29 项断言全绿 🥳
+  `make demo` 6 项、`make e2e` 34 项基线断言全绿 🥳
 
 ## 🧪 本次更新：E2E 覆盖 Harness 自我优化
 
@@ -217,7 +225,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
 | 构建 | `make build` && `make screen-build` | 控制台 + 运维大屏类型检查与打包均通过 |
 | API 冒烟 | `make demo` | 6 项断言 |
-| 浏览器 E2E | `make e2e` | 29 项断言（状态壳、审计对话框、平台 API、A2UI 1.0 多 surface/Tabs、双门负例；可选大屏 smoke） |
+| 浏览器 E2E | `make e2e` | 34 项基线断言（状态壳、审计对话框、平台 API、A2UI 1.0 多 surface/Tabs、双门与能力负例、闸口负例、插件生命周期；启用样例插件包 35 项；可选大屏 smoke） |
 | 策略门禁 | `git ls-files -- keys bin artifacts` / `grep` 注入面 / 官方协议锚点 | 全绿 🔒 |
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
