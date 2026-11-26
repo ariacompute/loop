@@ -224,7 +224,17 @@ def denied(reason_code: str, message: str) -> list[dict[str, Any]]:
             ]
         ),
     )
-    return [_update_components(MAIN_SURFACE, root)]
+    # Replace the surface instead of patching only its root: an updateComponents
+    # call would leave components from result()/thinking() orphaned and strict
+    # validation would reject the unreachable nodes.
+    return [
+        close(MAIN_SURFACE)[0],
+        _create_surface(
+            MAIN_SURFACE,
+            root=root,
+            data_model={"workflow": {"intent": message[:240], "phase": "denied"}},
+        ),
+    ]
 
 
 def close(surface_id: str = INSIGHT_SURFACE) -> list[dict[str, Any]]:

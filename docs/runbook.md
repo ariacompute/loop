@@ -65,7 +65,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：496 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：510 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -303,7 +303,8 @@ docker run --rm -p 8000:8000 loop:dev
 | `QUAY_USERNAME` / `QUAY_TOKEN` | 推送 Quay.io，token 需 write 权限；登录名可为 `<namespace>+<robot>` |
 | `ARIACOMPUTE_TOKEN` | 推送 GHCR 的 GitHub PAT，需 `packages: write` |
 
-CI（`ci.yml`）不接触任何 secret，七个 job 分别是 ruff 静态检查、pytest、
+CI（`ci.yml`）不接触任何 secret，十个 job 分别是 ruff 静态检查、pytest、
+覆盖率报告、真 PostgreSQL 迁移/RLS 断言、vendored catalog sha256 比对、
 前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E、
 Impeccable 源码扫描与仓库策略检查（凭据不入库、前端零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。

@@ -158,18 +158,19 @@ def create_router(
                 {"reason_code": "PEER_NOT_ALLOWED", "network_gate": False},
             )
 
-        if method == "tools/list":
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": list(TOOLS.values())}}
-
         name = params.get("name")
-        if name not in TOOLS:
+        if method == "tools/call" and name not in TOOLS:
             return _error(req_id, JSONRPC_INVALID_PARAMS, f"Unknown tool: {name}")
 
-        required_scope = TOOLS[name]["scope"]
+        # Discovery is also a resource access: it must pass the same dual gate.
+        required_scope = "mcp:read" if method == "tools/list" else TOOLS[name]["scope"]
         token = _extract_bearer(authorization)
         result = await guard.verify_request(x_loop_peer_key, token, required_scope)
         if not result.allowed:
             return _error(req_id, JSONRPC_GUARD_DENIED, "Two-gate check failed", result.to_dict())
+
+        if method == "tools/list":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": list(TOOLS.values())}}
 
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):

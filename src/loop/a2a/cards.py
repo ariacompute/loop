@@ -6,9 +6,12 @@ invoke skills explicitly declared on the Card.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+_STANDARD_CAPABILITIES = frozenset({"streaming", "a2a", "a2ui"})
 
 
 class AgentSkill(BaseModel):
@@ -90,19 +93,43 @@ def specialist_card(endpoint: str = "loop://specialist") -> AgentCard:
     )
 
 
-def choose_skill(card: AgentCard, intent: str) -> AgentSkill | None:
-    """Select a skill by intent; returns None if undeclared (caller should refuse delegation).
+def choose_skill(
+    card: AgentCard, intent: str, granted_scopes: Iterable[str] | None = None
+) -> AgentSkill | None:
+    """Select a skill by intent, declared capabilities and caller granted scopes.
 
-    Plugin skills (those with ``plugin_of``) are matched first by an explicit
-    skill-id token in the intent, so a merged card can route to plugin skills
-    without changing the legacy read_metrics / write_note behaviour.
+    A card that explicitly disables ``a2a`` cannot delegate at all. Plugin skills
+    must also be present in the card's capability set (merged from manifests).
+    When ``granted_scopes`` is supplied it replaces the card's self-declared
+    ``required_scopes`` as the authority for plugin skills — the caller cannot
+    escalate by editing a card. Core skills are left to the resource-side gate.
     """
+    if card.capabilities and not card.capabilities.get("a2a", True):
+        return None
+    allowed = set(card.required_scopes) if granted_scopes is None else set(granted_scopes)
+    plugin_capabilities = {
+        key
+        for key, enabled in card.capabilities.items()
+        if enabled and key not in _STANDARD_CAPABILITIES
+    }
+
+    def permitted(skill: AgentSkill | None) -> bool:
+        if skill is None:
+            return False
+        # Plugin skills are dispatched in-process, so discovery must check the
+        # caller's scopes. Core skills still reach the specialist and the
+        # resource-side dual gate, which remains the SCOPE_DENIED authority.
+        if skill.plugin_of and skill.required_scope not in allowed:
+            return False
+        if skill.plugin_of and plugin_capabilities and skill.id not in plugin_capabilities:
+            return False
+        return True
+
     lowered = (intent or "").lower()
     for skill in card.skills:
         if skill.plugin_of and skill.id.lower() in lowered:
-            return skill if skill.required_scope in card.required_scopes else None
+            return skill if permitted(skill) else None
 
-    declared = {skill.required_scope for skill in card.skills}
     wants_write = any(
         token in lowered for token in ("write", "note", "写入", "笔记", "记录")
     )
@@ -110,8 +137,12 @@ def choose_skill(card: AgentCard, intent: str) -> AgentSkill | None:
         token in lowered
         for token in ("metric", "collect", "read", "status", "指标", "采集", "读取", "监控")
     )
-    if wants_write and "mcp:write" in declared:
-        return card.skill("write_note")
-    if wants_read and "mcp:read" in declared:
-        return card.skill("read_metrics")
+    if wants_write:
+        skill = card.skill("write_note")
+        if permitted(skill):
+            return skill
+    if wants_read:
+        skill = card.skill("read_metrics")
+        if permitted(skill):
+            return skill
     return None

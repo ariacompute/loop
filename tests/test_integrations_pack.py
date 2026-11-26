@@ -123,6 +123,39 @@ async def test_install_dispatch_without_answer_registry():
     assert events == []
 
 
+def test_handle_with_integrations_dispatch_does_not_crash(runtime):
+    from loop.gates import GateDecisionStore
+
+    class _Approving(GateDecisionStore):
+        async def wait(self, task_id, gate, subject):
+            return self.decide(task_id, gate, subject, True)
+
+    integrations.install(runtime)
+    runtime.orchestrator.gate_store = _Approving()
+    stored: list = []
+    runtime.orchestrator.answer_sink = stored.append
+    emitted: list = []
+
+    async def emit(event):
+        emitted.append(event)
+
+    adapter = AguiEventAdapter(thread_id="t", run_id="r", emit=emit)
+    result = asyncio.run(
+        runtime.orchestrator.handle(
+            intent="run ops.fault-detect",
+            token="t",
+            peer_key="peer-loop-agent-dev",
+            events=adapter,
+            task_id="integration-run",
+            subject="alice",
+        )
+    )
+    assert result["ok"] is True
+    assert len(stored) == 1
+    assert stored[0].answer_id in runtime.orchestrator.envelopes
+    assert any(getattr(e, "name", "") == "loop:envelope" for e in emitted)
+
+
 def test_install(runtime):
     events: list = []
 

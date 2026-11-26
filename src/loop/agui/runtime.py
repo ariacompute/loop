@@ -75,10 +75,13 @@ class AguiRuntime:
         async def emit(event: Any) -> None:
             await queue.put(self.encoder.encode(event))
 
-        task_id = input.run_id or uuid.uuid4().hex
+        # AG-UI run_id stays client-owned for protocol compatibility; the gate
+        # task_id is server-generated so a client cannot pre-claim a decision.
+        run_id = input.run_id or uuid.uuid4().hex
+        task_id = uuid.uuid4().hex
         adapter = AguiEventAdapter(
             thread_id=input.thread_id or uuid.uuid4().hex,
-            run_id=task_id,
+            run_id=run_id,
             emit=emit,
         )
         last_audit = 0
@@ -107,6 +110,7 @@ class AguiRuntime:
                     events=adapter,
                     task_id=task_id,
                     subject=session.subject,
+                    scopes=session.scopes,
                 )
                 ok = bool(result.get("ok"))
                 reason_code = str(result.get("reason_code", "OK"))

@@ -39,6 +39,21 @@ def test_agui_run_streams_official_events(runtime, monkeypatch) -> None:
     assert "RUN_FINISHED" in response.text
 
 
+def test_agui_run_rejects_revoked_and_expired_sessions(runtime, monkeypatch) -> None:
+    async def fake_handle(*, intent, token, peer_key, events, **kwargs):
+        raise AssertionError("revoked/expired sessions must never reach the agent")
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", fake_handle)
+    client = TestClient(create_api_app(runtime))
+    client.get("/login", follow_redirects=False)
+    session = next(iter(runtime.sessions._items.values()))
+    session.revoked = True
+    assert client.post("/api/agui/run", json=_run_body()).status_code == 401
+    session.revoked = False
+    session.expires_at = 1.0
+    assert client.post("/api/agui/run", json=_run_body()).status_code == 401
+
+
 def test_agui_run_rejects_invalid_input(runtime) -> None:
     client = TestClient(create_api_app(runtime))
     client.get("/login", follow_redirects=False)

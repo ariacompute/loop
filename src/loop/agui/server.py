@@ -24,7 +24,7 @@ def create_router(agui: AguiRuntime) -> APIRouter:
     async def run(request: Request) -> StreamingResponse:
         session_id = request.cookies.get(COOKIE_NAME)
         session: SessionState | None = agui.runtime.sessions.get(session_id)
-        if session is None:
+        if session is None or session.revoked or session.is_expired():
             raise HTTPException(
                 status_code=401, detail={"code": SESSION_MISSING, "message": "Not authenticated"}
             )

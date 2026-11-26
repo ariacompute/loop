@@ -10,6 +10,7 @@ RLS only filters rows; it is not an authorization decision — the dual gate in
 from __future__ import annotations
 
 import json
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -23,15 +24,23 @@ from .storage import (
     current_subject,
 )
 
+_DOLLAR_QUOTED = re.compile(r"\$\$.*?\$\$", re.DOTALL)
+
+
 def _migration_statements(migrations_dir: str) -> list[str]:
     """Read versioned SQL files as the single source of truth for schema changes."""
     directory = Path(migrations_dir)
     statements: list[str] = []
     for path in sorted(directory.glob("*.sql")):
-        for raw in path.read_text(encoding="utf-8").split(";"):
-            statement = "\n".join(
-                line.split("--", 1)[0] for line in raw.splitlines()
-            ).strip()
+        without_comments = "\n".join(
+            line.split("--", 1)[0] for line in path.read_text(encoding="utf-8").splitlines()
+        )
+        # DO blocks contain their own semicolons; protect them before splitting.
+        protected = _DOLLAR_QUOTED.sub(
+            lambda match: match.group(0).replace(";", "\x00"), without_comments
+        )
+        for raw in protected.split(";"):
+            statement = raw.replace("\x00", ";").strip()
             if statement:
                 statements.append(statement)
     return statements

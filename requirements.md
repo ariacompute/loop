@@ -177,13 +177,14 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | `POST` | `/api/logout` | 丢弃本地会话 |
 | `POST` | `/api/agui/run` | AG-UI 1.0 `RunAgentInput` → HTTP/SSE 官方事件流 |
 | `POST` | `/api/mcp/call` | MCP catalog 的浏览器代理；工具调用在服务端经双门判定 |
+| `POST` | `/api/gates/{task_id}/decision` | 人工闸口决策；`task_id` 服务端生成、仅会话主体可提交，决策写审计 |
 
 ### 4.2 MCP JSON-RPC（独立端口 9100）
 
 - 方法：`tools/list`、`tools/call`；工具：`loop.read_metrics`（`mcp:read`）、
   `loop.write_note`（`mcp:write`）。
 - 必须携带三个头：`Authorization: Bearer`、`X-Loop-Peer-Key`、`X-Loop-Tunnel-Token`。
-- 每次 `tools/call` 独立过双门；失败返回 `error.data.reason_code`，不泄露令牌细节。
+- `tools/list` 与每次 `tools/call` 都独立过双门；失败返回 `error.data.reason_code`，不泄露令牌细节。
 - `loop.read_metrics` 结果内嵌 A2UI 1.0 消息，供 MCP catalog 渲染。
 
 ### 4.3 AG-UI 1.0 事件
@@ -197,7 +198,7 @@ auth_gate    = 签名有效 ∧ iss/aud 正确 ∧ 未过期 ∧ 未撤销 ∧ s
 | state | `STATE_SNAPSHOT` / `STATE_DELTA` / `ACTIVITY_SNAPSHOT` | 双门状态与活动状态 |
 | reasoning | `REASONING_START` / `REASONING_MESSAGE_*` / `REASONING_END` | 能力选择与决策解释 |
 | subagent | `SUBAGENT_STARTED` / `SUBAGENT_FINISHED` / `SUBAGENT_ERROR` | A2A 专家委派 |
-| custom | `loop:a2ui` / `loop:audit` / `loop:done` | A2UI 1.0 消息、脱敏审计与结果码 |
+| custom | `loop:a2ui` / `loop:audit` / `loop:gate` / `loop:done` | A2UI 1.0 消息、脱敏审计、人工闸口状态与结果码 |
 
 A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/client`
 订阅后交给 `@a2ui/web_core` 处理。
@@ -259,6 +260,9 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | --- | --- |
 | `lint` | `uvx --from ruff==0.13.0 ruff check src tests scripts`（ruff 不进 dev extra，避免污染 `uv.lock`） |
 | `backend` | `uv sync --frozen --extra dev` + `make test`（用例自带 dev 授权与不安全隧道夹具） |
+| `coverage` | 独立 pytest + XML/HTML 报告 + `--cov-fail-under=100`，报告作为 artifact 上传 |
+| `postgres` | PostgreSQL 18 service：pglast 解析迁移 SQL + 真库 `migrate()` + 跨主体 RLS 隔离 + 旧库复合主键升级 |
+| `catalog-integrity` | `npm ci` 后比对 vendored `mcp_catalog.json` 与 `@a2ui/catalog-mcp` 官方包的 sha256 |
 | `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
 | `ops-screen` | Node 22 + `npm ci` + 独立大屏 `npm run build`（typecheck + Vite） |
 | `e2e` | Playwright 浏览器流（34 项基线断言；`LOOP_PLUGIN_PACK=integrations` 时 35 项）；无浏览器默认 SKIP，`LOOP_E2E_STRICT=1` 转硬失败 |
@@ -266,7 +270,7 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；必须命中官方 core 与 AG-UI 1.0 依赖锚点 |
 
 CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路径覆盖，后者属 release 职责。
-七个并行 job 全部只读、不接触 secret。
+十个并行 job 全部只读、不接触 secret。
 
 ## 7. 非功能约束
 
@@ -299,7 +303,7 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | **496 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **510 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -319,7 +323,7 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
 `LOOP_SHOT_LANGS` 可收窄输出目录。缺浏览器同样 SKIP，
 `LOOP_E2E_STRICT=1` 转硬失败。截图脚本与 en/zh PNG 快照均位于 `screenshots/` 并入库，
 README 直接引用；`make clean` 不删除这些快照。
-`lint` / `backend` / `web` / `ops-screen` / `e2e` / `impeccable` / `policy` 七个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
+`lint` / `backend` / `coverage` / `postgres` / `catalog-integrity` / `web` / `ops-screen` / `e2e` / `impeccable` / `policy` 十个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
 ## 9. 已知限制
 
@@ -368,7 +372,7 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 496 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 510 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
 
 ## 11. 自我优化子系统（harness）
 
@@ -408,5 +412,5 @@ graph 查询、rag 检索骨架、notify 分发。
 - 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
   `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
 - 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
-- 验收：新增 9 个测试文件、91 个用例；`make test` 496 passed、4358 语句 / 1040 分支零缺失；
+- 验收：新增 9 个测试文件、91 个用例；`make test` 510 passed、4413 语句 / 1062 分支零缺失；
   默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

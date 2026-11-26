@@ -87,6 +87,14 @@ def test_gate_decision_endpoint(runtime) -> None:
     runtime.gates.request("run-1", "before_dispatch", subject)
     assert client.post("/api/gates/run-1/decision", json=decision).json() == {"ok": True}
     assert client.post("/api/gates/run-1/decision", json=decision).status_code == 409
+    audits = [
+        event
+        for event in runtime.audit.recent()
+        if event.layer == "gate" and event.action.endswith("before_dispatch")
+    ]
+    assert any(event.action == "decision:before_dispatch" and event.decision == "allow" for event in audits)
+    assert any(event.action == "decision-rejected:before_dispatch" and event.decision == "deny" for event in audits)
+    assert all(event.subject.startswith("subject:sha256:") for event in audits)
 
 
 def test_login_keycloak_redirect(runtime) -> None:

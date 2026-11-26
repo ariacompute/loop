@@ -51,6 +51,28 @@ def test_choose_skill_plugin_case_insensitive():
     assert choose_skill(card, "run OPS.INSPECT now").id == "Ops.Inspect"
 
 
+def test_capabilities_and_granted_scopes_filter_skills():
+    card = AgentCard(
+        name="x",
+        description="d",
+        endpoint="x",
+        capabilities={"a2a": True, "ops.fault-detect": True},
+        required_scopes=("mcp:read", "mcp:write"),
+        skills=(
+            AgentSkill(id="read_metrics", name="read", required_scope="mcp:read"),
+            AgentSkill(id="write_note", name="write", required_scope="mcp:write"),
+            AgentSkill(id="ops.fault-detect", name="detect", plugin_of="ext-integrations"),
+            AgentSkill(id="ops.other", name="other", plugin_of="ext-integrations"),
+        ),
+    )
+    assert choose_skill(card, "run ops.fault-detect", granted_scopes=("mcp:read",)).id == "ops.fault-detect"
+    assert choose_skill(card, "run ops.fault-detect", granted_scopes=()) is None
+    assert choose_skill(card, "run ops.other") is None
+    # Core skills stay delegated to the resource-side dual gate (SCOPE_DENIED).
+    assert choose_skill(card, "write a note", granted_scopes=("mcp:read",)).id == "write_note"
+    assert choose_skill(card.model_copy(update={"capabilities": {"a2a": False}}), "collect metrics") is None
+
+
 def test_choose_skill_undeclared_returns_none():
     card = AgentCard(name="x", description="d", endpoint="x")
     assert choose_skill(card, "anything") is None

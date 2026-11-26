@@ -97,9 +97,12 @@ class PluginRegistry:
         """
         existing = {s.id for s in card.skills}
         extra: list[AgentSkill] = []
+        capabilities = dict(card.capabilities)
         for plugin in self._plugins.values():
             if not plugin.active:
                 continue
+            for capability in plugin.manifest.capabilities:
+                capabilities[capability] = True
             for skill in plugin.manifest.skills:
                 if skill.id in existing:
                     raise LoopError(PLUGIN_NOT_FOUND, f"plugin skill {skill.id} shadows a declared skill")
@@ -115,7 +118,12 @@ class PluginRegistry:
                 existing.add(skill.id)
         if not extra:
             return card
-        return card.model_copy(update={"skills": tuple(card.skills) + tuple(extra)})
+        return card.model_copy(
+            update={
+                "skills": tuple(card.skills) + tuple(extra),
+                "capabilities": capabilities,
+            }
+        )
 
     def load(self, skill_id: str) -> PluginSkillAlias:
         """Lazy-load the plugin that owns ``skill_id`` and return its isolated alias."""

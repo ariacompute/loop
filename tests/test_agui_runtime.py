@@ -130,6 +130,21 @@ def test_intent_from_forwarded_props() -> None:
     assert _input_intent(placeholder_intent) == "Re-collect one resource metric"
 
 
+async def test_gate_task_id_is_server_generated(runtime, monkeypatch) -> None:
+    seen: dict[str, str] = {}
+
+    async def fake_handle(*, intent, token, peer_key, events, task_id, subject, **kwargs):
+        seen["task_id"] = task_id
+        return {"ok": True, "reason_code": "OK"}
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", fake_handle)
+    agui = AguiRuntime(runtime)
+    input = RunAgentInput(thread_id="t", run_id="client-run", messages=[])
+    session = SessionState(session_id="s", access_token="token")
+    [chunk async for chunk in agui.stream(input, session)]
+    assert seen["task_id"] and seen["task_id"] != "client-run"
+
+
 async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     async def fake_handle(*, intent, token, peer_key, events, **kwargs):
         runtime.audit.record(

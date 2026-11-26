@@ -76,7 +76,16 @@ def test_tools_list_with_valid_tunnel(runtime) -> None:
     app.include_router(router)
     client = TestClient(app)
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-    resp = client.post("/mcp", json=body, headers={"X-Loop-Tunnel-Token": token})
+    denied = client.post("/mcp", json=body, headers={"X-Loop-Tunnel-Token": token})
+    assert denied.json()["error"]["data"]["reason_code"] == "NO_PEER"
+
+    issued = runtime.dev_provider.issue(scopes=("mcp:read",))
+    headers = {
+        "X-Loop-Tunnel-Token": token,
+        "X-Loop-Peer-Key": runtime.settings.agent_peer_key,
+        "Authorization": f"Bearer {issued['access_token']}",
+    }
+    resp = client.post("/mcp", json=body, headers=headers)
     tools = resp.json()["result"]["tools"]
     assert tools[0]["name"] == "loop.read_metrics"
 

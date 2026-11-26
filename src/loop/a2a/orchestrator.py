@@ -61,6 +61,23 @@ class Orchestrator:
             return AIAnswerEnvelope.model_validate(value)
         return None
 
+    @staticmethod
+    def _as_result(
+        value: Any, skill: AgentSkill, fallback_payload: dict[str, Any]
+    ) -> SpecialistResult:
+        """Normalise plugin results so callers never need to handle a raw dict."""
+        if isinstance(value, SpecialistResult):
+            return value
+        if isinstance(value, dict):
+            return SpecialistResult(
+                ok=bool(value.get("ok", True)),
+                tool=str(value.get("tool") or f"plugin:{skill.id}"),
+                payload=dict(value.get("payload") or fallback_payload),
+                reason_code=str(value.get("reason_code") or "OK"),
+                message=str(value.get("message") or ""),
+            )
+        return SpecialistResult(ok=True, tool=f"plugin:{skill.id}", payload=fallback_payload)
+
     async def _evaluate_gate(
         self,
         workflow: Workflow,
@@ -104,6 +121,7 @@ class Orchestrator:
         events: AguiEventAdapter,
         task_id: str = "",
         subject: str = "",
+        scopes: tuple[str, ...] | None = None,
     ) -> dict[str, Any]:
         audit_subject = redact(peer_key, "peer")
         gate_subject = subject or peer_key
@@ -150,7 +168,7 @@ class Orchestrator:
         active_card = (
             self.skill_resolver(safe_intent) if self.skill_resolver else self.specialist_card
         )
-        skill = choose_skill(active_card, safe_intent)
+        skill = choose_skill(active_card, safe_intent, granted_scopes=scopes)
         if skill is None:
             self.audit.record(
                 layer="a2a",
@@ -197,8 +215,13 @@ class Orchestrator:
 
         envelope: AIAnswerEnvelope | None = None
         if skill.plugin_of and self.plugin_dispatch is not None:
+            # Plugin dispatch is a pure "prepare" step by contract: it computes the
+            # envelope and result but must not touch resources or platform state.
+            # Every state-changing action below runs only after all gates pass.
             plugin_payload = await self.plugin_dispatch(skill, safe_intent, token, events)
             envelope = self._as_envelope(plugin_payload.get("envelope"))
+            safe_payload = {k: v for k, v in plugin_payload.items() if k != "envelope"}
+            result_data = self._as_result(plugin_payload.get("result"), skill, safe_payload)
             try:
                 await self._evaluate_gate(
                     workflow, BEFORE_DISPATCH, envelope, events, task_id=task_id, subject=gate_subject
@@ -206,23 +229,15 @@ class Orchestrator:
                 await self._evaluate_gate(
                     workflow, BEFORE_INGEST, envelope, events, task_id=task_id, subject=gate_subject
                 )
-            except LoopError as exc:
-                return await gate_denied(exc.code, exc.message)
-            if envelope is not None:
-                if self.answer_sink is not None:
-                    self.answer_sink(envelope)
-                self.envelopes[envelope.answer_id] = envelope
-            safe_payload = {k: v for k, v in plugin_payload.items() if k != "envelope"}
-            result_data = plugin_payload.get("result") or SpecialistResult(
-                ok=True, tool=f"plugin:{skill.id}", payload=safe_payload
-            )
-            try:
                 await self._evaluate_gate(
                     workflow, BEFORE_REPORT, envelope, events, task_id=task_id, subject=gate_subject
                 )
             except LoopError as exc:
                 return await gate_denied(exc.code, exc.message)
             if envelope is not None:
+                if self.answer_sink is not None:
+                    self.answer_sink(envelope)
+                self.envelopes[envelope.answer_id] = envelope
                 await events.envelope(envelope)
                 sent += await self._emit_ui(events, validator, four_element(envelope))
         else:

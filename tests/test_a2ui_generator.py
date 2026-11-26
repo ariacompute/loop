@@ -53,6 +53,20 @@ def test_generator_denied_is_valid() -> None:
     assert "SCOPE_DENIED" in json.dumps(messages)
 
 
+def test_denied_after_result_passes_one_strict_processor() -> None:
+    from loop.a2ui import create_message_processor
+
+    processor = create_message_processor()
+    messages = (
+        thinking("collect metrics")
+        + result("collect metrics", [{"name": "cpu", "value": 12, "unit": "%"}])
+        + denied("GATE_REQUIRED", "human approval was denied")
+    )
+    validate_messages(messages, processor)
+    assert any("deleteSurface" in message for message in messages)
+    assert sum(1 for message in messages if "createSurface" in message) == 3
+
+
 def test_generator_empty_metrics_and_close() -> None:
     messages = thinking("ignored") + result("ignored", [], note=None)
     assert "(no metrics)" in json.dumps(messages)

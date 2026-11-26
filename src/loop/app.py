@@ -20,7 +20,7 @@ from .agui.runtime import AguiRuntime
 from .agui.server import create_router as create_agui_router
 from .a2ui import describe, mcp_tool_surface
 from .mcp.server import TOOLS, _execute as mcp_execute
-from .audit import redact
+from .audit import fingerprint, redact
 from .config import load_settings
 from .contracts.storage import request_subject
 from .errors import GATE_REQUIRED, NONCE_MISMATCH, SESSION_MISSING, LoopError
@@ -485,6 +485,14 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             )
         accepted = runtime.gates.decide(task_id, gate, session.subject, approved)
         if not accepted:
+            runtime.audit.record(
+                layer="gate",
+                action=f"decision-rejected:{gate}",
+                decision="deny",
+                subject=redact(session.subject, "subject"),
+                reason_code=GATE_REQUIRED,
+                detail={"task_id": fingerprint(task_id), "gate": gate},
+            )
             raise HTTPException(
                 status_code=409,
                 detail={"code": GATE_REQUIRED, "message": "no pending gate for this subject"},

@@ -46,6 +46,16 @@ def _body() -> dict[str, object]:
 def test_status_and_read_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runtime = _runtime(tmp_path, monkeypatch)
     with _client(runtime) as client:
+        for path in (
+            "/api/harness/status",
+            "/api/harness/versions",
+            "/api/harness/versions/missing",
+            "/api/harness/experience",
+            "/api/harness/experience?category=ops",
+            "/api/harness/runs/missing",
+        ):
+            assert client.get(path).status_code == 401
+        assert client.get("/login").status_code == 200
         status = client.get("/api/harness/status")
         assert status.status_code == 200
         assert status.json()["enabled"] is True
@@ -61,18 +71,21 @@ def test_disabled_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     runtime = _runtime(tmp_path, monkeypatch, enabled=False)
     assert runtime.harness_engine is None
     with _client(runtime) as client:
+        assert client.get("/api/harness/status").status_code == 401
+        assert client.post("/api/harness/optimize", json=_body()).status_code == 401
+        assert client.post("/api/harness/versions/h1/promote").status_code == 401
+        assert client.get("/login").status_code == 200
         assert client.get("/api/harness/status").json() == {"enabled": False, "versions": [], "current": None}
         assert client.get("/api/harness/versions").json() == {"versions": []}
         assert client.get("/api/harness/experience").json() == {"entries": []}
         assert client.get("/api/harness/versions/h1").status_code == 503
-        assert client.post("/api/harness/optimize", json=_body()).status_code == 401
-        assert client.post("/api/harness/versions/h1/promote").status_code == 401
+        assert client.post("/api/harness/optimize", json=_body()).status_code == 503
         assert client.get("/api/harness/runs/anything").status_code == 503
-        assert client.get("/login").status_code == 200
         assert client.post("/api/harness/versions/h1/promote").status_code == 503
 
 
 def test_optimize_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOOP_HARNESS_AUTO_APPROVE", "1")
     runtime = _runtime(tmp_path, monkeypatch)
     with _client(runtime) as client:
         assert client.post("/api/harness/optimize", json=_body()).status_code == 401
@@ -95,16 +108,25 @@ def test_optimize_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         assert client.get("/api/harness/versions").json()["versions"]
 
 
+def test_request_body_cannot_enable_auto_approve() -> None:
+    from loop.harness.api import _request_from
+
+    body = {"task_id": "t", "samples": [], "auto_approve": True}
+    assert _request_from(body, auto_approve=False).auto_approve is False
+    assert _request_from(body, auto_approve=True).auto_approve is True
+
+
 def test_version_detail_and_promote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runtime = _runtime(tmp_path, monkeypatch)
     assert runtime.harness_store is not None
     runtime.harness_store.save_version(build_harness("h-1"))
     with _client(runtime) as client:
+        assert client.get("/api/harness/versions/h-1").status_code == 401
+        assert client.post("/api/harness/versions/h-1/promote").status_code == 401
+        assert client.get("/login").status_code == 200
         detail = client.get("/api/harness/versions/h-1")
         assert detail.status_code == 200
         assert detail.json()["version"] == "h-1"
-        assert client.post("/api/harness/versions/h-1/promote").status_code == 401
-        assert client.get("/login").status_code == 200
         promoted = client.post("/api/harness/versions/h-1/promote")
         assert promoted.status_code == 200
         assert promoted.json()["version"] == "h-1"

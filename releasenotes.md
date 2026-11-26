@@ -28,15 +28,17 @@
   lifecycle state and AgentCard capability sets, with no silent fallback in
   `choose_skill`.
 - **Storage and API** — PostgreSQL RLS uses `set_config('app.subject', %s, true)`,
-  `FORCE ROW LEVEL SECURITY` and `(subject, id)` keys, with the request subject bound
-  once at the HTTP boundary. Revoked sessions are rejected everywhere;
-  `/api/cards.merged` is added and every `/api/mcp/call` method goes through the
-  shared `TOOLS` registry and the dual gate.
-- **Delivery** — CI has seven jobs (including ops-screen build and browser E2E),
-  images carry the harness seeds, the ops-screen reads real `/api/status` metrics,
-  and GHCR publishing uses the long-lived `ARIACOMPUTE_TOKEN` PAT.
-- **Acceptance** — **496 tests, 100% statement and branch coverage** (4358 statements /
-  1040 branches); `make demo` 6 assertions and `make e2e` 34 baseline assertions pass.
+  `ALTER TABLE ... FORCE ROW LEVEL SECURITY` and `(subject, id)` keys (legacy primary
+  keys are upgraded on migrate), with the request subject bound once at the HTTP
+  boundary. Revoked sessions are rejected everywhere; `/api/cards.merged` is added
+  and every `/api/mcp/call` method goes through the shared `TOOLS` registry and the
+  dual gate.
+- **Delivery** — CI has ten jobs (including PostgreSQL/RLS and catalog-integrity
+  checks, ops-screen build and browser E2E), images carry the harness seeds and
+  migrations, the ops-screen reads real `/api/status` metrics, and GHCR publishing
+  uses the long-lived `ARIACOMPUTE_TOKEN` PAT.
+- **Acceptance** — **510 tests, 100% statement and branch coverage** (4413 statements /
+  1062 branches); `make demo` 6 assertions and `make e2e` 34 baseline assertions pass.
 
 ## What's new — browser E2E for harness self-optimization
 
@@ -68,8 +70,8 @@ now optimises the agent's external harness while keeping the model frozen:
   fail-closed errors.
 - **New API** — `/api/harness/status`, `/versions`, `/versions/{version}`,
   `/experience`, `/runs/{run_id}`, `POST /optimize` and `POST /versions/{version}/promote`.
-- **Acceptance** — **496 tests, 100% statement and branch coverage** (4358 statements /
-  1040 branches). All new validation, rejection, gate and egress branches are covered.
+- **Acceptance** — **510 tests, 100% statement and branch coverage** (4413 statements /
+  1062 branches). All new validation, rejection, gate and egress branches are covered.
 
 ## What's new — platform (contracts / components / plugins)
 
@@ -106,7 +108,7 @@ customised by plugins rather than by editing the kernel.
 - **New endpoints** — `/api/plugins`, `/api/assets(/import)`,
   `/api/inspection/templates`, `/api/knowledge/stale`, `/api/graph/query`,
   `/api/ai-answers/{id}`, `/api/cards` (merged AgentCards).
-- **Verification** — 496 tests at 100% statement and branch coverage (4358 statements, 1040 branches, 0 missed);
+- **Verification** — 510 tests at 100% statement and branch coverage (4413 statements, 1062 branches, 0 missed);
   `make demo` 6 assertions; both `web/` and `ops-screen/` builds pass.
 - **Coverage gate** — `make test` and CI now enforce statement + branch coverage at 100%
   via `--cov-branch --cov-fail-under=100`; the remaining negative-path branches are covered.
@@ -340,7 +342,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `make test` | 496 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `make test` | 510 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -359,8 +361,8 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **496 tests at 100% statement and branch coverage** (4358 statements,
-1040 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
+The Python test suite now counts **510 tests at 100% statement and branch coverage** (4413 statements,
+1062 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
 Harness² self-optimization: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests

@@ -21,12 +21,16 @@ function registerWebComponents() {
   }
 }
 
+// Surfaces declare their own catalogId; registering two distinct catalogs lets
+// an McpApp surface resolve the MCP id instead of falling back to the basic id.
 export const hostCatalog = new Catalog<ReactCatalogComponent>(
   basicCatalog.id,
   "1.0",
-  [...basicCatalog.components.values(), ...mcpCatalog.components.values()] as ReactCatalogComponent[],
-  [...basicCatalog.functions.values(), ...mcpCatalog.functions.values()] as never,
+  [...basicCatalog.components.values()] as ReactCatalogComponent[],
+  [...basicCatalog.functions.values()] as never,
 ) as never;
+
+export const mcpHostCatalog = mcpCatalog as never;
 
 function mcpProxyClient() {
   const call = async (method: string, params: Record<string, unknown>) => {
@@ -49,7 +53,7 @@ function mcpProxyClient() {
 
 export function createProcessor(actionHandler: (action: { name: string; surfaceId: string; context?: Record<string, unknown> }) => void) {
   registerWebComponents();
-  const processor = new MessageProcessor([hostCatalog] as never, actionHandler as never);
+  const processor = new MessageProcessor([hostCatalog, mcpHostCatalog] as never, actionHandler as never);
   configureMcpCatalog({
     processor: processor as never,
     getMcpClientForTool: () => mcpProxyClient() as never,

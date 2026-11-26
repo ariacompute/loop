@@ -170,7 +170,7 @@ class Runtime:
         )
 
         conductor_card = orchestrator_card()
-        gates = GateDecisionStore()
+        gates = GateDecisionStore(audit=audit.record)
         orchestrator = Orchestrator(
             card=conductor_card,
             specialist=specialist,
@@ -239,6 +239,7 @@ class Runtime:
     def set_peers(self, peers: list[str]) -> None:
         self.allowed_peers = list(peers)
         self.guard.set_allowed_peers(peers)
+        self.tunnel.set_allowed_peers(peers)
         target = Path(self.settings.allowed_peers_file)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("\n".join(peers) + "\n", encoding="utf-8")
@@ -252,6 +253,7 @@ class Runtime:
         peers = list(load_allowed_peers(self.settings.allowed_peers_file))
         self.allowed_peers = peers
         self.guard.set_allowed_peers(peers)
+        self.tunnel.set_allowed_peers(peers)
         return tuple(peers)
 
     # ---- observability ----

@@ -16,6 +16,7 @@ def _data(plugin_id="ext-integrations", skill_id="ops.fault-detect"):
         "id": plugin_id,
         "version": "0.1.0",
         "display_name": "外部系统",
+        "capabilities": [skill_id],
         "required_scopes": ["mcp:read"],
         "skills": [{"id": skill_id, "required_scope": "mcp:read", "entry": "fault/detect.py"}],
         "gates": list(REQUIRED_GATES),
@@ -45,6 +46,7 @@ def test_register_discover_merge_and_route(tmp_path):
 
     merged = registry.merge_card(_base_card())
     assert len(merged.skills) == 2
+    assert "ops.fault-detect" in merged.capabilities
     assert choose_skill(merged, "请做 ops.fault-detect 定界").id == "ops.fault-detect"
     assert choose_skill(merged, "collect metrics").id == "read_metrics"
 

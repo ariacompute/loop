@@ -28,12 +28,27 @@ from ..errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
 log = logging.getLogger(__name__)
 
 DEFAULT_FORWARD_TEMPLATE = "{bin} forward {port} {addr}"
-PEER_KEY_PATTERN = re.compile(r"^(?!-)[A-Za-z0-9._~+/=-]{4,256}$")
+# A WireGuard nodekey is `nodekey:<64 hex>` (colon included); the legacy short
+# peer name remains valid for local demos and the allow-list file.
+PEER_KEY_PATTERN = re.compile(
+    r"^(?:nodekey:[0-9A-Fa-f]{64}|(?!-)[A-Za-z0-9._~+/=-]{4,256})$"
+)
 ENV_NAME_PATTERN = re.compile(r"^[A-Z_][A-Z0-9_]*$")
-CHILD_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL")
+CHILD_ENV_KEYS = (
+    "PATH",
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "TAILCAT_DERPMAP_URL",
+)
+RESERVED_ENV_KEYS = frozenset(CHILD_ENV_KEYS)
 
 
-@dataclass(frozen=True)
+@dataclass
 class TunnelSpec:
     address: str
     allowed_peers: tuple[str, ...] = ()
@@ -64,6 +79,9 @@ def build_forward_command(
     for peer in spec.allowed_peers:
         if not isinstance(peer, str) or not PEER_KEY_PATTERN.fullmatch(peer):
             raise LoopError(CONFIG_INVALID, "Allowed peer key contains unsafe characters", 400)
+        # NOTE: on the real tailcat CLI `--allow` belongs to the upstream `serve`
+        # process; on this client `forward` invocation it is a local simulation
+        # of that policy. The actual network gate is mcp.guard's peer check.
         command.extend(("--allow", peer))
     return command
 
@@ -148,7 +166,10 @@ class TailcatTunnel:
 
     def _start_tailcat(self) -> None:
         assert self._binary is not None
-        if not ENV_NAME_PATTERN.fullmatch(self.spec.psk_env):
+        if (
+            not ENV_NAME_PATTERN.fullmatch(self.spec.psk_env)
+            or self.spec.psk_env in RESERVED_ENV_KEYS
+        ):
             raise LoopError(CONFIG_INVALID, "PSK environment variable name is invalid", 503)
         psk = self._psk_value or os.environ.get(self.spec.psk_env, "")
         if not psk:
@@ -228,6 +249,13 @@ class TailcatTunnel:
             "allowed_peers": len(self.spec.allowed_peers),
             "e2e_encrypted": self._mode == "tailcat",
         }
+
+    def set_allowed_peers(self, peers: list[str]) -> None:
+        """Converge the peer policy; a running tailcat process must rebuild its argv."""
+        self.spec.allowed_peers = tuple(peers)
+        if self._mode == "tailcat":
+            self.close()
+            self.start()
 
     def close(self) -> None:
         if self._process is not None and self._process.poll() is None:

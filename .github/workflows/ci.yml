@@ -1,11 +1,13 @@
 name: CI
 
 # The same gate set runs on every push to main, on every pull request and on manual
-# dispatch. The eight jobs are independent and run in parallel:
+# dispatch. The ten jobs are independent and run in parallel:
 #
 #   lint         ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
 #   backend      uv sync --frozen --extra dev + make test (statement + branch coverage gate)
 #   coverage     dedicated pytest run with XML/HTML reports + --cov-fail-under=100; uploads the report
+#   postgres     real PostgreSQL service: pglast grammar check + migrate() + RLS cross-subject isolation
+#   catalog      vendored mcp_catalog.json byte-identical to the pinned npm package
 #   web          npm ci + npm run build (== `make build`) + mwg:scan (advisory only)
 #   ops-screen   npm ci + typecheck/build of the independent 3D status screen
 #   policy       repo hard conventions: no credentials/local state in VCS, zero code execution in
@@ -24,7 +26,7 @@ name: CI
 #   QEMU multi-arch builds.
 # - No impeccable render pass in CI: it would need a second dev server + Chromium; that
 #   assertion stays local (see docs/runbook.md and web/DESIGN.md).
-# - No secrets touched: all eight jobs are read-only on the repo; tests bring their own dev
+# - No secrets touched: all ten jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
 on:
@@ -140,6 +142,133 @@ jobs:
             artifacts/coverage-html
           if-no-files-found: ignore
           retention-days: 7
+
+  postgres:
+    name: PostgreSQL (migrations + RLS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: loop
+          POSTGRES_PASSWORD: loop
+          POSTGRES_DB: loop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U loop -d loop"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dev dependencies
+        run: uv sync --frozen --extra dev
+
+      # pglast embeds libpg_query (the real PostgreSQL grammar): offline fake cursors
+      # cannot catch a bare FORCE or a comment/split ordering bug.
+      - name: Parse migration statements with the PostgreSQL grammar
+        run: |
+          set -euo pipefail
+          uv run --frozen --with pglast==8.9 python - <<'PY'
+          from loop.contracts.postgres import _migration_statements
+          from pglast import parse_sql
+          from pglast.parser import ParseError
+
+          statements = _migration_statements("migrations")
+          assert len(statements) > 20, "migration statements were not split correctly"
+          for index, statement in enumerate(statements):
+              try:
+                  parse_sql(statement)
+              except ParseError as exc:
+                  raise SystemExit(f"[{index}] invalid migration SQL: {exc}\n{statement}") from exc
+          print(f"pglast: {len(statements)} migration statements parsed")
+          PY
+
+      - name: Migrate a real database and assert RLS isolation
+        env:
+          LOOP_PG_DSN: postgresql://loop:loop@localhost:5432/loop
+        run: |
+          set -euo pipefail
+          uv run python - <<'PY'
+          import os
+
+          import psycopg
+
+          from loop.contracts.postgres import PostgresBackend
+          from loop.contracts.storage import KnowledgeDoc, current_subject
+
+          dsn = os.environ["LOOP_PG_DSN"]
+          backend = PostgresBackend(dsn=dsn, subject="alice")
+          backend.migrate()
+
+          doc = KnowledgeDoc(id="rls-k1", type="runbook", title="t", body="alice-only")
+          backend.knowledge.put(doc)
+          token = current_subject.set("bob")
+          try:
+              assert backend.knowledge.get("rls-k1") is None, "RLS leaked another subject's row"
+          finally:
+              current_subject.reset(token)
+          assert backend.knowledge.get("rls-k1") is not None, "owner lost its own row"
+
+          # Simulate an old database whose knowledge PK was (id): migrate must converge.
+          with psycopg.connect(dsn) as conn:
+              conn.execute("ALTER TABLE loop_knowledge DROP CONSTRAINT loop_knowledge_pkey")
+              conn.execute("ALTER TABLE loop_knowledge ADD PRIMARY KEY (id)")
+          backend.migrate()
+          with psycopg.connect(dsn) as conn:
+              definition = conn.execute(
+                  "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                  "WHERE conrelid = 'loop_knowledge'::regclass AND contype = 'p'"
+              ).fetchone()[0]
+          assert definition == "PRIMARY KEY (subject, id)", definition
+          print("postgres: migration, RLS isolation and legacy PK upgrade verified")
+          PY
+
+  catalog-integrity:
+    name: Catalog (vendored vs npm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      # Server-side validation and browser rendering must share one exact schema.
+      - name: Compare vendored and official MCP catalog checksums
+        run: |
+          set -euo pipefail
+          official="$(sha256sum web/node_modules/@a2ui/catalog-mcp/catalog.json | cut -d' ' -f1)"
+          vendored="$(sha256sum src/loop/a2ui/mcp_catalog.json | cut -d' ' -f1)"
+          if [ "$official" != "$vendored" ]; then
+            echo "::error::vendored mcp_catalog.json drifted from the pinned npm package"
+            echo "official=$official vendored=$vendored"
+            exit 1
+          fi
+          echo "catalog: vendored schema matches @a2ui/catalog-mcp ($vendored)"
 
   web:
     name: Web (typecheck + build)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 
+from loop.audit import fingerprint
 from loop.gates import GateDecisionStore
 
 
@@ -34,6 +35,34 @@ def test_gate_rejection_is_not_approval() -> None:
     store.request("run-1", "before_ingest", "alice")
     store.decide("run-1", "before_ingest", "alice", False)
     assert asyncio.run(store.wait("run-1", "before_ingest", "alice")) is False
+
+
+def test_gate_decisions_are_audited_without_plaintext() -> None:
+    events: list[dict] = []
+    store = GateDecisionStore(timeout=0.01, audit=lambda **kwargs: events.append(kwargs))
+    store.request("run-secret", "before_dispatch", "alice-secret")
+    assert store.decide("run-secret", "before_dispatch", "alice-secret", True) is True
+    assert asyncio.run(store.wait("run-secret", "before_dispatch", "alice-secret")) is True
+    store.request("timeout-run", "before_report", "bob-secret")
+    assert asyncio.run(store.wait("timeout-run", "before_report", "bob-secret")) is False
+
+    assert [event["action"] for event in events] == [
+        "decision:before_dispatch",
+        "timeout:before_report",
+    ]
+    assert [event["decision"] for event in events] == ["allow", "deny"]
+    assert all(event["layer"] == "gate" for event in events)
+    assert all(event["subject"].startswith("subject:sha256:") for event in events)
+    assert events[0]["detail"]["task_id"] == fingerprint("run-secret")
+    assert "alice-secret" not in str(events) and "run-secret" not in str(events)
+
+
+def test_gate_request_does_not_steal_pending_owner() -> None:
+    store = GateDecisionStore(timeout=1.0)
+    store.request("run-1", "before_dispatch", "alice")
+    store.request("run-1", "before_dispatch", "bob")
+    assert store.decide("run-1", "before_dispatch", "bob", True) is False
+    assert store.decide("run-1", "before_dispatch", "alice", True) is True
 
 
 def test_gate_requests_prune_expired_entries() -> None:

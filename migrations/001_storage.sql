@@ -14,8 +14,21 @@ CREATE TABLE IF NOT EXISTS loop_knowledge (
     version INTEGER NOT NULL DEFAULT 1,
     citation_count INTEGER NOT NULL DEFAULT 0
 );
+-- Older databases used PRIMARY KEY (id); converge to the RLS-safe composite key.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'loop_knowledge'::regclass
+          AND contype = 'p'
+          AND pg_get_constraintdef(oid) = 'PRIMARY KEY (subject, id)'
+    ) THEN
+        ALTER TABLE loop_knowledge DROP CONSTRAINT IF EXISTS loop_knowledge_pkey;
+        ALTER TABLE loop_knowledge ADD PRIMARY KEY (subject, id);
+    END IF;
+END $$;
 ALTER TABLE loop_knowledge ENABLE ROW LEVEL SECURITY;
-FORCE ROW LEVEL SECURITY;
+ALTER TABLE loop_knowledge FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS loop_knowledge_rls ON loop_knowledge;
 CREATE POLICY loop_knowledge_rls ON loop_knowledge
     USING (subject = current_setting('app.subject', true))
@@ -28,8 +41,20 @@ CREATE TABLE IF NOT EXISTS loop_graph_edges (
     target TEXT NOT NULL,
     PRIMARY KEY (subject, source, relation, target)
 );
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'loop_graph_edges'::regclass
+          AND contype = 'p'
+          AND pg_get_constraintdef(oid) = 'PRIMARY KEY (subject, source, relation, target)'
+    ) THEN
+        ALTER TABLE loop_graph_edges DROP CONSTRAINT IF EXISTS loop_graph_edges_pkey;
+        ALTER TABLE loop_graph_edges ADD PRIMARY KEY (subject, source, relation, target);
+    END IF;
+END $$;
 ALTER TABLE loop_graph_edges ENABLE ROW LEVEL SECURITY;
-FORCE ROW LEVEL SECURITY;
+ALTER TABLE loop_graph_edges FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS loop_graph_edges_rls ON loop_graph_edges;
 CREATE POLICY loop_graph_edges_rls ON loop_graph_edges
     USING (subject = current_setting('app.subject', true))
@@ -41,7 +66,7 @@ CREATE TABLE IF NOT EXISTS loop_events (
     payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 ALTER TABLE loop_events ENABLE ROW LEVEL SECURITY;
-FORCE ROW LEVEL SECURITY;
+ALTER TABLE loop_events FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS loop_events_rls ON loop_events;
 CREATE POLICY loop_events_rls ON loop_events
     USING (subject = current_setting('app.subject', true))
@@ -54,7 +79,7 @@ CREATE TABLE IF NOT EXISTS loop_notifications (
     created_at TEXT NOT NULL DEFAULT ''
 );
 ALTER TABLE loop_notifications ENABLE ROW LEVEL SECURITY;
-FORCE ROW LEVEL SECURITY;
+ALTER TABLE loop_notifications FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS loop_notifications_rls ON loop_notifications;
 CREATE POLICY loop_notifications_rls ON loop_notifications
     USING (subject = current_setting('app.subject', true))

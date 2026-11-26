@@ -77,6 +77,7 @@ RUN uv sync --frozen --no-install-project
 
 COPY src ./src
 COPY harness ./harness
+COPY migrations ./migrations
 RUN uv sync --frozen
 
 # Front-end assets + runtime dirs (keys/ bin/ artifacts/ are gitignored and rebuilt inside the image).

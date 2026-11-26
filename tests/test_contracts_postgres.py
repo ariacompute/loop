@@ -75,11 +75,41 @@ def test_migrate_applies_all_statements():
     backend, conn, cursor = make_backend()
     backend.migrate()
     assert len([c for c in cursor.calls if c[0] in statements]) == len(statements)
-    assert any("FORCE ROW LEVEL SECURITY" in statement for statement in statements)
+    forced = [s for s in statements if "FORCE ROW LEVEL SECURITY" in s]
+    assert len(forced) == 4
+    assert all(s.startswith("ALTER TABLE") for s in forced)
+    assert not any(s.startswith("FORCE") for s in statements)
     assert any("PRIMARY KEY (subject, id)" in statement for statement in statements)
+    blocks = [s for s in statements if s.startswith("DO $$")]
+    assert len(blocks) == 2
+    assert all("pg_get_constraintdef" in s for s in blocks)
     assert cursor.calls[0][0] == "SELECT set_config('app.subject', %s, true)"
     assert cursor.calls[0][1] == ("alice",)
     assert conn.commits == 1 and cursor.closed and conn.closed
+
+
+def test_migration_statements_strip_comments_before_splitting(tmp_path):
+    (tmp_path / "001_test.sql").write_text(
+        "-- header with a semicolon; must not become SQL\n"
+        "CREATE TABLE demo (id TEXT PRIMARY KEY);\n"
+        "DO $$\nBEGIN\n    IF 1 = 1 THEN\n        PERFORM 1;\n    END IF;\nEND $$;\n",
+        encoding="utf-8",
+    )
+    assert _migration_statements(str(tmp_path)) == [
+        "CREATE TABLE demo (id TEXT PRIMARY KEY)",
+        "DO $$\nBEGIN\n    IF 1 = 1 THEN\n        PERFORM 1;\n    END IF;\nEND $$",
+    ]
+
+
+def test_migration_statements_are_valid_postgres_sql():
+    pglast = pytest.importorskip("pglast")
+    from pglast.parser import ParseError
+
+    for statement in _migration_statements("migrations"):
+        try:
+            pglast.parse_sql(statement)
+        except ParseError as exc:
+            pytest.fail(f"invalid migration statement: {statement}\n{exc}")
 
 
 def test_migrate_fails_closed_without_migrations(tmp_path):

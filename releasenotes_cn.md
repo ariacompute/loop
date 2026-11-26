@@ -20,12 +20,13 @@
 - **A2UI 与插件**：官方 core 启用 `STRICT_VALIDATION`，内置并注册官方 MCP catalog；
   插件技能按生命周期与 AgentCard 能力集过滤，`choose_skill` 不再静默兜底。
 - **存储与 API**：PostgreSQL RLS 改用 `set_config('app.subject', %s, true)`、
-  `FORCE ROW LEVEL SECURITY` 与 `(subject, id)` 复合主键，HTTP 入口统一绑定请求主体；
-  撤销会话全链路拒绝；新增 `/api/cards.merged`，`/api/mcp/call` 所有方法统一走 `TOOLS`
-  注册表与双门。
-- **交付**：CI 扩到 7 个 job（含 ops-screen 构建与浏览器 E2E），镜像带上 harness 种子，
-  大屏读取真实 `/api/status` 指标，GHCR 改用长期 PAT `ARIACOMPUTE_TOKEN`。
-- **验收**：**496 用例、语句与分支覆盖率 100%**（4358 语句 / 1040 分支，0 缺失），
+  `ALTER TABLE ... FORCE ROW LEVEL SECURITY` 与 `(subject, id)` 复合主键（旧库迁移时自动升级主键），
+  HTTP 入口统一绑定请求主体；撤销会话全链路拒绝；新增 `/api/cards.merged`，
+  `/api/mcp/call` 所有方法统一走 `TOOLS` 注册表与双门。
+- **交付**：CI 扩到 10 个 job（含真 PostgreSQL/RLS、catalog 校验和、ops-screen 构建与浏览器 E2E），
+  镜像带上 harness 种子与 migrations，大屏读取真实 `/api/status` 指标，
+  GHCR 改用长期 PAT `ARIACOMPUTE_TOKEN`（需 `packages: write`）。
+- **验收**：**510 用例、语句与分支覆盖率 100%**（4413 语句 / 1062 分支，0 缺失），
   `make demo` 6 项断言、`make e2e` 34 项基线断言全绿。
 
 ## 本次更新：浏览器 E2E 覆盖 Harness 自我优化
@@ -52,7 +53,7 @@
   凭据只按环境变量名引用，错误红化且 fail-closed。
 - **新增端点**：`/api/harness/status`、`/versions`、`/versions/{version}`、`/experience`、
   `/runs/{run_id}`、`POST /optimize`、`POST /versions/{version}/promote`。
-- **验收**：**496 用例、语句与分支覆盖率 100%**（4358 条语句 / 1040 个分支，0 缺失），
+- **验收**：**510 用例、语句与分支覆盖率 100%**（4413 条语句 / 1062 个分支，0 缺失），
   新增校验、拒绝、闸口与出口负例全部覆盖。
 
 ## 本次更新（平台化）
@@ -80,7 +81,7 @@
   隔离彩色色板；控制台新增 `FourElementCard` 与 `GateApproval`（原生 `<dialog>`）。
 - **新增端点**：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、
   `/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards`（合并 AgentCard）。
-- **验收基线**：**496 用例、语句与分支覆盖率 100%**（4358 条语句 / 1040 个分支，0 缺失）；`make demo` 6 项断言；
+- **验收基线**：**510 用例、语句与分支覆盖率 100%**（4413 条语句 / 1062 个分支，0 缺失）；`make demo` 6 项断言；
   `web/` 与 `ops-screen/` 构建均通过。
 - **覆盖率门禁**：`make test` 与 CI 通过 `--cov-branch --cov-fail-under=100` 强制语句 + 分支双 100%，
   补齐的均为负例与边界分支。
@@ -99,7 +100,7 @@
 - 官方 `@path` / `@call` 表达式由 core 求值；宿主只保留 payload 上限、危险键、组件名检查与脱敏审计。
 - 支持 **MCP Apps + A2UI catalog**：工具结果/resource 中的 A2UI 消息由前端渲染；
   浏览器 MCP 调用经 `/api/mcp/call` 代理，所有访问仍只由 `mcp.guard` 双门判定。
-- 测试基线更新为 **496 passed、语句与分支覆盖率 100%**（4358 条语句 / 1040 个分支，0 缺失，含后续平台化）；
+- 测试基线更新为 **510 passed、语句与分支覆盖率 100%**（4413 条语句 / 1062 个分支，0 缺失，含后续平台化）；
   `make demo` 6 项、`make e2e` 29 项断言通过新协议。
 
 ## 一、总览
@@ -293,7 +294,7 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 496 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `make test` | 510 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -310,7 +311,7 @@ docker run --rm -p 8000:8000 \
 交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现为 **496 用例、语句与分支覆盖率 100%**（4358 条语句 / 1040 个分支，0 缺失）：
+Python 测试套件现为 **510 用例、语句与分支覆盖率 100%**（4413 条语句 / 1062 个分支，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一条未松。
 

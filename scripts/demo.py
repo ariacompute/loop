@@ -178,10 +178,13 @@ def main() -> None:
             ok("privilege escalation blocked: mcp:read token calling write tool rejected (SCOPE_DENIED)")
 
             client.post("/api/revoke")
-            revoked = round_trip("Collect metrics again")
-            if (done_payload(revoked) or {}).get("reason_code") != "TOKEN_REVOKED":
-                fail(f"still accessible after revocation: {done_payload(revoked)}")
-            ok("revocation effective: resource access rejected after token revocation (TOKEN_REVOKED)")
+            with client.stream(
+                "POST", "/api/agui/run", json=agui_body("Collect metrics again", "demo-revoked")
+            ) as revoked_response:
+                revoked_status = revoked_response.status_code
+            if revoked_status != 401:
+                fail(f"still accessible after revocation: HTTP {revoked_status}")
+            ok("revocation effective: AG-UI run rejected with HTTP 401 after token revocation")
 
             client.get("/login", follow_redirects=False)
             client.post("/api/peers/remove")

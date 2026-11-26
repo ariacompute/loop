@@ -78,6 +78,50 @@ def test_build_forward_command() -> None:
         del os.environ["LOOP_TAILCAT_FORWARD_ARGS"]
 
 
+def test_build_forward_command_accepts_wireguard_nodekey() -> None:
+    nodekey = "nodekey:" + "a" * 64
+    spec = TunnelSpec(address="tcABC", allowed_peers=(nodekey,))
+    assert build_forward_command("/bin/tailcat", spec)[-2:] == ["--allow", nodekey]
+    with pytest.raises(LoopError) as cap:
+        build_forward_command("/bin/tailcat", TunnelSpec(address="tcABC", allowed_peers=("nodekey:short",)))
+    assert cap.value.code == CONFIG_INVALID
+
+
+def test_psk_env_cannot_override_child_environment() -> None:
+    spec = TunnelSpec(address="tcX", local_port=1234, psk_env="PATH")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="secret", checker=lambda *a: True)
+    with pytest.raises(LoopError) as cap:
+        tunnel.start()
+    assert cap.value.code == CONFIG_INVALID
+
+
+def test_set_allowed_peers_rebuilds_tailcat_argv(monkeypatch) -> None:
+    commands: list[list[str]] = []
+
+    def fake_popen(command, **kwargs):
+        commands.append(command)
+        return FakeProc(returncode=None)
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", fake_popen)
+    spec = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("peer-a", "peer-b"), psk_env="LOOP_TEST_PSK")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True)
+    tunnel.start()
+    tunnel.set_allowed_peers(["peer-a"])
+    assert len(commands) == 2
+    assert commands[-1][-2:] == ["--allow", "peer-a"]
+    assert "peer-b" not in commands[-1]
+    assert tunnel.spec.allowed_peers == ("peer-a",)
+    tunnel.close()
+
+
+def test_set_allowed_peers_without_tailcat_process_only_updates_spec() -> None:
+    spec = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("peer-a",))
+    tunnel = TailcatTunnel(spec, allow_insecure=True)
+    tunnel.set_allowed_peers([])
+    assert tunnel.spec.allowed_peers == ()
+    assert tunnel.mode == "pending"
+
+
 def test_properties_and_health_pending() -> None:
     spec = TunnelSpec(address="tcX", local_port=1234)
     tunnel = TailcatTunnel(spec, binary_path=None, allow_insecure=False)
@@ -129,7 +173,10 @@ def test_lifecycle_success(monkeypatch) -> None:
     assert captured["command"][-4:] == ["--allow", "peer-a", "--allow", "peer-b"]
     child_env = captured["env"]
     assert child_env["LOOP_TEST_PSK"] == "test-psk"
-    assert set(child_env) <= {"PATH", "HOME", "LANG", "LC_ALL", "LOOP_TEST_PSK"}
+    assert set(child_env) <= {
+        "PATH", "HOME", "LANG", "LC_ALL", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+        "SSL_CERT_FILE", "TAILCAT_DERPMAP_URL", "LOOP_TEST_PSK",
+    }
     assert tunnel.mode == "tailcat"
     assert tunnel.health() is True
     status = tunnel.status()

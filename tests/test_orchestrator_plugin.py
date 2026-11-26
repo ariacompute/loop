@@ -159,6 +159,28 @@ def test_low_confidence_plugin_denied_without_human_approval(tmp_path):
     )
 
 
+def test_handle_denies_skill_when_caller_scopes_are_insufficient(tmp_path):
+    async def dispatch(skill, intent, token, events):
+        raise AssertionError("dispatch must not run without the required scope")
+
+    orch = _orchestrator(
+        tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
+    )
+    adapter, _ = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="请做 ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="scope-deny",
+            subject="alice",
+            scopes=(),
+        )
+    )
+    assert result["reason_code"] == "CAPABILITY_DENIED"
+
+
 def test_envelope_normalization_and_missing_task_id(tmp_path):
     orch = _orchestrator(
         tmp_path,
@@ -272,9 +294,11 @@ def test_plugin_report_gate_failure_path(tmp_path, monkeypatch):
     async def dispatch(skill, intent, token, events):
         return await dispatch_plugin(skill, intent, token, events)
 
+    stored: list = []
     orch = _orchestrator(
         tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
     )
+    orch.answer_sink = stored.append
     adapter, emitted = _events()
     result = asyncio.run(
         orch.handle(
@@ -288,6 +312,7 @@ def test_plugin_report_gate_failure_path(tmp_path, monkeypatch):
     )
     assert result["reason_code"] == GATE_REQUIRED
     assert not any(getattr(event, "name", "") == "loop:envelope" for event in emitted)
+    assert stored == [] and orch.envelopes == {}
 
 
 def test_resolve_card_uses_registry(runtime):
