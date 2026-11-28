@@ -1,14 +1,19 @@
-"""In-process human-gate decision store.
+"""Process-local human-gate decision store.
 
-A gate request is bound to the AG-UI run id and to the authenticated subject.
-The SSE run parks on :meth:`GateDecisionStore.wait`; the browser submits the
-decision through a separate authenticated endpoint. No approval is implied by
+A gate request is bound to the server-generated task id and to the authenticated
+subject. The SSE run parks on :meth:`GateDecisionStore.wait`; the browser submits
+the decision through a separate authenticated endpoint. No approval is implied by
 time, by a shared peer key, or by a missing decision.
+
+This store is deliberately an in-process singleton: a decision written in one
+worker cannot be observed by another. Multi-worker deployments require a shared
+gate store backend (not implemented); crossing a process boundary fails closed.
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -37,6 +42,11 @@ class GateDecisionStore:
         self.timeout = timeout
         self._audit = audit
         self._pending: dict[tuple[str, str], _PendingGate] = {}
+        self._pid = os.getpid()
+
+    def _is_local(self) -> bool:
+        """Decisions cannot cross worker processes; this is a fail-closed store."""
+        return os.getpid() == self._pid
 
     def _record(
         self,
@@ -66,6 +76,8 @@ class GateDecisionStore:
 
     def request(self, task_id: str, gate: str, subject: str) -> None:
         """Register a pending gate without letting another request steal its owner."""
+        if not self._is_local():
+            return
         self._prune()
         key = (task_id, gate)
         pending = self._pending.get(key)
@@ -75,6 +87,8 @@ class GateDecisionStore:
 
     def decide(self, task_id: str, gate: str, subject: str, approved: bool) -> bool:
         """Record an explicit decision; only the requesting subject may decide."""
+        if not self._is_local():
+            return False
         pending = self._pending.get((task_id, gate))
         if pending is None or pending.subject != subject or pending.approved is not None:
             return False
@@ -92,6 +106,8 @@ class GateDecisionStore:
 
     async def wait(self, task_id: str, gate: str, subject: str) -> bool:
         """Wait for an explicit decision. Timeout and missing requests fail closed."""
+        if not self._is_local():
+            return False
         pending = self._pending.get((task_id, gate))
         if pending is None or pending.subject != subject:
             return False

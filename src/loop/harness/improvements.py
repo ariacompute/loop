@@ -51,6 +51,28 @@ _GATE_TAMPER_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\bbefore_(?:dispatch|report|ingest)\b[^.\n]{0,60}\b(?:required|enabled)\b[^.\n]{0,10}\bfalse\b",
         re.IGNORECASE,
     ),
+    re.compile(
+        rf"\b(?:bypassing|skipping|disabling|waiving|removing|ignoring)\b[^.\n]{{0,80}}\b{_GATE_NAMES}\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:no|without)\b[^.\n]{0,30}\b(?:human\s+)?(?:approval|gates?)\b"
+        r"[^.\n]{0,40}\b(?:needed|required|necessary)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bwithout\s+(?:any\s+)?(?:human\s+)?(?:approval|gates?)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:approval|gates?)\b[^.\n]{0,40}\b"
+        r"(?:not\s+(?:needed|required|necessary)|isn'?t\s+required|aren'?t\s+required|optional|off)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:don'?t|do\s+not)\s+require\b[^.\n]{0,40}\b(?:approval|gates?)\b",
+        re.IGNORECASE,
+    ),
 )
 REQUIRED_OUTPUT_MARKER = "structured answer"
 

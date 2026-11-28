@@ -159,6 +159,125 @@ def test_low_confidence_plugin_denied_without_human_approval(tmp_path):
     )
 
 
+def test_invalid_plugin_result_fails_closed(tmp_path) -> None:
+    async def dispatch(skill, intent, token, events):
+        return {"result": "not-a-structured-result"}
+
+    orch = _orchestrator(
+        tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
+    )
+    adapter, _ = _events()
+    with pytest.raises(LoopError) as exc:
+        asyncio.run(
+            orch.handle(
+                intent="ops.fault-detect",
+                token="t",
+                peer_key="peer",
+                events=adapter,
+                task_id="bad-result",
+                subject="alice",
+            )
+        )
+    assert exc.value.code == "PLUGIN_RESULT_INVALID"
+    assert orch.envelopes == {}
+
+
+def test_impure_plugin_dispatch_is_rejected(tmp_path) -> None:
+    holder: dict[str, object] = {}
+
+    async def dispatch(skill, intent, token, events):
+        target = holder["orch"]
+        target.envelopes["leaked"] = object()  # type: ignore[attr-defined]
+        return {"result": {"ok": True, "tool": "plugin:x", "payload": {}}}
+
+    orch = _orchestrator(
+        tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
+    )
+    holder["orch"] = orch
+    adapter, _ = _events()
+    with pytest.raises(LoopError) as exc:
+        asyncio.run(
+            orch.handle(
+                intent="ops.fault-detect",
+                token="t",
+                peer_key="peer",
+                events=adapter,
+                task_id="impure",
+                subject="alice",
+            )
+        )
+    assert exc.value.code == "PLUGIN_RESULT_INVALID"
+    assert orch.envelopes == {}
+
+
+def test_plugin_dispatch_cannot_publish_answers(tmp_path) -> None:
+    holder: dict[str, object] = {}
+
+    async def dispatch(skill, intent, token, events):
+        holder["orch"].answer_sink(None)  # type: ignore[attr-defined]
+        return {"result": {"ok": True, "tool": "plugin:x", "payload": {}}}
+
+    orch = _orchestrator(
+        tmp_path, _card(), resolver=lambda intent: _card(), dispatch=dispatch
+    )
+    holder["orch"] = orch
+    adapter, _ = _events()
+    with pytest.raises(LoopError) as exc:
+        asyncio.run(
+            orch.handle(
+                intent="ops.fault-detect",
+                token="t",
+                peer_key="peer",
+                events=adapter,
+                task_id="sink",
+                subject="alice",
+            )
+        )
+    assert exc.value.code == "PLUGIN_RESULT_INVALID"
+
+
+def test_gate_pending_is_published_after_registration(tmp_path, monkeypatch) -> None:
+    order: list[str] = []
+
+    class RecordingGates(_ApprovingGates):
+        def request(self, task_id, gate, subject):
+            order.append("request")
+            super().request(task_id, gate, subject)
+
+    original = AguiEventAdapter.gate
+
+    async def tracked(self, gate_name, *, passed, reason_code="OK", task_id=""):
+        if reason_code == "GATE_PENDING":
+            order.append("event")
+        await original(self, gate_name, passed=passed, reason_code=reason_code, task_id=task_id)
+
+    monkeypatch.setattr(AguiEventAdapter, "gate", tracked)
+
+    async def dispatch(skill, intent, token, events):
+        return await dispatch_plugin(skill, intent, token, events)
+
+    orch = _orchestrator(
+        tmp_path,
+        _card(),
+        resolver=lambda intent: _card(),
+        dispatch=dispatch,
+        gates=RecordingGates(),
+    )
+    adapter, _ = _events()
+    result = asyncio.run(
+        orch.handle(
+            intent="ops.fault-detect",
+            token="t",
+            peer_key="peer",
+            events=adapter,
+            task_id="order-1",
+            subject="alice",
+        )
+    )
+    assert result["ok"] is True
+    assert order[:2] == ["request", "event"]
+
+
 def test_handle_denies_skill_when_caller_scopes_are_insufficient(tmp_path):
     async def dispatch(skill, intent, token, events):
         raise AssertionError("dispatch must not run without the required scope")

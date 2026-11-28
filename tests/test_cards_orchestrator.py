@@ -56,7 +56,8 @@ def test_capabilities_and_granted_scopes_filter_skills():
         name="x",
         description="d",
         endpoint="x",
-        capabilities={"a2a": True, "ops.fault-detect": True},
+        capabilities={"a2a": True},
+        plugin_capabilities={"ops.fault-detect": True},
         required_scopes=("mcp:read", "mcp:write"),
         skills=(
             AgentSkill(id="read_metrics", name="read", required_scope="mcp:read"),

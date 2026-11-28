@@ -116,6 +116,7 @@ A2UI 1.0 的 wire、组件 schema、catalog、数据绑定和表达式求值全�
 | 装配点 | `contracts/backends.build_storage(settings, subject, ...)` 唯一工厂；`runtime` 一处调用，默认内存零改动 |
 | PostgreSQL | `LOOP_PG_DSN_ENV` 只存变量名；短事务内参数化 `SET LOCAL app.subject = %s`；迁移 `migrations/*.sql` 幂等 |
 | RLS | 策略用 `current_setting('app.subject', true)` 过滤；主体来自 OAuth `sub`（请求期注入 `current_subject`） |
+| 连接角色 | `LOOP_PG_DSN_ENV` 指向的 DSN 必须是非 superuser、无 `BYPASSRLS` 的普通应用角色；DDL 可用管理员连接，但跨主体隔离断言不得用管理员身份自证；`FORCE ROW LEVEL SECURITY` 对 superuser 无效 |
 | agentmem | `LOOP_AGENTMEM_BASE_URL` + `LOOP_AGENTMEM_TOKEN_ENV`（独立 Bearer，非用户令牌）；`POST /v1/knowledge`、`GET /v1/knowledge`、`POST /v1/query`；超时 `LOOP_AGENTMEM_TIMEOUT`、top_k ≤100 |
 | Graph | agentmem 无独立 Graph REST，用 `/v1/query` 的 RAG 结果投影为 `Edge(relation="related_to")`，`GraphStore` 接口不变 |
 | 错误语义 | 401/404/5xx/超时/坏 JSON 统一映射为受控 `LoopError`（`AGENTMEM_UNAVAILABLE` / `PG_UNAVAILABLE`），fail-closed，不透传 stderr/DSN/token |
@@ -214,10 +215,18 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | `NONCE_MISMATCH` | OIDC ID token 缺 nonce / nonce 不匹配 / `sub` 与 access token 不一致 |
 | `CAPABILITY_DENIED` | AgentCard 未声明 skill 或技能所需 scope 不在卡的能力集 |
 | `GATE_REQUIRED` | 三闸口未获显式人工审批、超时或跨主体回写 |
-| `SCHEMA_INVALID` / `UNKNOWN_COMPONENT` / `SEQ_INVALID` | A2UI |
+| `SCHEMA_INVALID` / `UNKNOWN_COMPONENT` / `SEQ_INVALID` | A2UI 通用结构 / 组件 / 序列错误 |
+| `A2UI_PAYLOAD_TOO_LARGE` / `A2UI_COMPONENT_LIMIT` / `A2UI_UNSAFE_KEY` / `A2UI_UNKNOWN_COMPONENT` | A2UI 宿主边界细分（字节/组件数/危险键/未知组件） |
 | `TAILCAT_MISSING` / `TAILCAT_VERSION_MISMATCH` | 网络层启动 |
-| `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话（含未知 backend 或缺失凭据环境变量名） |
-| `PG_UNAVAILABLE` | PostgreSQL 连接 / 迁移 / 查询失败（错误红化） |
+| `BAD_ADDRESS` / `INTERNAL_ERROR` | tailcat 地址解析 / MCP 工具执行兜底 |
+| `AUTH_REJECTED` / `STATE_MISMATCH` / `NO_CODE` / `AUTH_BAD_RESPONSE` / `AUTH_UPSTREAM_ERROR` / `INVALID_TOKEN_RESPONSE` | OAuth/OIDC 授权码流程 |
+| `MCP_METHOD_INVALID` / `MCP_BAD_RESPONSE` / `MCP_HTTP_ERROR` / `MCP_UNREACHABLE` / `MCP_ERROR` | MCP 代理与资源调用 |
+| `GATE_PENDING` / `NO_GAIN` / `INTERNAL` | 闸口等待事件 / harness 无增益 / AG-UI 兜底 |
+| `PLUGIN_RESULT_INVALID` | 插件 dispatch 结果违约或试图在闸口前发布答案 |
+| `ADAPTER_UNKNOWN` | 未知外部系统 adapter kind |
+| `CONFIG_INVALID` / `SESSION_MISSING` | 配置 / 会话（含未知 backend 或缺失凭据环境变量名、`LOOP_TOKEN_LEEWAY` 越界） |
+| `PG_UNAVAILABLE` | PostgreSQL 连接 / 事务失败（错误红化） |
+| `PG_MIGRATION_FAILED` | 迁移语句缺失或执行失败；只回传语句序号与 SQLSTATE，不透传 SQL/DSN |
 | `AGENTMEM_UNAVAILABLE` | agentmem 401/404/5xx、超时、传输失败或非法 JSON（错误红化） |
 | `ADAPTER_UNAVAILABLE` | 外部系统 401/404/5xx、超时、传输失败或非法 JSON（错误红化） |
 | `EGRESS_DENIED` | 外部系统 URL 主机名不在出口白名单 |
@@ -303,7 +312,7 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | **510 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **529 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -372,7 +381,7 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 510 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 529 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
 
 ## 11. 自我优化子系统（harness）
 
@@ -412,5 +421,5 @@ graph 查询、rag 检索骨架、notify 分发。
 - 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
   `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
 - 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
-- 验收：新增 9 个测试文件、91 个用例；`make test` 510 passed、4413 语句 / 1062 分支零缺失；
+- 验收：新增 9 个测试文件、91 个用例；`make test` 529 passed、4512 语句 / 1088 分支零缺失；
   默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

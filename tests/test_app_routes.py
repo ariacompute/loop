@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
-from loop.app import _port_open, create_api_app, create_mcp_app, main
+from loop.app import _port_open, _redact_audit_task_id, create_api_app, create_mcp_app, main
+from loop.audit import fingerprint
 from loop.errors import NONCE_MISMATCH, LoopError
 from loop.oauth.client import TokenSet
 from loop.oauth.verifier import TokenClaims
@@ -95,6 +96,41 @@ def test_gate_decision_endpoint(runtime) -> None:
     assert any(event.action == "decision:before_dispatch" and event.decision == "allow" for event in audits)
     assert any(event.action == "decision-rejected:before_dispatch" and event.decision == "deny" for event in audits)
     assert all(event.subject.startswith("subject:sha256:") for event in audits)
+
+
+def test_dev_sessions_cannot_approve_each_others_gates(runtime) -> None:
+    client_a = TestClient(create_api_app(runtime))
+    client_b = TestClient(create_api_app(runtime))
+    _login(client_a)
+    _login(client_b)
+    subject_a = client_a.get("/api/status").json()["auth"]["subject"]
+    subject_b = client_b.get("/api/status").json()["auth"]["subject"]
+    assert subject_a.startswith("dev-") and subject_b.startswith("dev-")
+    assert subject_a != subject_b
+
+    runtime.gates.request("cross-session", "before_dispatch", subject_a)
+    decision = {"gate": "before_dispatch", "approved": True}
+    assert client_b.post("/api/gates/cross-session/decision", json=decision).status_code == 409
+    assert client_a.post("/api/gates/cross-session/decision", json=decision).json() == {"ok": True}
+
+
+def test_audit_endpoint_never_exposes_raw_task_id(runtime) -> None:
+    client = TestClient(create_api_app(runtime))
+    _login(client)
+    raw = "raw-gate-task-id"
+    runtime.audit.record(
+        layer="workflow",
+        action="gate:before_dispatch",
+        decision="allow",
+        subject="subject:sha256:abcdef12",
+        reason_code="OK",
+        detail={"task_id": raw, "gate": "before_dispatch"},
+    )
+    events = client.get("/api/audit").json()["events"]
+    visible = [event for event in events if event["action"] == "gate:before_dispatch"]
+    assert visible
+    assert all(event["detail"]["task_id"] == fingerprint(raw) for event in visible)
+    assert _redact_audit_task_id(fingerprint(raw)) == fingerprint(raw)
 
 
 def test_login_keycloak_redirect(runtime) -> None:
@@ -291,6 +327,7 @@ def test_mcp_proxy_tools_call_allow_and_deny(runtime) -> None:
 
     listed = client.post("/api/mcp/call", json={"method": "tools/list"}).json()
     assert [tool["name"] for tool in listed["tools"]] == ["loop.read_metrics", "loop.write_note"]
+    assert all("scope" not in tool for tool in listed["tools"])
     resource = client.post("/api/mcp/call", json={"method": "resources/read"}).json()
     assert resource["contents"][0]["mimeType"] == "application/a2ui+json"
 

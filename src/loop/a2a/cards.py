@@ -31,7 +31,11 @@ class AgentCard(BaseModel):
     description: str
     version: str = "0.1.0"
     endpoint: str
+    # Standard A2A capabilities only (streaming / a2a / a2ui). Plugin-declared
+    # capabilities live in `plugin_capabilities` so the two namespaces cannot be
+    # confused by skill discovery.
     capabilities: dict[str, bool] = Field(default_factory=dict)
+    plugin_capabilities: dict[str, bool] = Field(default_factory=dict)
     required_scopes: tuple[str, ...] = ()
     skills: tuple[AgentSkill, ...] = ()
 
@@ -109,7 +113,7 @@ def choose_skill(
     allowed = set(card.required_scopes) if granted_scopes is None else set(granted_scopes)
     plugin_capabilities = {
         key
-        for key, enabled in card.capabilities.items()
+        for key, enabled in card.plugin_capabilities.items()
         if enabled and key not in _STANDARD_CAPABILITIES
     }
 

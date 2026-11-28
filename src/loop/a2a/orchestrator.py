@@ -20,16 +20,21 @@ from ..a2ui import (
     thinking,
     validate_messages,
 )
-from ..audit import AuditLog, redact
+from ..audit import AuditLog, fingerprint, redact
 from ..components.workflow import BEFORE_DISPATCH, BEFORE_INGEST, BEFORE_REPORT, Workflow
 from ..contracts.answer import AIAnswerEnvelope
-from ..errors import LoopError
+from ..errors import GATE_PENDING, PLUGIN_RESULT_INVALID, LoopError
 from ..gates import GateDecisionStore
 from .cards import AgentCard, AgentSkill, choose_skill
 from .specialist import SpecialistAgent, SpecialistResult
 
 # Plugin dispatch hook: (skill, intent, token, events) -> result payload.
 PluginDispatch = Callable[[AgentSkill, str, str, AguiEventAdapter], Awaitable[dict[str, Any]]]
+
+
+def _blocked_sink(answer: AIAnswerEnvelope) -> None:
+    """Executable purity constraint: dispatch may not publish answers."""
+    raise LoopError(PLUGIN_RESULT_INVALID, "plugin dispatch must not publish answers")
 
 
 @dataclass
@@ -76,7 +81,10 @@ class Orchestrator:
                 reason_code=str(value.get("reason_code") or "OK"),
                 message=str(value.get("message") or ""),
             )
-        return SpecialistResult(ok=True, tool=f"plugin:{skill.id}", payload=fallback_payload)
+        raise LoopError(
+            PLUGIN_RESULT_INVALID,
+            "plugin result must be a SpecialistResult or a structured mapping",
+        )
 
     async def _evaluate_gate(
         self,
@@ -90,18 +98,22 @@ class Orchestrator:
     ) -> None:
         """Evaluate one mandatory gate; low-confidence/degraded output needs a human."""
         requires_gate = envelope is not None and envelope.requires_gate()
-        if requires_gate:
-            await events.gate(gate, passed=False, reason_code="GATE_PENDING", task_id=task_id)
+        # Register the decision slot before advertising GATE_PENDING: a client may
+        # react to the event immediately, and an unregistered gate must never be
+        # approvable (or give the impression of being approvable).
+        store = self.gate_store if task_id else None
+        if requires_gate and store is not None:
+            store.request(task_id, gate, subject)
+            await events.gate(gate, passed=False, reason_code=GATE_PENDING, task_id=task_id)
 
         approved = True
         if requires_gate:
-            if self.gate_store is None or not task_id:
+            if store is None:
                 approved = False
             else:
-                self.gate_store.request(task_id, gate, subject)
-                approved = await self.gate_store.wait(task_id, gate, subject)
-            if approved:
-                await events.gate(gate, passed=True, reason_code="OK", task_id=task_id)
+                approved = await store.wait(task_id, gate, subject)
+                if approved:
+                    await events.gate(gate, passed=True, reason_code="OK", task_id=task_id)
 
         try:
             workflow.evaluate_gate(
@@ -138,7 +150,7 @@ class Orchestrator:
                 decision="deny",
                 subject=audit_subject,
                 reason_code=reason_code,
-                detail={"task_id": task_id, "skill": skill.id},
+                detail={"task_id": fingerprint(task_id), "skill": skill.id},
             )
             sent += await self._emit_ui(events, validator, denied(reason_code, message))
             self.audit.record(
@@ -215,10 +227,21 @@ class Orchestrator:
 
         envelope: AIAnswerEnvelope | None = None
         if skill.plugin_of and self.plugin_dispatch is not None:
-            # Plugin dispatch is a pure "prepare" step by contract: it computes the
-            # envelope and result but must not touch resources or platform state.
-            # Every state-changing action below runs only after all gates pass.
-            plugin_payload = await self.plugin_dispatch(skill, safe_intent, token, events)
+            # Enforce the "pure prepare" contract instead of relying on a comment:
+            # dispatch may compute an envelope, but may not publish it or mutate
+            # the answer registry before every gate has passed.
+            before = set(self.envelopes)
+            original_sink = self.answer_sink
+            self.answer_sink = _blocked_sink
+            try:
+                plugin_payload = await self.plugin_dispatch(skill, safe_intent, token, events)
+            finally:
+                self.answer_sink = original_sink
+            added = set(self.envelopes) - before
+            if added:
+                for answer_id in added:
+                    self.envelopes.pop(answer_id, None)
+                raise LoopError(PLUGIN_RESULT_INVALID, "plugin dispatch mutated platform state")
             envelope = self._as_envelope(plugin_payload.get("envelope"))
             safe_payload = {k: v for k, v in plugin_payload.items() if k != "envelope"}
             result_data = self._as_result(plugin_payload.get("result"), skill, safe_payload)

@@ -1,9 +1,13 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 510 passed（语句 + 分支覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 529 passed（4512 语句 / 1088 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；大屏可达时追加 smoke）。
+> 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
+> 跨主体隔离断言不得用管理员身份自证。闸口决定存储为进程内单例，多 worker 必须引入共享后端。
+> 用例数历史口径：装 pglast 前为「裸跑 510 passed + 1 skipped」，装 pglast 后为 511 passed；
+> pglast 现已成为 dev 依赖，当前基线 529 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -97,7 +101,7 @@
 
 ## M7 — 验收、交付与文档
 
-35. [x] `tests/`：510 用例、56 个测试文件、语句与分支覆盖率 **100%**；覆盖全部模块与边界路径
+35. [x] `tests/`：529 用例、56 个测试文件、语句与分支覆盖率 **100%**；覆盖全部模块与边界路径
     （app 13 条路由 + SSE + `main()` 入口、runtime 四层装配、verifier/JWKS、oauth client、
     mcp 双门、tailcat 二进制探测与隧道、a2ui schema/generator/catalog、a2a specialist、
     config 校验、errors、audit、session、pkce）
@@ -407,6 +411,23 @@
 - [x] `mwg:scan` 0 findings、`make build` 通过；默认栈 E2E **34 项全绿**、
       `LOOP_PLUGIN_PACK=integrations` 栈 E2E **35 项全绿**
 - [x] `AGENTS.md` / `requirements.md` / `docs/runbook.md` / `README*` / `task.md` / CI 步骤名同步
+
+## M24 — 第四轮评估 §7 问题 1–30 修复（本次）
+
+- [x] P0：dev `/login` 按会话签发唯一 `sub`；workflow / orchestrator 审计的 `task_id` 指纹化；
+      `/api/audit` 序列化再脱敏一层；`GATE_PENDING` 改为先注册闸口再发布（#1–#4）
+- [x] CI：`e2e` 作业按 `plugin_pack` 双矩阵跑 34/35 项；postgres 作业补默认权限、写侧 RLS 断言、
+      动态角色口令与自定义 legacy PK 名场景（#5、#6、#17–#19）
+- [x] 契约：迁移错误码细分 `PG_MIGRATION_FAILED`；删除未生效的 `LOOP_PG_SCHEMA`；
+      pglast 入 dev 依赖并常驻本地测试；capabilities 双命名空间拆分；`tools/list` 不外泄 scope；
+      闸口词表补英文绕过形态；插件结果与 dispatch 纯性 fail-closed；`aud` 严格校验与显式
+      `LOOP_TOKEN_LEEWAY`；错误码登记 + A2UI 四个细分码；harness 真并行并消费 5 个配置项；
+      gate store 绑定进程 pid（#7–#14、#16、#25–#27、#29）
+- [x] 工程：`scripts/e2e.sh` 备份并恢复 `keys/allowed_peers.txt`；Keycloak realm 关闭
+      `directAccessGrantsEnabled`（#23、#24）
+- [x] 文档：`requirements.md` / `task.md` 同步生产 DSN 与 RLS 不变量、错误码表与当前用例基线（#20、#21、#30）
+- [ ] 按用户决定跳过：#15（GHCR 保留 `ARIACOMPUTE_TOKEN`，不改 `release.yml`）、
+      #22（CI 托管地问题忽略）、#28（`web/` harness UI 暂不做）
 
 ## 未做 / 后续可选
 

@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from ..errors import MCP_BAD_RESPONSE, MCP_ERROR, MCP_HTTP_ERROR, MCP_UNREACHABLE
 from .cards import AgentCard, AgentSkill
 
 _IDS = itertools.count(1)
@@ -83,7 +84,7 @@ class SpecialistAgent:
             return SpecialistResult(
                 ok=False,
                 tool=tool,
-                reason_code="MCP_UNREACHABLE",
+                reason_code=MCP_UNREACHABLE,
                 message=f"Tunnel or resource endpoint unreachable: {exc.__class__.__name__}",
             )
         finally:
@@ -94,7 +95,7 @@ class SpecialistAgent:
             return SpecialistResult(
                 ok=False,
                 tool=tool,
-                reason_code="MCP_HTTP_ERROR",
+                reason_code=MCP_HTTP_ERROR,
                 message=f"Resource endpoint returned HTTP {response.status_code}",
             )
 
@@ -102,7 +103,7 @@ class SpecialistAgent:
             data = response.json()
         except ValueError:
             return SpecialistResult(
-                ok=False, tool=tool, reason_code="MCP_BAD_RESPONSE", message="Resource endpoint response is not JSON"
+                ok=False, tool=tool, reason_code=MCP_BAD_RESPONSE, message="Resource endpoint response is not JSON"
             )
 
         if isinstance(data, dict) and data.get("error"):
@@ -111,7 +112,7 @@ class SpecialistAgent:
             return SpecialistResult(
                 ok=False,
                 tool=tool,
-                reason_code=str(detail.get("reason_code", "MCP_ERROR")),
+                reason_code=str(detail.get("reason_code", MCP_ERROR)),
                 message=str(error.get("message", "Resource access denied")),
             )
 

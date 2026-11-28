@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,21 @@ class QueueExecutor:
         if self.evidences:
             return self.evidences.pop(0)
         return self.default
+
+
+class ConcurrencyExecutor:
+    """Records the peak number of overlapping probe executions."""
+
+    def __init__(self) -> None:
+        self.active = 0
+        self.peak = 0
+
+    async def run(self, task: Task, harness: object) -> ExecutionEvidence:
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        await asyncio.sleep(0)
+        self.active -= 1
+        return _ev(0.7)
 
 
 def _ev(f1: float) -> ExecutionEvidence:
@@ -62,6 +78,24 @@ async def test_optimize_validation(tmp_path: Path, optimization: OptimizationReq
     with pytest.raises(LoopError) as exc:
         await _engine(tmp_path, [_ev(0.5)]).optimize(optimization)
     assert exc.value.code == HARNESS_INVALID
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mode", "parallel"), [("parallel", True), ("serial", False)])
+async def test_probe_mode_controls_concurrency(
+    tmp_path: Path, mode: str, parallel: bool
+) -> None:
+    executor = ConcurrencyExecutor()
+    engine = HarnessEngine(
+        store=HarnessStore(tmp_path / "harness"),
+        provider=MockProvider(),
+        executor=executor,  # type: ignore[arg-type]
+    )
+    run = await engine.optimize(
+        OptimizationRequest(task=_task(), k=2, mode=mode, auto_approve=True)
+    )
+    assert run.rounds
+    assert (executor.peak > 1) is parallel
 
 
 @pytest.mark.asyncio

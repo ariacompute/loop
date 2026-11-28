@@ -15,7 +15,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from ..errors import GRAPH_INVALID, KNOWLEDGE_INVALID, PG_UNAVAILABLE, LoopError
+from ..errors import (
+    GRAPH_INVALID,
+    KNOWLEDGE_INVALID,
+    PG_MIGRATION_FAILED,
+    PG_UNAVAILABLE,
+    LoopError,
+)
 from .storage import (
     Edge,
     Hit,
@@ -58,13 +64,11 @@ class PostgresBackend:
         *,
         dsn: str,
         subject: str,
-        schema: str = "loop",
         migrations_dir: str = "./migrations",
         connection_factory: Any = None,
     ) -> None:
         self._dsn = dsn
         self._subject = subject or "anonymous"
-        self.schema = schema
         self.migrations_dir = migrations_dir
         self._connect = connection_factory or self._default_connect
         self.knowledge = PostgresKnowledgeStore(self)
@@ -102,10 +106,46 @@ class PostgresBackend:
         """Apply the versioned, idempotent schema files."""
         statements = _migration_statements(self.migrations_dir)
         if not statements:
-            raise LoopError(PG_UNAVAILABLE, "no migration statements found")
-        with self.session() as (_, cur):
-            for statement in statements:
-                cur.execute(statement)
+            raise LoopError(PG_MIGRATION_FAILED, "no migration statements found")
+        # Use a dedicated transaction here: `session()` redacts every failure as
+        # PG_UNAVAILABLE, which hides the real cause of a bad migration.
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            try:
+                try:
+                    cur.execute(
+                        "SELECT set_config('app.subject', %s, true)",
+                        (current_subject.get() or self._subject,),
+                    )
+                except Exception as exc:
+                    raise LoopError(PG_UNAVAILABLE, "postgres storage operation failed") from exc
+                for index, statement in enumerate(statements):
+                    try:
+                        cur.execute(statement)
+                    except Exception as exc:
+                        # Surface only the SQLSTATE and statement position;
+                        # never the SQL text, DSN or driver diagnostics.
+                        detail = {
+                            "statement_index": index,
+                            "sqlstate": getattr(
+                                exc, "sqlstate", getattr(exc.__cause__, "sqlstate", "")
+                            ),
+                        }
+                        raise LoopError(
+                            PG_MIGRATION_FAILED,
+                            f"migration statement {index} failed",
+                            400,
+                            detail,
+                        ) from exc
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                cur.close()
+        finally:
+            conn.close()
 
     def bundle(self) -> StorageBundle:
         return StorageBundle(

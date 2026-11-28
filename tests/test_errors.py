@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from loop.errors import BAD_SIGNATURE, LoopError
+from loop import errors
+from loop.errors import BAD_SIGNATURE, PLUGIN_RESULT_INVALID, LoopError
 
 
 def test_loop_error_payload_and_str() -> None:
@@ -17,6 +18,28 @@ def test_loop_error_payload_and_str() -> None:
         "detail": {"extra": 1},
     }
     assert str(err) == f"[{BAD_SIGNATURE}] boom"
+
+
+def test_reason_codes_are_registered_constants() -> None:
+    codes = {
+        name: value
+        for name, value in vars(errors).items()
+        if name.isupper() and isinstance(value, str)
+    }
+    assert codes == {name: name for name in codes}
+    for name in (
+        "AUTH_REJECTED",
+        "MCP_UNREACHABLE",
+        "BAD_ADDRESS",
+        "GATE_PENDING",
+        "NO_GAIN",
+        "ADAPTER_UNKNOWN",
+        "A2UI_UNSAFE_KEY",
+        "PLUGIN_RESULT_INVALID",
+        "PG_MIGRATION_FAILED",
+    ):
+        assert name in codes
+    assert PLUGIN_RESULT_INVALID == "PLUGIN_RESULT_INVALID"
 
 
 def test_loop_error_default_detail() -> None:

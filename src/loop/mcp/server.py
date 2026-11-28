@@ -20,6 +20,7 @@ from fastapi import APIRouter, Header, Request
 
 from ..a2ui import mcp_tool_surface
 from ..audit import AuditLog, redact
+from ..errors import INTERNAL_ERROR
 from .guard import Guard
 
 JSONRPC_INVALID_REQUEST = -32600
@@ -50,6 +51,11 @@ TOOLS: dict[str, dict[str, Any]] = {
 
 _NOTES: list[dict[str, str]] = []
 _NOTES_LOCK = threading.Lock()
+
+
+def public_tool(descriptor: dict[str, Any]) -> dict[str, Any]:
+    """Client-visible tool schema; the internal `scope` is never advertised."""
+    return {key: value for key, value in descriptor.items() if key != "scope"}
 
 
 def _now() -> str:
@@ -170,7 +176,11 @@ def create_router(
             return _error(req_id, JSONRPC_GUARD_DENIED, "Two-gate check failed", result.to_dict())
 
         if method == "tools/list":
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": list(TOOLS.values())}}
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"tools": [public_tool(item) for item in TOOLS.values()]},
+            }
 
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
@@ -187,7 +197,7 @@ def create_router(
                     action="tool_execute",
                     decision="deny",
                     subject=result.peer,
-                    reason_code="INTERNAL_ERROR",
+                    reason_code=INTERNAL_ERROR,
                     detail={"tool": name, "error": exc.__class__.__name__},
                 )
             return _error(req_id, JSONRPC_INTERNAL, "Tool execution failed")

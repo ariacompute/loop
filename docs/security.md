@@ -19,6 +19,8 @@ allowed = network_gate and auth_gate
 
 - `network_gate`：`X-Loop-Peer-Key` 存在且位于 `--allow` 白名单。
 - `auth_gate`：令牌签名/iss/aud/exp 合法、未撤销、且包含所需 scope。
+  `aud` 必须包含本客户端；`azp` 只在存在时附加校验，不能替代 `aud`。
+  `exp`/`nbf` 的时钟宽限由 `LOOP_TOKEN_LEEWAY` 显式配置，默认 0 秒（严格），上限 300 秒。
 
 实现位置：`src/loop/mcp/guard.py`。任何其他位置不得复制该判定。
 
@@ -45,6 +47,7 @@ allowed = network_gate and auth_gate
 | OIDC 授权响应被替换 | `openid` scope + ID token nonce 绑定本地 `PendingAuth.nonce`，并比对 `sub` |
 | 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁 + argv 注入 `--allow` + 子进程仅继承白名单环境并按 `psk_env` 注入 PSK |
 | 低置信度/降级输出被当成定稿 | 三闸口真实求值 + `GATE_REQUIRED` + 显式人工审批；超时无决定即拒绝 |
+| 闸口决定跨会话/跨进程冒用 | dev 登录按会话签发唯一 `sub`；闸口审计只记录 task_id 指纹且按主体绑定；`GateDecisionStore` 绑定进程 pid，跨进程一律 fail-closed |
 
 ## 4. 撤销
 

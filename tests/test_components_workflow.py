@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from loop.audit import AuditLog
+from loop.audit import AuditLog, fingerprint
 from loop.components.workflow import (
     BEFORE_DISPATCH,
     BEFORE_INGEST,
@@ -40,7 +40,12 @@ def test_workflow_forced_gate_parks_and_records_audit(tmp_path):
     assert wf.state == "input-required"
     assert wf.resume(approved=True, note="人工修正") == "working"
     assert any("note:" in h for h in wf.history)
-    assert audit.recent(1)[0].reason_code == GATE_REQUIRED
+    event = audit.recent(1)[0]
+    assert event.reason_code == GATE_REQUIRED
+    assert event.subject == fingerprint("t2")
+    assert event.detail is not None
+    assert event.detail["task_id"] == fingerprint("t2")
+    assert "t2" not in str(event.to_dict())
 
 
 def test_workflow_rejection_without_forced_gate():

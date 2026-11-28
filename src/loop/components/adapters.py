@@ -16,7 +16,13 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ..errors import ADAPTER_CONFIG_INVALID, ADAPTER_UNAVAILABLE, EGRESS_DENIED, LoopError
+from ..errors import (
+    ADAPTER_CONFIG_INVALID,
+    ADAPTER_UNAVAILABLE,
+    ADAPTER_UNKNOWN,
+    EGRESS_DENIED,
+    LoopError,
+)
 
 ADAPTER_KINDS: tuple[str, ...] = ("compute", "monitor", "ticket", "notify")
 
@@ -24,7 +30,7 @@ ADAPTER_KINDS: tuple[str, ...] = ("compute", "monitor", "ticket", "notify")
 def mock_payload(kind: str, intent: str) -> dict[str, object]:
     """Deterministic offline response; never reads env values or opens sockets."""
     if kind not in ADAPTER_KINDS:
-        return {"ok": False, "reason_code": "ADAPTER_UNKNOWN"}
+        return {"ok": False, "reason_code": ADAPTER_UNKNOWN}
     return {"ok": True, "kind": kind, "echo": intent[:120], "provider": "mock"}
 
 

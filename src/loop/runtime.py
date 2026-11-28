@@ -91,6 +91,7 @@ class Runtime:
                 audience=settings.audience,
                 keys_loader=dev_provider.keys,
                 revoked=revoked,
+                leeway=settings.token_leeway,
             )
             log.info("Auth mode: dev (in-process signing + local verification; lost on restart)")
         else:
@@ -99,6 +100,7 @@ class Runtime:
                 audience=settings.audience,
                 jwks_uri=settings.jwks_uri,
                 revoked=revoked,
+                leeway=settings.token_leeway,
             )
             log.info("Auth mode: keycloak (%s)", settings.issuer)
 

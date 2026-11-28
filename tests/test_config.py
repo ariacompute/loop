@@ -24,6 +24,17 @@ def test_default_scope_constants() -> None:
     assert WRITE_SCOPE == "mcp:write"
 
 
+def test_unused_pg_schema_setting_is_removed(settings) -> None:
+    assert not hasattr(settings, "pg_schema")
+
+
+def test_token_leeway_is_explicit_and_bounded(settings) -> None:
+    assert settings.token_leeway == 0
+    with pytest.raises(LoopError) as captured:
+        load_settings({"LOOP_TOKEN_LEEWAY": "301"})
+    assert captured.value.code == CONFIG_INVALID
+
+
 def test_get_helpers() -> None:
     assert _get({"A": "1"}, "A") == "1"
     with pytest.raises(LoopError) as captured:

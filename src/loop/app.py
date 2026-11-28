@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -19,11 +20,20 @@ from .a2a import orchestrator_card, specialist_card
 from .agui.runtime import AguiRuntime
 from .agui.server import create_router as create_agui_router
 from .a2ui import describe, mcp_tool_surface
-from .mcp.server import TOOLS, _execute as mcp_execute
+from .mcp.server import TOOLS, _execute as mcp_execute, public_tool
 from .audit import fingerprint, redact
 from .config import load_settings
 from .contracts.storage import request_subject
-from .errors import GATE_REQUIRED, NONCE_MISMATCH, SESSION_MISSING, LoopError
+from .errors import (
+    AUTH_REJECTED,
+    GATE_REQUIRED,
+    MCP_METHOD_INVALID,
+    NO_CODE,
+    NONCE_MISMATCH,
+    SESSION_MISSING,
+    STATE_MISMATCH,
+    LoopError,
+)
 from .harness.api import create_router as create_harness_router
 from .mcp import create_router
 from .oauth import OAuthClient, new_pkce_pair, TokenSet
@@ -34,6 +44,14 @@ from .session import PendingAuth, SessionState
 COOKIE_NAME = "loop_session"
 RESOURCE_TOOL = {"a2ui://loop/read-metrics": "loop.read_metrics"}
 log = logging.getLogger("loop.app")
+
+
+def _redact_audit_task_id(value: object) -> str:
+    """Fingerprint a raw task id once; keep already-fingerprinted values stable."""
+    text = str(value)
+    if len(text) == 8 and all(char in "0123456789abcdef" for char in text):
+        return text
+    return fingerprint(text)
 
 
 def _session_of(runtime: Runtime, request: Request) -> SessionState | None:
@@ -169,7 +187,16 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     async def audit_tail(request: Request, limit: int = 120) -> dict[str, Any]:
         _require_session(runtime, request)
         records = runtime.audit.recent(max(1, min(limit, 300)))
-        return {"events": [record.to_dict() for record in records]}
+        events: list[dict[str, Any]] = []
+        for record in records:
+            event = record.to_dict()
+            detail = event.get("detail")
+            # Gate task ids are decision capabilities: never expose them through
+            # the audit read path, even if a future producer forgets to redact.
+            if isinstance(detail, dict) and "task_id" in detail:
+                detail["task_id"] = _redact_audit_task_id(detail["task_id"])
+            events.append(event)
+        return {"events": events}
 
     def _merged_card():
         if runtime.plugins is None:
@@ -285,7 +312,12 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     @app.get("/login")
     async def login() -> RedirectResponse:
         if runtime.dev_provider is not None:
-            issued = runtime.dev_provider.issue(scopes=settings.oauth_scopes)
+            # Dev tokens must not collapse every browser into the same `sub`;
+            # otherwise a second session can approve another session's gates.
+            issued = runtime.dev_provider.issue(
+                scopes=settings.oauth_scopes,
+                subject=f"dev-{secrets.token_hex(8)}",
+            )
             claims = issued["payload"]
             session = runtime.sessions.create(
                 access_token=issued["access_token"],
@@ -320,14 +352,14 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         request: Request, code: str | None = None, state: str | None = None, error: str | None = None
     ) -> RedirectResponse:
         if error:
-            raise HTTPException(status_code=400, detail={"code": "AUTH_REJECTED", "message": error})
+            raise HTTPException(status_code=400, detail={"code": AUTH_REJECTED, "message": error})
         pending = runtime.pending.pop(state)
         if pending is None or not verify_state(pending.state, state):
             raise HTTPException(
-                status_code=400, detail={"code": "STATE_MISMATCH", "message": "Authorization state validation failed"}
+                status_code=400, detail={"code": STATE_MISMATCH, "message": "Authorization state validation failed"}
             )
         if not code:
-            raise HTTPException(status_code=400, detail={"code": "NO_CODE", "message": "Missing authorization code"})
+            raise HTTPException(status_code=400, detail={"code": NO_CODE, "message": "Missing authorization code"})
 
         client = OAuthClient(settings)
         token: TokenSet = await client.exchange_code(code=code, code_verifier=pending.verifier)
@@ -400,12 +432,12 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         try:
             body = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"}) from exc
+            raise HTTPException(status_code=400, detail={"code": MCP_METHOD_INVALID}) from exc
         body = body if isinstance(body, dict) else {}
         method = str(body.get("method", ""))
         params = body.get("params") or {}
         if not isinstance(params, dict):
-            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"})
+            raise HTTPException(status_code=400, detail={"code": MCP_METHOD_INVALID})
 
         uri = str(params.get("uri", "a2ui://loop/read-metrics"))
         tool_name = str(params.get("name", ""))
@@ -420,7 +452,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             scope = ""
 
         if not scope:
-            raise HTTPException(status_code=400, detail={"code": "MCP_METHOD_INVALID"})
+            raise HTTPException(status_code=400, detail={"code": MCP_METHOD_INVALID})
 
         decision = await runtime.guard.verify_request(
             runtime.settings.agent_peer_key, session.access_token, scope
@@ -434,7 +466,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         if method == "tools/list":
             tools = []
             for descriptor in TOOLS.values():
-                item = dict(descriptor)
+                item = public_tool(descriptor)
                 if item["name"] == "loop.read_metrics":
                     item["_meta"] = {"ui": {"resourceUri": uri}}
                 tools.append(item)

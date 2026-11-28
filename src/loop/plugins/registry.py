@@ -98,11 +98,12 @@ class PluginRegistry:
         existing = {s.id for s in card.skills}
         extra: list[AgentSkill] = []
         capabilities = dict(card.capabilities)
+        plugin_capabilities = dict(card.plugin_capabilities)
         for plugin in self._plugins.values():
             if not plugin.active:
                 continue
             for capability in plugin.manifest.capabilities:
-                capabilities[capability] = True
+                plugin_capabilities[capability] = True
             for skill in plugin.manifest.skills:
                 if skill.id in existing:
                     raise LoopError(PLUGIN_NOT_FOUND, f"plugin skill {skill.id} shadows a declared skill")
@@ -122,6 +123,7 @@ class PluginRegistry:
             update={
                 "skills": tuple(card.skills) + tuple(extra),
                 "capabilities": capabilities,
+                "plugin_capabilities": plugin_capabilities,
             }
         )
 

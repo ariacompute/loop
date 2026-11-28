@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from loop.app import create_api_app
 from loop.config import load_settings
+from loop.harness.api import _request_from
 from loop.harness.components import build_harness
 from loop.runtime import Runtime
 
@@ -25,6 +26,33 @@ def _runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, enabled: bool =
     monkeypatch.setenv("LOOP_HARNESS_DIR", str(tmp_path / "harness"))
     monkeypatch.setenv("LOOP_HARNESS_ENABLED", "1" if enabled else "0")
     return Runtime.build(load_settings())
+
+
+def test_optimization_request_uses_operator_settings_as_defaults() -> None:
+    settings = load_settings(
+        {
+            "LOOP_HARNESS_K": "2",
+            "LOOP_HARNESS_MODE": "serial",
+            "LOOP_HARNESS_ROUNDS": "3",
+            "LOOP_HARNESS_THRESHOLD": "0.2",
+            "LOOP_HARNESS_MIN_VALID_RATIO": "0.7",
+            "LOOP_HARNESS_MAX_METRIC_DROP": "0.1",
+            "LOOP_HARNESS_MAX_CONCURRENCY": "7",
+        }
+    )
+    request = _request_from(
+        {"task_id": "t", "samples": []}, auto_approve=False, settings=settings
+    )
+    assert (request.k, request.mode, request.rounds) == (2, "serial", 3)
+    assert (request.threshold, request.min_valid_ratio) == (0.2, 0.7)
+    assert (request.max_metric_drop, request.max_concurrency) == (0.1, 7)
+    assert request.auto_approve is False
+    explicit = _request_from(
+        {"task_id": "t", "samples": [], "rounds": 1, "mode": "parallel"},
+        auto_approve=False,
+        settings=settings,
+    )
+    assert (explicit.rounds, explicit.mode) == (1, "parallel")
 
 
 def _client(runtime: Runtime) -> TestClient:

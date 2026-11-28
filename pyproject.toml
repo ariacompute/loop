@@ -52,5 +52,6 @@ filterwarnings = [
 
 [dependency-groups]
 dev = [
+    "pglast==8.9",
     "pytest-cov>=7.1.0",
 ]

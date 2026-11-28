@@ -32,8 +32,27 @@ skip() {
   exit 0
 }
 
+# The negative network path removes the allow-listed peer and rewrites this file.
+# Back it up now and restore on every exit path so repeated E2E runs are idempotent.
+PEERS_FILE="${LOOP_ALLOWED_PEERS_FILE:-keys/allowed_peers.txt}"
+PEERS_BACKUP=""
+if [ -f "$PEERS_FILE" ]; then
+  PEERS_BACKUP="$(mktemp)"
+  cp "$PEERS_FILE" "$PEERS_BACKUP"
+fi
 FLOW=""
-trap 'rm -f "$FLOW"' EXIT
+cleanup() {
+  if [ -n "$FLOW" ]; then
+    rm -f "$FLOW"
+  fi
+  if [ -n "$PEERS_BACKUP" ]; then
+    cp "$PEERS_BACKUP" "$PEERS_FILE"
+    rm -f "$PEERS_BACKUP"
+  else
+    rm -f "$PEERS_FILE" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
 command -v playwright-cli >/dev/null || skip "playwright-cli not installed (npm i -g @playwright/cli)"
 

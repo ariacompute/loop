@@ -8,7 +8,13 @@ import pytest
 
 from loop.contracts.postgres import PostgresBackend, _migration_statements
 from loop.contracts.storage import Edge, KnowledgeDoc, current_subject
-from loop.errors import GRAPH_INVALID, KNOWLEDGE_INVALID, PG_UNAVAILABLE, LoopError
+from loop.errors import (
+    GRAPH_INVALID,
+    KNOWLEDGE_INVALID,
+    PG_MIGRATION_FAILED,
+    PG_UNAVAILABLE,
+    LoopError,
+)
 
 
 class FakeCursor:
@@ -117,7 +123,40 @@ def test_migrate_fails_closed_without_migrations(tmp_path):
     backend.migrations_dir = str(tmp_path)
     with pytest.raises(LoopError) as exc:
         backend.migrate()
-    assert exc.value.code == PG_UNAVAILABLE
+    assert exc.value.code == PG_MIGRATION_FAILED
+
+
+def test_migrate_reports_statement_position_and_sqlstate(tmp_path) -> None:
+    class DriverError(Exception):
+        sqlstate = "42S01"
+
+    class SqlFailureCursor(FakeCursor):
+        def execute(self, sql: str, params=None) -> None:
+            if sql.strip().startswith("CREATE TABLE"):
+                raise DriverError("simulated duplicate table")
+            super().execute(sql, params)
+
+    (tmp_path / "001.sql").write_text("CREATE TABLE x (id TEXT);", encoding="utf-8")
+    conn = FakeConn(SqlFailureCursor())
+    backend = PostgresBackend(
+        dsn="fake-dsn",
+        subject="alice",
+        migrations_dir=str(tmp_path),
+        connection_factory=lambda: conn,
+    )
+    with pytest.raises(LoopError) as exc:
+        backend.migrate()
+    assert exc.value.code == PG_MIGRATION_FAILED
+    assert exc.value.detail == {"statement_index": 0, "sqlstate": "42S01"}
+    assert "fake-dsn" not in str(exc.value)
+    assert conn.rollbacks == 1
+
+
+def test_legacy_pk_migration_discovers_constraint_name() -> None:
+    statements = "\n".join(_migration_statements("migrations"))
+    assert "DROP CONSTRAINT IF EXISTS" not in statements
+    assert statements.count("SELECT conname INTO pk_name") == 2
+    assert statements.count("EXECUTE format(") == 2
 
 
 def test_request_subject_overrides_default():
@@ -134,6 +173,16 @@ def test_session_failure_is_redacted():
     backend, conn, _ = make_backend(fail=True)
     with pytest.raises(LoopError) as exc:
         backend.migrate()
+    assert exc.value.code == PG_UNAVAILABLE
+    assert "fake-dsn" not in exc.value.message
+    assert conn.rollbacks == 1
+
+
+def test_session_wraps_operation_failure() -> None:
+    backend, conn, _ = make_backend(fail=True)
+    with pytest.raises(LoopError) as exc:
+        with backend.session():
+            pass
     assert exc.value.code == PG_UNAVAILABLE
     assert "fake-dsn" not in exc.value.message
     assert conn.rollbacks == 1

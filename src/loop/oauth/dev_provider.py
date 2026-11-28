@@ -32,14 +32,16 @@ class DevAuthProvider:
         scopes: tuple[str, ...] = ("mcp:read",),
         ttl: int | None = None,
         jti: str | None = None,
+        subject: str | None = None,
     ) -> dict[str, Any]:
+        """Issue a dev token; callers may supply a per-session subject."""
         now = int(time.time())
         token_ttl = ttl if ttl is not None else self.ttl
         claims = {
             "iss": self.issuer,
             "aud": self.audience,
             "azp": self.audience,
-            "sub": self.subject,
+            "sub": subject or self.subject,
             "iat": now,
             "nbf": now,
             "exp": now + token_ttl,

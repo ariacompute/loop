@@ -32,6 +32,8 @@ make down
 低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
 在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
 拒绝、超时或跨主体回写均返回 `GATE_REQUIRED`，不会定稿。
+闸口决定存储是进程内单例（构造时绑定 pid）：单 worker 之外没有共享后端，跨进程回写直接
+fail-closed；多 worker 部署必须先引入共享 gate store，不得靠多实例各自的内存副本冒充审批。
 
 ## 3. 版本锁定
 
@@ -65,7 +67,7 @@ make down
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：510 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：529 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -187,7 +189,6 @@ make backends-down  # 停止并清理
 ```bash
 LOOP_STORAGE_BACKEND=postgres       # 或 agentmem
 LOOP_PG_DSN_ENV=LOOP_PG_DSN         # 该变量的值才是真实 DSN，不写入仓库
-LOOP_PG_SCHEMA=loop
 LOOP_PG_MIGRATIONS_DIR=./migrations
 LOOP_AGENTMEM_BASE_URL=http://127.0.0.1:8080
 LOOP_AGENTMEM_TOKEN_ENV=LOOP_AGENTMEM_TOKEN   # 该变量的值是独立 Bearer，非用户令牌

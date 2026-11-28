@@ -13,7 +13,13 @@ from urllib.parse import urlencode
 import httpx
 
 from ..config import Settings
-from ..errors import LoopError
+from ..errors import (
+    AUTH_BAD_RESPONSE,
+    AUTH_REJECTED,
+    AUTH_UPSTREAM_ERROR,
+    INVALID_TOKEN_RESPONSE,
+    LoopError,
+)
 
 
 @dataclass
@@ -38,7 +44,7 @@ class TokenSet:
     @classmethod
     def from_response(cls, payload: dict[str, Any]) -> "TokenSet":
         if "access_token" not in payload:
-            raise LoopError("INVALID_TOKEN_RESPONSE", "Auth service response missing access_token", 502)
+            raise LoopError(INVALID_TOKEN_RESPONSE, "Auth service response missing access_token", 502)
         return cls(
             access_token=str(payload["access_token"]),
             token_type=str(payload.get("token_type", "Bearer")),
@@ -128,7 +134,7 @@ class OAuthClient:
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
         except httpx.HTTPError as exc:  # pragma: no cover - network error
-            raise LoopError("AUTH_UPSTREAM_ERROR", f"{action} failed: auth service unreachable", 503) from exc
+            raise LoopError(AUTH_UPSTREAM_ERROR, f"{action} failed: auth service unreachable", 503) from exc
         finally:
             if owns:
                 await client.aclose()
@@ -139,12 +145,12 @@ class OAuthClient:
                 reason = str(response.json().get("error", ""))
             except Exception:
                 reason = response.text[:80]
-            raise LoopError("AUTH_REJECTED", f"{action} rejected: {reason or response.status_code}", 401)
+            raise LoopError(AUTH_REJECTED, f"{action} rejected: {reason or response.status_code}", 401)
 
         try:
             return response.json()
         except ValueError as exc:
-            raise LoopError("AUTH_BAD_RESPONSE", f"{action} response is not JSON", 502) from exc
+            raise LoopError(AUTH_BAD_RESPONSE, f"{action} response is not JSON", 502) from exc
 
     async def close(self) -> None:
         if self._http is not None:

@@ -88,6 +88,7 @@ def test_tools_list_with_valid_tunnel(runtime) -> None:
     resp = client.post("/mcp", json=body, headers=headers)
     tools = resp.json()["result"]["tools"]
     assert tools[0]["name"] == "loop.read_metrics"
+    assert all("scope" not in tool for tool in tools)
 
 
 def test_router_without_audit_keeps_gate_and_tool_paths(runtime) -> None:

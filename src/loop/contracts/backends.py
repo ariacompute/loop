@@ -51,7 +51,6 @@ def build_storage(
         store = PostgresBackend(
             dsn=dsn,
             subject=subject,
-            schema=settings.pg_schema,
             migrations_dir=settings.pg_migrations_dir,
             connection_factory=connection_factory,
         )

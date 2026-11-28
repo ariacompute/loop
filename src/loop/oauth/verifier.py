@@ -76,7 +76,7 @@ class TokenVerifier:
         keys_loader: KeysLoader | None = None,
         ttl: float = 300.0,
         revoked: RevocationRegistry | None = None,
-        leeway: int = 30,
+        leeway: int = 0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.issuer = issuer
@@ -242,11 +242,15 @@ class TokenVerifier:
         return payload
 
     def _check_audience(self, payload: Mapping[str, Any]) -> None:
-        azp = payload.get("azp")
         aud = payload.get("aud")
         aud_list = [aud] if isinstance(aud, str) else list(aud or [])
-        if azp != self.audience and self.audience not in aud_list:
+        # `azp` may narrow `aud`; it must never replace it. Both claims have to
+        # name this client when present.
+        if self.audience not in aud_list:
             raise LoopError(WRONG_AUDIENCE, "Token audience does not match the current client", 403)
+        azp = payload.get("azp")
+        if azp is not None and azp != self.audience:
+            raise LoopError(WRONG_AUDIENCE, "Token authorized party does not match the current client", 403)
 
     def revoke(self, jti: str | None) -> None:
         self._revoked.revoke(jti)

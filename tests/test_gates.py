@@ -65,6 +65,16 @@ def test_gate_request_does_not_steal_pending_owner() -> None:
     assert store.decide("run-1", "before_dispatch", "alice", True) is True
 
 
+def test_gate_store_fails_closed_across_processes(monkeypatch) -> None:
+    store = GateDecisionStore(timeout=1.0)
+    store.request("run-1", "before_dispatch", "alice")
+    monkeypatch.setattr("loop.gates.os.getpid", lambda: store._pid + 1)
+    store.request("run-2", "before_dispatch", "alice")
+    assert ("run-2", "before_dispatch") not in store._pending
+    assert store.decide("run-1", "before_dispatch", "alice", True) is False
+    assert asyncio.run(store.wait("run-1", "before_dispatch", "alice")) is False
+
+
 def test_gate_requests_prune_expired_entries() -> None:
     store = GateDecisionStore(timeout=0.0)
     store.request("old", "before_dispatch", "alice")

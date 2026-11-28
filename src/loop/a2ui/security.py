@@ -9,7 +9,14 @@ from typing import Any
 from a2ui.core import STRICT_VALIDATION, MessageProcessor, MessageProcessorOptions
 from a2ui.core.exceptions import A2uiError
 
-from ..errors import SCHEMA_INVALID, LoopError
+from ..errors import (
+    A2UI_COMPONENT_LIMIT,
+    A2UI_PAYLOAD_TOO_LARGE,
+    A2UI_UNSAFE_KEY,
+    A2UI_UNKNOWN_COMPONENT,
+    SCHEMA_INVALID,
+    LoopError,
+)
 from .catalog import (
     ALLOWED_COMPONENTS,
     FORBIDDEN_KEYS,
@@ -43,7 +50,7 @@ def _walk(value: Any, depth: int, nodes: list[int]) -> None:
     if isinstance(value, dict):
         for key, child in value.items():
             if not isinstance(key, str) or key in FORBIDDEN_KEYS:
-                raise LoopError(SCHEMA_INVALID, "A2UI payload contains an unsafe key", 400)
+                raise LoopError(A2UI_UNSAFE_KEY, "A2UI payload contains an unsafe key", 400)
             _walk(child, depth + 1, nodes)
         return
     if isinstance(value, (list, tuple)):
@@ -73,15 +80,15 @@ def validate_messages(
         if not isinstance(message, dict):
             raise LoopError(SCHEMA_INVALID, "A2UI message must be an object", 400)
         if len(json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > MAX_PAYLOAD_BYTES:
-            raise LoopError(SCHEMA_INVALID, "A2UI message exceeds byte limit", 400)
+            raise LoopError(A2UI_PAYLOAD_TOO_LARGE, "A2UI message exceeds byte limit", 400)
         components = (message.get("createSurface") or {}).get("components") or []
         components += (message.get("updateComponents") or {}).get("components") or []
         if len(components) > MAX_COMPONENTS_PER_MESSAGE:
-            raise LoopError(SCHEMA_INVALID, "A2UI message has too many components", 400)
+            raise LoopError(A2UI_COMPONENT_LIMIT, "A2UI message has too many components", 400)
         for component in components:
             name = component.get("component") if isinstance(component, dict) else None
             if name not in ALLOWED_COMPONENTS:
-                raise LoopError(SCHEMA_INVALID, f"Unknown A2UI component: {name}", 400)
+                raise LoopError(A2UI_UNKNOWN_COMPONENT, f"Unknown A2UI component: {name}", 400)
             component_id = component.get("id") if isinstance(component, dict) else None
             if not isinstance(component_id, str) or not COMPONENT_ID_PATTERN.match(component_id):
                 raise LoopError(

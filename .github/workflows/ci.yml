@@ -181,7 +181,7 @@ jobs:
       - name: Parse migration statements with the PostgreSQL grammar
         run: |
           set -euo pipefail
-          uv run --frozen --with pglast==8.9 python - <<'PY'
+          uv run --frozen python - <<'PY'
           from loop.contracts.postgres import _migration_statements
           from pglast import parse_sql
           from pglast.parser import ParseError
@@ -199,19 +199,23 @@ jobs:
       - name: Migrate a real database and assert RLS isolation
         env:
           LOOP_PG_DSN: postgresql://loop:loop@localhost:5432/loop
-          LOOP_PG_APP_DSN: postgresql://loop_app:loop_app@localhost:5432/loop
         run: |
           set -euo pipefail
+          # Ephemeral CI-only role credential: never commit a literal password.
+          export LOOP_PG_APP_PASSWORD="$(openssl rand -hex 16)"
           uv run python - <<'PY'
           import os
 
           import psycopg
+          from psycopg import sql
+          from psycopg.conninfo import make_conninfo
 
           from loop.contracts.postgres import PostgresBackend
           from loop.contracts.storage import KnowledgeDoc, current_subject
 
           dsn = os.environ["LOOP_PG_DSN"]
-          app_dsn = os.environ["LOOP_PG_APP_DSN"]
+          password = os.environ["LOOP_PG_APP_PASSWORD"]
+          app_dsn = make_conninfo("postgresql://loop_app@localhost:5432/loop", password=password)
 
           # POSTGRES_USER is a superuser, and superusers bypass RLS even with
           # FORCE ROW LEVEL SECURITY. Keep it for DDL only; the data-plane isolation
@@ -220,16 +224,28 @@ jobs:
           admin.migrate()
           with psycopg.connect(dsn) as conn:
               conn.execute(
-                  "DO $$ BEGIN "
-                  "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loop_app') THEN "
-                  "CREATE ROLE loop_app LOGIN PASSWORD 'loop_app'; "
-                  "END IF; END $$"
+                  sql.SQL(
+                      "DO $$ BEGIN "
+                      "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loop_app') THEN "
+                      "CREATE ROLE loop_app LOGIN PASSWORD {}; "
+                      "END IF; END $$"
+                  ).format(sql.Literal(password))
               )
               conn.execute("GRANT USAGE ON SCHEMA public TO loop_app")
               conn.execute(
                   "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO loop_app"
               )
               conn.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO loop_app")
+              # Future tables must inherit the same grants; ON ALL TABLES alone is a
+              # one-shot snapshot and would break later migrations.
+              conn.execute(
+                  "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                  "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO loop_app"
+              )
+              conn.execute(
+                  "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                  "GRANT USAGE, SELECT ON SEQUENCES TO loop_app"
+              )
               bypass = conn.execute(
                   "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = 'loop_app'"
               ).fetchone()[0]
@@ -245,10 +261,35 @@ jobs:
               current_subject.reset(token)
           assert backend.knowledge.get("rls-k1") is not None, "owner lost its own row"
 
-          # Simulate an old database whose knowledge PK was (id): migrate must converge.
+          # WITH CHECK: the RLS subject is request-bound, so a caller must not be
+          # able to insert a row owned by someone else.
+          with psycopg.connect(app_dsn) as conn:
+              conn.execute("SELECT set_config('app.subject', 'alice', true)")
+              try:
+                  conn.execute(
+                      "INSERT INTO loop_knowledge (subject, id, type, title) "
+                      "VALUES ('bob', 'rls-cross-write', 'runbook', 'must be rejected')"
+                  )
+              except psycopg.Error as exc:
+                  assert "row-level security" in str(exc), str(exc)
+                  conn.rollback()
+              else:
+                  raise AssertionError("RLS allowed a cross-subject write")
+          with psycopg.connect(dsn) as conn:
+              leaked = conn.execute(
+                  "SELECT count(*) FROM loop_knowledge WHERE id = 'rls-cross-write'"
+              ).fetchone()[0]
+          assert leaked == 0, "cross-subject write was persisted"
+
+          # Simulate an old database whose knowledge PK was (id) under a non-default
+          # constraint name: migrate must find and drop the real constraint.
           with psycopg.connect(dsn) as conn:
               conn.execute("ALTER TABLE loop_knowledge DROP CONSTRAINT loop_knowledge_pkey")
               conn.execute("ALTER TABLE loop_knowledge ADD PRIMARY KEY (id)")
+              conn.execute(
+                  "ALTER TABLE loop_knowledge RENAME CONSTRAINT loop_knowledge_pkey "
+                  "TO legacy_custom_pk"
+              )
           admin.migrate()
           with psycopg.connect(dsn) as conn:
               definition = conn.execute(
@@ -256,7 +297,7 @@ jobs:
                   "WHERE conrelid = 'loop_knowledge'::regclass AND contype = 'p'"
               ).fetchone()[0]
           assert definition == "PRIMARY KEY (subject, id)", definition
-          print("postgres: migration, RLS isolation and legacy PK upgrade verified")
+          print("postgres: migration, read/write RLS isolation and legacy PK upgrade verified")
           PY
 
   catalog-integrity:
@@ -430,15 +471,22 @@ jobs:
           echo "a2ui/agui: official protocol anchors hold"
 
   e2e:
-    name: E2E (browser)
+    name: E2E (browser, ${{ matrix.plugin_pack || 'default' }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The sample plugin pack adds the human-approval positive path (35 assertions).
+    # Run both variants so the 34-item baseline and the gate approval are covered.
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin_pack: ["", "integrations"]
     env:
       DISABLE_TELEMETRY: "1"
       # Dev auth + explicit insecure loopback: no Keycloak container and no tailcat
       # binary are needed. e2e_encrypted=false is the expected posture here.
       LOOP_AUTH_MODE: dev
       LOOP_ALLOW_INSECURE_TUNNEL: "1"
+      LOOP_PLUGIN_PACK: ${{ matrix.plugin_pack }}
       # e2e.sh prints SKIP and exits 0 when a browser or service is missing. CI must
       # never mistake that for a passed browser run.
       LOOP_E2E_STRICT: "1"
@@ -481,7 +529,7 @@ jobs:
 
       # run-demo.sh backgrounds the API and Vite dev server. Keep start, test and stop
       # in one shell so the trap tears both down even when an assertion fails.
-      - name: Browser end-to-end flow (34 baseline assertions)
+      - name: Browser end-to-end flow (34 baseline / 35 with plugin pack)
         run: |
           set -euo pipefail
           trap 'make down' EXIT
@@ -492,7 +540,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-artifacts
+          name: e2e-artifacts-${{ matrix.plugin_pack || 'default' }}
           path: |
             artifacts/e2e-console.png
             artifacts/e2e-open.log

@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from ..config import Settings
 from ..errors import HARNESS_INVALID, HARNESS_NOT_FOUND, LoopError
 from ..runtime import Runtime
 from .engine import OptimizationRequest
@@ -36,19 +37,28 @@ def _task_from(body: Any) -> Task:
     return Task(task_id=body["task_id"], samples=tuple(samples), category=str(category))
 
 
-def _request_from(body: dict[str, Any], *, auto_approve: bool) -> OptimizationRequest:
+def _request_from(
+    body: dict[str, Any], *, auto_approve: bool, settings: Settings | None = None
+) -> OptimizationRequest:
     # auto_approve is operator-controlled: a request body may not enable it.
     if "auto_approve" in body and not isinstance(body["auto_approve"], bool):
         raise LoopError(HARNESS_INVALID, "auto_approve must be a boolean")
+    # Operator configuration is the default; explicit request fields still win.
     return OptimizationRequest(
         task=_task_from(body),
-        k=int(body.get("k", 1)),
-        mode=str(body.get("mode", "parallel")),
-        rounds=int(body.get("rounds", 1)),
-        threshold=float(body.get("threshold", 0.01)),
-        min_valid_ratio=float(body.get("min_valid_ratio", 0.8)),
-        max_metric_drop=float(body.get("max_metric_drop", 0.05)),
-        max_concurrency=int(body.get("max_concurrency", 4)),
+        k=int(body.get("k", settings.harness_k if settings else 1)),
+        mode=str(body.get("mode", settings.harness_mode if settings else "parallel")),
+        rounds=int(body.get("rounds", settings.harness_rounds if settings else 1)),
+        threshold=float(body.get("threshold", settings.harness_threshold if settings else 0.01)),
+        min_valid_ratio=float(
+            body.get("min_valid_ratio", settings.harness_min_valid_ratio if settings else 0.8)
+        ),
+        max_metric_drop=float(
+            body.get("max_metric_drop", settings.harness_max_metric_drop if settings else 0.05)
+        ),
+        max_concurrency=int(
+            body.get("max_concurrency", settings.harness_max_concurrency if settings else 4)
+        ),
         auto_approve=auto_approve,
     )
 
@@ -129,7 +139,11 @@ def create_router(runtime: Runtime, require_session: SessionGuard) -> APIRouter:
             raise HTTPException(status_code=400, detail={"code": HARNESS_INVALID, "message": "body must be an object"})
         try:
             run = await engine.optimize(
-                _request_from(body, auto_approve=runtime.settings.harness_auto_approve)
+                _request_from(
+                    body,
+                    auto_approve=runtime.settings.harness_auto_approve,
+                    settings=runtime.settings,
+                )
             )
         except (LoopError, ValueError, TypeError) as exc:
             if isinstance(exc, LoopError):

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from ..audit import AuditLog, fingerprint, utc_now
 from ..components.workflow import BEFORE_INGEST, Workflow
 from ..contracts.answer import AIAnswerEnvelope, Conclusion, EvidenceRef
-from ..errors import HARNESS_INVALID, HARNESS_RUN_NOT_FOUND, LoopError
+from ..errors import HARNESS_INVALID, HARNESS_RUN_NOT_FOUND, NO_GAIN, LoopError
 from .components import DEFAULT_MAX_CHARS, Harness, HarnessPatch
 from .executor import ExecutionEvidence, Executor, Task, is_improvement
 from .improvements import compose, propose, reflect
@@ -145,6 +145,39 @@ class HarnessEngine:
         async with semaphore:
             return await self.executor.run(task, harness)
 
+    async def _probe_candidate(
+        self,
+        *,
+        request: OptimizationRequest,
+        run_id: str,
+        harness: Harness,
+        base: ExecutionEvidence,
+        semaphore: asyncio.Semaphore,
+        experiences: tuple[ExperienceEntry, ...],
+        role: str,
+        index: int,
+    ) -> tuple[str, int, tuple[HarnessPatch, ...], ExecutionEvidence]:
+        patches = await propose(
+            self.provider,
+            role=role,
+            harness=harness,
+            evidence=base,
+            task=request.task,
+            index=index,
+            experiences=retrieve(experiences, request.task.category),
+            max_chars=self.max_chars,
+        )
+        candidate = harness.clone(version=f"{harness.version}-{role}{index}").apply(patches)
+        evidence = await self._run_limited(semaphore, request.task, candidate)
+        self._audit(
+            "probe",
+            "allow",
+            run_id,
+            "OK",
+            {"round": role, "candidate": index, "f1": evidence.f1},
+        )
+        return role, index, patches, evidence
+
     async def _probe_roles(
         self,
         *,
@@ -155,33 +188,71 @@ class HarnessEngine:
         semaphore: asyncio.Semaphore,
         experiences: tuple[ExperienceEntry, ...],
     ) -> dict[str, tuple[tuple[HarnessPatch, ...], ExecutionEvidence]]:
+        jobs = [
+            self._probe_candidate(
+                request=request,
+                run_id=run_id,
+                harness=harness,
+                base=base,
+                semaphore=semaphore,
+                experiences=experiences,
+                role=role,
+                index=index,
+            )
+            for role in ROLES
+            for index in range(request.k)
+        ]
+        if request.mode == "parallel":
+            outcomes = list(await asyncio.gather(*jobs))
+        else:
+            outcomes = []
+            for job in jobs:
+                outcomes.append(await job)
+
+        grouped: dict[str, list[tuple[int, tuple[HarnessPatch, ...], ExecutionEvidence]]] = {
+            role: [] for role in ROLES
+        }
+        for role, index, patches, evidence in outcomes:
+            grouped[role].append((index, patches, evidence))
         best: dict[str, tuple[tuple[HarnessPatch, ...], ExecutionEvidence]] = {}
         for role in ROLES:
-            options: list[tuple[int, tuple[HarnessPatch, ...], ExecutionEvidence]] = []
-            for index in range(request.k):
-                patches = await propose(
-                    self.provider,
-                    role=role,
-                    harness=harness,
-                    evidence=base,
-                    task=request.task,
-                    index=index,
-                    experiences=retrieve(experiences, request.task.category),
-                    max_chars=self.max_chars,
-                )
-                candidate = harness.clone(version=f"{harness.version}-{role}{index}").apply(patches)
-                evidence = await self._run_limited(semaphore, request.task, candidate)
-                options.append((index, patches, evidence))
-                self._audit(
-                    "probe",
-                    "allow",
-                    run_id,
-                    "OK",
-                    {"round": role, "candidate": index, "f1": evidence.f1},
-                )
-            selected = max(options, key=lambda item: (item[2].f1, item[2].valid_samples, -item[0]))
+            selected = max(
+                grouped[role],
+                key=lambda item: (item[2].f1, item[2].valid_samples, -item[0]),
+            )
             best[role] = (selected[1], selected[2])
         return best
+
+    async def _compose_variant(
+        self,
+        *,
+        request: OptimizationRequest,
+        run_id: str,
+        harness: Harness,
+        candidate_patches: tuple[tuple[HarnessPatch, ...], ...],
+        probe_evidence: tuple[ExecutionEvidence, ...],
+        semaphore: asyncio.Semaphore,
+        round_no: int,
+        index: int,
+    ) -> tuple[Harness, ExecutionEvidence]:
+        successor = await compose(
+            self.provider,
+            harness=harness,
+            candidates=candidate_patches,
+            evidence=probe_evidence,
+            task=request.task,
+            index=index,
+            max_chars=self.max_chars,
+        )
+        evidence = await self._run_limited(semaphore, request.task, successor)
+        self._audit(
+            "compose",
+            "allow",
+            run_id,
+            "OK",
+            {"round": round_no, "variant": index, "f1": evidence.f1},
+        )
+        return successor, evidence
 
     async def optimize(self, request: OptimizationRequest) -> OptimizationRun:
         """Execute one or more optimization rounds and return the full evidence trail."""
@@ -219,26 +290,25 @@ class HarnessEngine:
             probe_evidence = tuple(selected[role][1] for role in ROLES)
 
             variants = request.k if request.mode == "parallel" else 1
-            composed_results: list[tuple[Harness, ExecutionEvidence]] = []
-            for index in range(variants):
-                successor = await compose(
-                    self.provider,
+            compose_jobs = [
+                self._compose_variant(
+                    request=request,
+                    run_id=run_id,
                     harness=current,
-                    candidates=candidate_patches,
-                    evidence=probe_evidence,
-                    task=task,
+                    candidate_patches=candidate_patches,
+                    probe_evidence=probe_evidence,
+                    semaphore=semaphore,
+                    round_no=round_no,
                     index=index,
-                    max_chars=self.max_chars,
                 )
-                evidence = await self._run_limited(semaphore, task, successor)
-                composed_results.append((successor, evidence))
-                self._audit(
-                    "compose",
-                    "allow",
-                    run_id,
-                    "OK",
-                    {"round": round_no, "variant": index, "f1": evidence.f1},
-                )
+                for index in range(variants)
+            ]
+            if request.mode == "parallel":
+                composed_results = list(await asyncio.gather(*compose_jobs))
+            else:
+                composed_results = []
+                for job in compose_jobs:
+                    composed_results.append(await job)
             successor, composed = max(composed_results, key=lambda item: (item[1].f1, item[1].valid_samples))
 
             version = ""
@@ -256,7 +326,7 @@ class HarnessEngine:
                 max_metric_drop=request.max_metric_drop,
             ):
                 adopted = False
-                reason_code = "NO_GAIN"
+                reason_code = NO_GAIN
                 self._audit("adopt", "deny", run_id, reason_code, {"round": round_no})
             else:
                 version = f"h-r{round_no}-{successor.digest()}"

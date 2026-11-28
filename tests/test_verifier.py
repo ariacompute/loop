@@ -139,6 +139,21 @@ async def test_wrong_issuer(runtime) -> None:
     await _expect_code(runtime.verifier.verify(token, "mcp:read"), "WRONG_ISSUER")
 
 
+async def test_azp_cannot_replace_audience(runtime) -> None:
+    assert runtime.dev_provider is not None
+    dev = runtime.dev_provider
+    with pytest.raises(LoopError) as captured:
+        await runtime.verifier.verify_id_token(
+            _id_token(runtime, aud=["another-client"], azp=dev.audience), "n1"
+        )
+    assert captured.value.code == "WRONG_AUDIENCE"
+    with pytest.raises(LoopError) as captured:
+        await runtime.verifier.verify_id_token(
+            _id_token(runtime, aud=dev.audience, azp="another-client"), "n1"
+        )
+    assert captured.value.code == "WRONG_AUDIENCE"
+
+
 async def test_wrong_audience(runtime) -> None:
     assert runtime.dev_provider is not None
     dev = runtime.dev_provider

@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS loop_knowledge (
 );
 -- Older databases used PRIMARY KEY (id); converge to the RLS-safe composite key.
 DO $$
+DECLARE
+    pk_name TEXT;
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -23,7 +25,14 @@ BEGIN
           AND contype = 'p'
           AND pg_get_constraintdef(oid) = 'PRIMARY KEY (subject, id)'
     ) THEN
-        ALTER TABLE loop_knowledge DROP CONSTRAINT IF EXISTS loop_knowledge_pkey;
+        -- Older databases may have renamed the single-column primary key.
+        SELECT conname INTO pk_name
+        FROM pg_constraint
+        WHERE conrelid = 'loop_knowledge'::regclass
+          AND contype = 'p';
+        IF pk_name IS NOT NULL THEN
+            EXECUTE format('ALTER TABLE loop_knowledge DROP CONSTRAINT %I', pk_name);
+        END IF;
         ALTER TABLE loop_knowledge ADD PRIMARY KEY (subject, id);
     END IF;
 END $$;
@@ -42,6 +51,8 @@ CREATE TABLE IF NOT EXISTS loop_graph_edges (
     PRIMARY KEY (subject, source, relation, target)
 );
 DO $$
+DECLARE
+    pk_name TEXT;
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -49,7 +60,13 @@ BEGIN
           AND contype = 'p'
           AND pg_get_constraintdef(oid) = 'PRIMARY KEY (subject, source, relation, target)'
     ) THEN
-        ALTER TABLE loop_graph_edges DROP CONSTRAINT IF EXISTS loop_graph_edges_pkey;
+        SELECT conname INTO pk_name
+        FROM pg_constraint
+        WHERE conrelid = 'loop_graph_edges'::regclass
+          AND contype = 'p';
+        IF pk_name IS NOT NULL THEN
+            EXECUTE format('ALTER TABLE loop_graph_edges DROP CONSTRAINT %I', pk_name);
+        END IF;
         ALTER TABLE loop_graph_edges ADD PRIMARY KEY (subject, source, relation, target);
     END IF;
 END $$;

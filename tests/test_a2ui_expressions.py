@@ -62,14 +62,31 @@ def test_dangerous_key_is_rejected_before_core() -> None:
     ]
     with pytest.raises(LoopError) as exc:
         validate_messages(messages)
-    assert exc.value.code == "SCHEMA_INVALID"
+    assert exc.value.code == "A2UI_UNSAFE_KEY"
 
 
 def test_unknown_component_is_rejected_by_official_core() -> None:
     messages = _expression_surface("x")
     messages[0]["createSurface"]["components"][0]["component"] = "ArbitraryCode"
-    with pytest.raises(LoopError):
+    with pytest.raises(LoopError) as exc:
         validate_messages(messages)
+    assert exc.value.code == "A2UI_UNKNOWN_COMPONENT"
+
+
+def test_host_boundary_error_codes_are_fine_grained() -> None:
+    oversized = _expression_surface("x")
+    oversized[0]["createSurface"]["dataModel"] = {"blob": "x" * 256_001}
+    with pytest.raises(LoopError) as exc:
+        validate_messages(oversized)
+    assert exc.value.code == "A2UI_PAYLOAD_TOO_LARGE"
+
+    many_components = _expression_surface("x")
+    many_components[0]["createSurface"]["components"] = [
+        {"id": f"c{index}", "component": "Text", "text": "x"} for index in range(41)
+    ]
+    with pytest.raises(LoopError) as exc:
+        validate_messages(many_components)
+    assert exc.value.code == "A2UI_COMPONENT_LIMIT"
 
 
 def test_text_length_limit_is_enforced() -> None:

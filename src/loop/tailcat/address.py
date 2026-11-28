@@ -13,10 +13,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..errors import LoopError
+from ..errors import BAD_ADDRESS, LoopError
 
 ADDRESS_PATTERN = re.compile(r"^tc[0-9A-Za-z_\-=+/]{10,}$")
-BAD_ADDRESS = "BAD_ADDRESS"
 
 
 @dataclass(frozen=True)

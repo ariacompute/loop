@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..audit import AuditLog
+from ..audit import AuditLog, fingerprint
 from ..errors import GATE_REJECTED, GATE_REQUIRED, LoopError
 
 SUBMITTED = "submitted"
@@ -126,9 +126,9 @@ class Workflow:
                 layer="workflow",
                 action=f"gate:{gate}",
                 decision=decision,
-                subject=self.task_id,
+                subject=fingerprint(self.task_id),
                 reason_code=reason_code,
-                detail={"task_id": self.task_id, "gate": gate},
+                detail={"task_id": fingerprint(self.task_id), "gate": gate},
             )
 
     def finish(self) -> str:

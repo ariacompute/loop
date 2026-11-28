@@ -56,4 +56,14 @@ async def dispatch_plugin(skill: object, intent: str, token: str, events: object
         },
         generated_by="plugin:mock",
     )
-    return {"envelope": answer, "result": None, "tool": f"plugin:{getattr(skill, 'id', 'unknown')}"}
+    tool_name = f"plugin:{getattr(skill, 'id', 'unknown')}"
+    return {
+        "envelope": answer,
+        "result": {
+            "ok": True,
+            "tool": tool_name,
+            "payload": {},
+            "reason_code": "OK",
+        },
+        "tool": tool_name,
+    }

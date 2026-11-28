@@ -46,7 +46,8 @@ def test_register_discover_merge_and_route(tmp_path):
 
     merged = registry.merge_card(_base_card())
     assert len(merged.skills) == 2
-    assert "ops.fault-detect" in merged.capabilities
+    assert "ops.fault-detect" in merged.plugin_capabilities
+    assert "ops.fault-detect" not in merged.capabilities
     assert choose_skill(merged, "请做 ops.fault-detect 定界").id == "ops.fault-detect"
     assert choose_skill(merged, "collect metrics").id == "read_metrics"
 
