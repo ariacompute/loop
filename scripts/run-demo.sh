@@ -43,13 +43,24 @@ if command -v docker >/dev/null 2>&1; then
       sleep 2
     done
     if curl -fsS "http://127.0.0.1:8081/realms/loop" >/dev/null 2>&1; then
-      TEST_PASS="$(openssl rand -hex 8)"
-      docker compose exec -T keycloak bash -c \
-        "export KEYCLOAK_ADMIN=\$KEYCLOAK_ADMIN KEYCLOAK_ADMIN_PASSWORD=\$KEYCLOAK_ADMIN_PASSWORD; /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user \$KEYCLOAK_ADMIN --password \$KEYCLOAK_ADMIN_PASSWORD >/dev/null 2>&1; /opt/keycloak/bin/kcadm.sh update users/\$TEST_USER/reset-password -r loop -s type=password -s value=$TEST_PASS -s temporary=true >/dev/null 2>&1" || true
-      say "Keycloak ready: http://127.0.0.1:8081 (test user alice / $TEST_PASS, local demo only)"
+      TEST_USER="${LOOP_KC_TEST_USER:-alice}"
+      TEST_PASS="${LOOP_KC_TEST_PASSWORD:-$(openssl rand -hex 8)}"
+      # Only the gitignored artifact carries the password; never print it.
+      printf 'LOOP_KC_TEST_USER=%s\nLOOP_KC_TEST_PASSWORD=%s\n' "$TEST_USER" "$TEST_PASS" \
+        > artifacts/keycloak-e2e.env
+      chmod 600 artifacts/keycloak-e2e.env
+      docker compose exec -T \
+        -e "KC_ADMIN_USER=${LOOP_KC_ADMIN_USER:-admin}" \
+        -e "KC_ADMIN_PASSWORD=${LOOP_KC_ADMIN_PASSWORD:-loop-admin-dev-only}" \
+        -e "KC_TEST_USER=$TEST_USER" -e "KC_CLI_PASSWORD=$TEST_PASS" \
+        keycloak bash -c \
+          'KC=/opt/keycloak/bin/kcadm.sh; $KC config credentials --server http://localhost:8081 --realm master --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null 2>&1 && KC_CLI_PASSWORD="$KC_CLI_PASSWORD" $KC set-password -r loop --username "$KC_TEST_USER" >/dev/null 2>&1' \
+        || warn "Could not reset the Keycloak test user password; automation may not be able to log in"
+      say "Keycloak ready: http://127.0.0.1:8081 (test user $TEST_USER; password in artifacts/keycloak-e2e.env)"
     else
       warn "Keycloak failed to start: falling back to dev auth mode"
       export LOOP_AUTH_MODE=dev
+      rm -f artifacts/keycloak-e2e.env
     fi
   fi
 else
@@ -57,6 +68,13 @@ else
   export LOOP_AUTH_MODE=dev
 fi
 AUTH_MODE="${LOOP_AUTH_MODE:-$AUTH_MODE}"
+
+# A pinned bootstrapped tailcat publishes its client nodekey here; use it as the
+# single peer identity shared by mcp.guard and tailcat serve --allow.
+if [ -z "${LOOP_AGENT_PEER_KEY:-}" ] && [ -s keys/client-default.public ]; then
+  LOOP_AGENT_PEER_KEY="$(head -n 1 keys/client-default.public)"
+  export LOOP_AGENT_PEER_KEY
+fi
 
 say "Starting backend (API $API_PORT / MCP $MCP_PORT / tunnel $TC_PORT)"
 ( cd "$ROOT" && LOOP_API_PORT="$API_PORT" LOOP_MCP_PORT="$MCP_PORT" LOOP_TC_PORT="$TC_PORT" \

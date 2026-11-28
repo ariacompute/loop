@@ -94,7 +94,8 @@ def require(settings: Settings) -> str:
     if not result.matches:
         raise LoopError(
             TAILCAT_VERSION_MISMATCH,
-            f"{result.message}; pin the version per docs/runbook.md and retry (LOOP_TAILCAT_REF={settings.tailcat_ref})",
+            f"{result.message}; install the pinned v0.8.0 binary via bash scripts/fetch-tailcat.sh "
+            f"(LOOP_TAILCAT_REF={settings.tailcat_ref})",
             503,
         )
     assert result.path is not None

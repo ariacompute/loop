@@ -40,9 +40,10 @@
 orchestration (A2A), transport (AG-UI 1.0) and presentation (A2UI 1.0) — into one
 observable interaction loop, and proves a single security invariant:
 
-> A resource is reachable only when the **network gate** (peer key in the tailcat
-> `--allow` allowlist) **AND** the **authorization gate** (valid, unrevoked token with
-> the required scope) both pass.
+> A resource is reachable only when the **network gate** (client nodekey in the
+> `tailcat serve --allow` allowlist, rejected at the WireGuard handshake) **AND** the
+> **authorization gate** (valid, unrevoked token with the required scope, decided by
+> `mcp.guard`) both pass.
 
 ## 🏗️ Architecture
 
@@ -74,7 +75,7 @@ Simplified Chinese versions are available for the [architecture](arch_cn.png) an
 | Layer | Tech | Responsibility |
 | --- | --- | --- |
 | Authorization | OIDC / Keycloak + PKCE/DPoP-ready | user consent, explicit scope, revocable token |
-| Network | [tailcat](https://github.com/tailscale/tailcat) | out-of-band `tc...` address, WireGuard PSK, `--allow` allowlist |
+| Network | [tailcat](https://github.com/tailscale/tailcat) v0.8.0 | out-of-band `tc...` address, WireGuard PSK, serve-side `--allow` nodekey allowlist |
 | Orchestration | A2A (Agent Card / Task) | capability discovery and delegation |
 | Transport | AG-UI 1.0 (official runtime + HTTP/SSE) | standard run/tool/state/reasoning/custom event stream |
 | Presentation | A2UI 1.0 (official core / catalog / React renderer) | UI as data, official expressions, component whitelist, no DOM injection |
@@ -84,8 +85,8 @@ Simplified Chinese versions are available for the [architecture](arch_cn.png) an
   evidence-backed probes and compositing, plus a cross-task experience library. The
   default LLM provider is a deterministic offline mock; real providers are opt-in with
   a host allowlist. See `/api/harness/*` and `harness/base/`.
-- **Dual-gate access control** — the network gate (peer key in the tailcat
-  `--allow` allowlist) and the authorization gate (valid, unrevoked token with the
+- **Dual-gate access control** — the network gate (client nodekey in the tailcat
+  `serve --allow` allowlist) and the authorization gate (valid, unrevoked token with the
   required scope) must *both* pass; either one failing is a denial, so a leaked token
   without an allowlisted peer, or an allowlisted peer without a valid token, can
   neither reach the resource.
@@ -209,9 +210,9 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 529 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins, harness self-optimization and dual-gate assertions
+make test         # pytest: 534 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins, harness self-optimization and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
-make e2e          # browser flow: consent → stream → platform APIs → gate/capability negatives → plugin unload → both two-gate denials → revoke (34 baseline assertions, 35 with LOOP_PLUGIN_PACK=integrations, optional ops-screen smoke)
+make e2e          # browser flow: consent → stream → platform APIs → gate/capability negatives → plugin unload → both two-gate denials → revoke (34 baseline assertions; 35 with LOOP_PLUGIN_PACK=integrations; LOOP_E2E_AUTH_MODE=keycloak adds real login/consent for 36/37; optional ops-screen smoke)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/
 make impeccable   # front-end rendering check (source scan; optional live render scan)
 ```

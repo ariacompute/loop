@@ -549,6 +549,72 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Real Keycloak path: a browser must complete the login + consent screens and
+  # then run the same dual-gate assertions as the dev-mode matrix above.
+  e2e-keycloak:
+    name: E2E (browser, Keycloak OIDC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DISABLE_TELEMETRY: "1"
+      LOOP_AUTH_MODE: keycloak
+      LOOP_E2E_AUTH_MODE: keycloak
+      LOOP_ALLOW_INSECURE_TUNNEL: "1"
+      LOOP_E2E_STRICT: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install backend dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Playwright CLI and Chromium
+        run: |
+          set -euo pipefail
+          npm install --global @playwright/cli
+          playwright-cli install-browser
+
+      # run-demo.sh starts the pinned Keycloak container and writes the generated
+      # test-user password only to gitignored artifacts/keycloak-e2e.env.
+      - name: Browser end-to-end flow (Keycloak login and consent)
+        run: |
+          set -euo pipefail
+          trap 'make down' EXIT
+          make up
+          make e2e
+
+      - name: Upload e2e Keycloak artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts-keycloak
+          path: |
+            artifacts/e2e-console.png
+            artifacts/e2e-open.log
+            artifacts/api.log
+            artifacts/web.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   impeccable:
     name: Impeccable (source scan)
     runs-on: ubuntu-latest

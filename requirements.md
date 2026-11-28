@@ -13,8 +13,9 @@
 
 - **授权层**：OIDC Authorization Code + PKCE（S256）+ `state` / `nonce` + 显式 scope；
   支持 Keycloak 容器与进程内 `dev` 两种模式，两种模式的验签、scope、撤销判定完全一致。
-- **网络层**：以 tailcat 为唯一网络底座，`tc...` 地址带外交付、`--allow` 公钥白名单、
-  PSK 经环境变量注入；二进制缺失或版本不匹配时**硬错误**，除非显式允许不安全回环。
+- **网络层**：以 tailcat 为唯一网络底座，`tc...` 地址带外交付、`serve --allow=<nodekey>`
+  白名单由 tailcat 在 WireGuard 握手阶段执行；PSK 由 tailcat 生成并编码进地址，
+  二进制固定为 v0.8.0 并双重校验 sha256；缺失或版本不匹配时**硬错误**，除非显式允许不安全回环。
 - **编排层**：AgentCard 能力发现 → 按意图选择已声明 skill → 委派专家 Agent →
   聚合结果；未声明能力返回 `CAPABILITY_DENIED`。
 - **传输层**：AG-UI 1.0 完整运行时（`RunAgentInput` + run/steps/text/tool/state/reasoning/
@@ -71,9 +72,9 @@
 
 | 项 | 契约 |
 | --- | --- |
-| 二进制定位 | `LOOP_TAILCAT_BIN`（默认 `./bin/tailcat`） |
-| 版本门禁 | `LOOP_TAILCAT_VERSION_PREFIX` 必须命中实际版本，否则 `TAILCAT_VERSION_MISMATCH` |
-| 白名单 | `LOOP_ALLOWED_PEERS_FILE` 一行一个公钥；运行期移除对端后立即拒绝 |
+| 二进制定位 | `LOOP_TAILCAT_BIN`（默认 `./bin/tailcat`），`LOOP_TAILCAT_REF=v0.8.0`，由 `scripts/fetch-tailcat.sh` 双重 sha256 校验 |
+| 版本门禁 | `LOOP_TAILCAT_VERSION_PREFIX=v0.8.0` 必须命中实际版本，否则 `TAILCAT_VERSION_MISMATCH` |
+| 白名单 | `LOOP_ALLOWED_PEERS_FILE` 一行一个 `nodekey:<64 hex>`；`tailcat serve --allow=<逗号分隔>` 在握手阶段拒绝非白名单 nodekey；运行期移除对端即重建 serve 并由 `mcp.guard` 拒绝 |
 | PSK | 只保存环境变量名（`LOOP_PSK_ENV`），值不入配置对象、不入日志 |
 | 隧道令牌 | 单机 PoC 由 MCP 侧额外校验 `X-Loop-Tunnel-Token`，证明请求来自隧道网关（不参与双门判定） |
 | 降级 | 缺失二进制且 `LOOP_ALLOW_INSECURE_TUNNEL=1` 时使用进程内回环代理，`e2e_encrypted=false` |
@@ -275,11 +276,12 @@ A2UI 消息作为 `CUSTOM(loop:a2ui)` 的 `value.messages` 承载，由 `@ag-ui/
 | `web` | Node 22 + `npm ci` + `npm run build` + 上传 `web/dist`；`mwg:scan` 为 advisory，不阻断 |
 | `ops-screen` | Node 22 + `npm ci` + 独立大屏 `npm run build`（typecheck + Vite） |
 | `e2e` | Playwright 浏览器流（34 项基线断言；`LOOP_PLUGIN_PACK=integrations` 时 35 项）；无浏览器默认 SKIP，`LOOP_E2E_STRICT=1` 转硬失败 |
+| `e2e-keycloak` | 真 Keycloak 容器 + 浏览器登录/同意页 + 同一双门断言（36 项；插件包 37 项）；口令只写 gitignored `artifacts/keycloak-e2e.env`；STRICT 模式无浏览器/容器即失败 |
 | `impeccable` | `make impeccable` 源码扫描；渲染扫描仍需 dev server + Chromium，留在本地 |
 | `policy` | `keys/`、`bin/`、`artifacts/` 仅允许 `.gitkeep`；`.env`（模板除外）与 `*.pem`/`*.key` 不得入库；`web/src` 不得出现 `dangerouslySetInnerHTML`/`innerHTML`/`eval(`/`new Function`；必须命中官方 core 与 AG-UI 1.0 依赖锚点 |
 
 CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路径覆盖，后者属 release 职责。
-十个并行 job 全部只读、不接触 secret。
+十一个并行 job 全部只读、不接触 secret。
 
 ## 7. 非功能约束
 
@@ -312,13 +314,13 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | **529 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **534 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+A2UI 1.0 多 surface 渲染（main/insights/mcp-tool）、越权拦截、撤销、网络门、健康 |
-| 浏览器 E2E | `make e2e` | **34 项基线断言**：在原 29 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权、状态壳、审计对话框、composer 预设、平台 API、harness 闭环与脱敏）之外，补 `CAPABILITY_DENIED` 负例、`/api/cards.merged` 一致性、闸口审批未知任务与坏请求 fail-closed、匿名端点 401、插件卸载后技能即时失效；`LOOP_PLUGIN_PACK=integrations` 时追加人工审批正例（低置信度四要素定稿）为 35 项；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
+| 浏览器 E2E | `make e2e` | **34 项基线断言**：在原 29 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权、状态壳、审计对话框、composer 预设、平台 API、harness 闭环与脱敏）之外，补 `CAPABILITY_DENIED` 负例、`/api/cards.merged` 一致性、闸口审批未知任务与坏请求 fail-closed、匿名端点 401、插件卸载后技能即时失效；`LOOP_PLUGIN_PACK=integrations` 时追加人工审批正例（低置信度四要素定稿）为 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时经真实登录/同意页与后端 auth mode 校验为 36 项（插件包 37 项）；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
 | 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 无越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |
@@ -381,7 +383,7 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 529 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 534 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
 
 ## 11. 自我优化子系统（harness）
 

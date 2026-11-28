@@ -1,5 +1,8 @@
 async page => {
   const base = '__E2E_BASE__';
+  const authMode = '__E2E_AUTH_MODE__';
+  const kcUser = '__E2E_KC_USER__';
+  const kcPassword = '__E2E_KC_PASSWORD__';
   const checks = [];
   const mark = name => checks.push(name);
   const fail = name => { throw new Error('E2E_FAIL ' + name); };
@@ -53,17 +56,42 @@ async page => {
   mark('console loaded');
 
   await page.getByRole('link', { name: 'Start authorization' }).click();
+  if (authMode === 'keycloak') {
+    // Real OIDC flow: Keycloak 26 login page and the explicit consent screen.
+    // Prefer element ids/names over locale-dependent button text (realm is zh-CN by default).
+    await page.locator('#username').waitFor({ timeout: 25000 });
+    await page.locator('#username').fill(kcUser);
+    await page.locator('#password').fill(kcPassword);
+    await page.locator('#kc-login').click();
+    try {
+      // Keycloak 26 renders the grant screen at login-actions/required-action
+      // with button#kc-login[name=accept] ("Yes"), independent of locale.
+      await page.waitForURL(/login-actions\/required-action/, { timeout: 15000 });
+      await page.locator('button[name="accept"]').click();
+    } catch (err) {
+      // A previous browser session may already have an active consent grant.
+    }
+    mark('Keycloak login and consent completed');
+  }
   await expectExact('Authorized', 25000);
   mark('OAuth authorization complete');
+
+  if (authMode === 'keycloak') {
+    const authStatus = await fetchJson('/api/status');
+    if (authStatus.body?.auth?.mode !== 'keycloak' || authStatus.body?.auth?.authenticated !== true) {
+      fail('Keycloak session was not verified by /api/status');
+    }
+    mark('Keycloak auth mode and verified session reported by backend');
+  }
 
   // --- shell health: badges and capability declarations come from /api/status ---
   for (const label of ['auth', 'tunnel', 'orchestra', 'a2ui', 'PoC, not for production']) {
     await expectExact(label);
   }
-  for (const value of ['dev', 'up', 'ready', 'strict']) {
+  for (const value of [authMode, 'up', 'ready', 'strict']) {
     await expectExact(value);
   }
-  mark('topbar health badges reflect dev auth and ready layers');
+  mark('topbar health badges reflect ' + authMode + ' auth and ready layers');
 
   for (const label of [
     'Four-layer health', 'Auth', 'Tunnel', 'Orchestration', 'Presentation', 'Resource',
@@ -359,12 +387,21 @@ async page => {
   mark('harness optimization wrote redacted audit events');
 
   // --- negative network path: removing the allow-listed peer fails the first gate ---
+  const beforeRemoval = await fetchJson('/api/status');
+  const realTunnel = beforeRemoval.body?.network?.e2e_encrypted === true;
   await page.getByRole('button', { name: 'Remove allow-listed peer' }).click();
   await page.waitForSelector('text=Removed peer', { timeout: 15000 });
   await submit('Collect one internal resource metrics snapshot');
-  await expectText('PEER_NOT_ALLOWED');
-  await expectGate('deny');
-  mark('network gate rejected request with PEER_NOT_ALLOWED');
+  if (realTunnel) {
+    // With a real tailcat serve --allow=none the handshake is refused before
+    // mcp.guard sees the request, so the UI observes an unreachable MCP instead.
+    await expectText('MCP_UNREACHABLE');
+    mark('network gate rejected request at the tailcat handshake');
+  } else {
+    await expectText('PEER_NOT_ALLOWED');
+    await expectGate('deny');
+    mark('network gate rejected request with PEER_NOT_ALLOWED');
+  }
 
   // --- audit page: the static two-gate quadrant matrix ---
   await page.getByRole('button', { name: 'Auth & audit' }).click();

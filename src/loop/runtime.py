@@ -16,7 +16,6 @@ from .config import Settings, load_settings
 from .contracts import AIAnswerEnvelope, StorageBundle
 from .contracts.backends import build_storage
 from .contracts.storage import SERVICE_SUBJECT
-from .errors import TAILCAT_MISSING, TAILCAT_VERSION_MISMATCH, LoopError
 from .gates import GateDecisionStore
 from .harness import ExperienceIndexer, HarnessEngine, HarnessStore, MockExecutor, build_provider
 from .mcp import Guard, new_tunnel_token
@@ -29,14 +28,11 @@ log = logging.getLogger(__name__)
 
 
 def _tailcat_binary(settings: Settings) -> str | None:
-    """Run the real version gate; only the explicit insecure mode may degrade."""
-    try:
-        return require(settings)
-    except LoopError as exc:
-        if settings.allow_insecure_tunnel and exc.code in (TAILCAT_MISSING, TAILCAT_VERSION_MISMATCH):
-            log.warning("Tailcat version/location gate degraded by LOOP_ALLOW_INSECURE_TUNNEL=1")
-            return None
-        raise
+    """Run the real version gate; LOOP_ALLOW_INSECURE_TUNNEL=1 forces loopback."""
+    if settings.allow_insecure_tunnel:
+        log.warning("Explicit insecure tunnel requested; skipping the real tailcat binary")
+        return None
+    return require(settings)
 
 
 @dataclass
@@ -114,6 +110,7 @@ class Runtime:
             local_port=settings.tc_port,
             upstream_host="127.0.0.1",
             upstream_port=settings.mcp_port,
+            address_file=os.environ.get("LOOP_TC_ADDRESS_FILE", "./keys/tailcat.addr"),
         )
         tunnel = TailcatTunnel(
             spec,

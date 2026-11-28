@@ -19,6 +19,9 @@ mkdir -p artifacts .playwright-cli
 BASE="${LOOP_E2E_BASE:-http://127.0.0.1:${LOOP_WEB_PORT:-5173}}"
 API="${LOOP_E2E_API:-http://127.0.0.1:${LOOP_API_PORT:-8000}}"
 STRICT="${LOOP_E2E_STRICT:-0}"
+AUTH_MODE="${LOOP_E2E_AUTH_MODE:-dev}"
+KC_USER=""
+KC_PASSWORD=""
 
 say() { printf '\033[36m[e2e]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[e2e]\033[0m %s\n' "$*"; }
@@ -62,15 +65,50 @@ if ! curl -fsS "$BASE/" | grep -q "Loop Security Agent Console"; then
   skip "$BASE is not the Loop console (possibly occupied by another app): specify the correct port with LOOP_WEB_PORT"
 fi
 
+# The browser flow must exercise the same auth backend that is actually running.
+BACKEND_MODE="$(curl -fsS "$API/api/status" | python3 -c 'import json,sys; print(json.load(sys.stdin)["auth"]["mode"])' 2>/dev/null || true)"
+if [ "$BACKEND_MODE" != "$AUTH_MODE" ]; then
+  skip "backend auth mode is '$BACKEND_MODE' but LOOP_E2E_AUTH_MODE='$AUTH_MODE' (start the matching stack with 'make up')"
+fi
+if [ "$AUTH_MODE" = "keycloak" ]; then
+  if [ ! -s artifacts/keycloak-e2e.env ]; then
+    skip "Keycloak test credentials are missing (run 'make up' with LOOP_AUTH_MODE=keycloak first)"
+  fi
+  # shellcheck disable=SC1091
+  . artifacts/keycloak-e2e.env
+  KC_USER="${LOOP_KC_TEST_USER:-}"
+  KC_PASSWORD="${LOOP_KC_TEST_PASSWORD:-}"
+  if [ -z "$KC_USER" ] || [ -z "$KC_PASSWORD" ]; then
+    skip "Keycloak test credentials are incomplete in artifacts/keycloak-e2e.env"
+  fi
+elif [ "$AUTH_MODE" != "dev" ]; then
+  skip "unsupported LOOP_E2E_AUTH_MODE=$AUTH_MODE (expected dev or keycloak)"
+fi
+
 say "opening browser and loading $BASE"
 if ! playwright-cli open --browser=chromium "$BASE" > artifacts/e2e-open.log 2>&1; then
   REASON="$(grep -m1 -oE "error while loading shared libraries: [^ ]+|Chromium distribution '[^']+' is not found|Executable doesn't exist.*" artifacts/e2e-open.log || true)"
   skip "browser launch failed: ${REASON:-see artifacts/e2e-open.log}"
 fi
 
-say "running end-to-end flow ($BASE)"
+say "running end-to-end flow ($BASE, auth=$AUTH_MODE)"
 FLOW="$(mktemp)"
-sed "s|__E2E_BASE__|$BASE|" scripts/e2e-flow.js > "$FLOW"
+LOOP_E2E_BASE="$BASE" LOOP_E2E_MODE="$AUTH_MODE" \
+LOOP_E2E_KC_USER="$KC_USER" LOOP_E2E_KC_PASSWORD="$KC_PASSWORD" \
+python3 - "$FLOW" <<'PY'
+import os
+import sys
+
+text = open("scripts/e2e-flow.js", encoding="utf-8").read()
+for placeholder, value in (
+    ("__E2E_BASE__", os.environ["LOOP_E2E_BASE"]),
+    ("__E2E_AUTH_MODE__", os.environ["LOOP_E2E_MODE"]),
+    ("__E2E_KC_USER__", os.environ["LOOP_E2E_KC_USER"]),
+    ("__E2E_KC_PASSWORD__", os.environ["LOOP_E2E_KC_PASSWORD"]),
+):
+    text = text.replace(placeholder, value)
+open(sys.argv[1], "w", encoding="utf-8").write(text)
+PY
 set +e
 RESULT="$(playwright-cli run-code "$(cat "$FLOW")" 2>&1)"
 CODE=$?

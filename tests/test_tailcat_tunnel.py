@@ -2,23 +2,36 @@
 
 from __future__ import annotations
 
-import subprocess
+import os
 import socket
+import subprocess
 import threading
 
 import pytest
 
 from loop.errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
-from loop.tailcat import TailcatTunnel, TunnelSpec, build_forward_command, port_open
+from loop.tailcat import (
+    TailcatTunnel,
+    TunnelSpec,
+    build_forward_command,
+    build_serve_command,
+    find_address,
+    port_open,
+)
+
+NODEKEY = "nodekey:" + "a" * 64
+SERVE_LINE = b"\xf0\x9f\x90\x88 Server listening with new address: tcABCDEF1234567890\n"
+ADDRESS = "tcABCDEF1234567890"
 
 
 class FakeFile:
     def __init__(self, data: bytes = b"") -> None:
         self._data = data
         self.closed = False
+        self._pos = 0
 
     def seek(self, *a, **k) -> None:  # pragma: no cover - exercised directly
-        pass
+        self._pos = 0
 
     def read(self) -> bytes:
         return self._data
@@ -58,17 +71,24 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def _fake_popen_factory(commands: list[list[str]], serve_output: bytes = SERVE_LINE):
+    def fake_popen(command, **kwargs):
+        commands.append(command)
+        if command[1] == "serve":
+            kwargs["stdout"].write(serve_output)
+            kwargs["stdout"].flush()
+        return FakeProc(returncode=None)
+
+    return fake_popen
+
+
 def test_build_forward_command() -> None:
     spec = TunnelSpec(address="tcABC", local_port=9200, upstream_host="h", upstream_port=9100)
     cmd = build_forward_command("/bin/tailcat", spec)
-    assert cmd[0] == "/bin/tailcat"
-    assert "forward" in cmd
-    assert "9200" in cmd
+    assert cmd == ["/bin/tailcat", "forward", "tcABC", "9200:9100"]
 
     custom = build_forward_command("/bin/tc", spec, template="{bin} run {upstream}")
     assert custom == ["/bin/tc", "run", "h:9100"]
-
-    import os
 
     os.environ["LOOP_TAILCAT_FORWARD_ARGS"] = "{bin} custom {port}"
     try:
@@ -78,13 +98,33 @@ def test_build_forward_command() -> None:
         del os.environ["LOOP_TAILCAT_FORWARD_ARGS"]
 
 
-def test_build_forward_command_accepts_wireguard_nodekey() -> None:
-    nodekey = "nodekey:" + "a" * 64
-    spec = TunnelSpec(address="tcABC", allowed_peers=(nodekey,))
-    assert build_forward_command("/bin/tailcat", spec)[-2:] == ["--allow", nodekey]
-    with pytest.raises(LoopError) as cap:
-        build_forward_command("/bin/tailcat", TunnelSpec(address="tcABC", allowed_peers=("nodekey:short",)))
-    assert cap.value.code == CONFIG_INVALID
+def test_build_serve_command_enforces_nodekeys() -> None:
+    spec = TunnelSpec(address="", upstream_port=9100, allowed_peers=(NODEKEY,))
+    cmd = build_serve_command("/bin/tailcat", spec)
+    assert cmd == ["/bin/tailcat", "serve", f"--allow={NODEKEY}", "--key=new", "9100"]
+
+    two = TunnelSpec(address="", allowed_peers=(NODEKEY, NODEKEY.replace("a", "b")))
+    assert f"--allow={NODEKEY},{NODEKEY.replace('a', 'b')}" in build_serve_command("/bin/tc", two)
+
+    assert build_serve_command("/bin/tc", spec, template="{bin} s {allow}") == [
+        "/bin/tc", "s", NODEKEY,
+    ]
+    os.environ["LOOP_TAILCAT_SERVE_ARGS"] = "{bin} env-serve {upstream_port}"
+    try:
+        assert build_serve_command("/bin/tc", spec) == ["/bin/tc", "env-serve", "9100"]
+    finally:
+        del os.environ["LOOP_TAILCAT_SERVE_ARGS"]
+
+    assert "--allow=none" in build_serve_command("/bin/tailcat", TunnelSpec(address=""))
+    with pytest.raises(LoopError) as invalid:
+        build_serve_command("/bin/tailcat", TunnelSpec(address="", allowed_peers=("nodekey:short",)))
+    assert invalid.value.code == CONFIG_INVALID
+
+
+def test_find_address() -> None:
+    assert find_address("no address here") is None
+    assert find_address("listening with new address: tcTOO-SHORT\n") is None
+    assert find_address(SERVE_LINE.decode()) == ADDRESS
 
 
 def test_psk_env_cannot_override_child_environment() -> None:
@@ -95,22 +135,32 @@ def test_psk_env_cannot_override_child_environment() -> None:
     assert cap.value.code == CONFIG_INVALID
 
 
-def test_set_allowed_peers_rebuilds_tailcat_argv(monkeypatch) -> None:
+def test_set_allowed_peers_rebuilds_tailcat_argv(monkeypatch, tmp_path) -> None:
     commands: list[list[str]] = []
-
-    def fake_popen(command, **kwargs):
-        commands.append(command)
-        return FakeProc(returncode=None)
-
-    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", fake_popen)
-    spec = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("peer-a", "peer-b"), psk_env="LOOP_TEST_PSK")
+    monkeypatch.setattr(
+        "loop.tailcat.tunnel.subprocess.Popen", _fake_popen_factory(commands)
+    )
+    address_file = tmp_path / "tailcat.addr"
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,),
+        psk_env="LOOP_TEST_PSK", address_file=str(address_file),
+    )
     tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True)
     tunnel.start()
-    tunnel.set_allowed_peers(["peer-a"])
     assert len(commands) == 2
-    assert commands[-1][-2:] == ["--allow", "peer-a"]
-    assert "peer-b" not in commands[-1]
-    assert tunnel.spec.allowed_peers == ("peer-a",)
+    assert commands[0][:3] == ["/bin/tailcat", "serve", f"--allow={NODEKEY}"]
+    assert commands[1] == ["/bin/tailcat", "forward", ADDRESS, "1234:9100"]
+    assert address_file.read_text().strip() == ADDRESS
+    assert oct(address_file.stat().st_mode & 0o777) == "0o600"
+
+    replacement = NODEKEY.replace("a", "c")
+    tunnel.set_allowed_peers([replacement])
+    assert len(commands) == 4
+    assert commands[2][2] == f"--allow={replacement}"
+    assert tunnel.spec.allowed_peers == (replacement,)
+    assert tunnel.status()["allow_enforced_by"] == "tailcat-serve"
+    tunnel.set_allowed_peers([])
+    assert commands[4][2] == "--allow=none"
     tunnel.close()
 
 
@@ -131,6 +181,8 @@ def test_properties_and_health_pending() -> None:
     status = tunnel.status()
     assert status["mode"] == "pending"
     assert status["e2e_encrypted"] is False
+    assert status["allow_enforced_by"] == "mcp.guard"
+    assert status["address_fingerprint"] is None
 
 
 def test_start_without_binary_or_insecure_raises() -> None:
@@ -155,6 +207,9 @@ def test_lifecycle_success(monkeypatch) -> None:
     def fake_popen(command, **kwargs):
         captured["command"] = command
         captured["env"] = kwargs["env"]
+        if command[1] == "serve":
+            kwargs["stdout"].write(SERVE_LINE)
+            kwargs["stdout"].flush()
         return FakeProc(returncode=None)
 
     monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", fake_popen)
@@ -165,12 +220,12 @@ def test_lifecycle_success(monkeypatch) -> None:
         return checker_calls["n"] > 1  # fail once, then ready -> exercise sleep path
 
     spec = TunnelSpec(
-        address="tcX", local_port=1234, allowed_peers=("peer-a", "peer-b"), psk_env="LOOP_TEST_PSK"
+        address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
     )
     tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk", checker=checker)
     endpoint = tunnel.start()
     assert endpoint == "127.0.0.1:1234"
-    assert captured["command"][-4:] == ["--allow", "peer-a", "--allow", "peer-b"]
+    assert captured["command"] == ["/bin/tailcat", "forward", ADDRESS, "1234:9100"]
     child_env = captured["env"]
     assert child_env["LOOP_TEST_PSK"] == "test-psk"
     assert set(child_env) <= {
@@ -182,8 +237,25 @@ def test_lifecycle_success(monkeypatch) -> None:
     status = tunnel.status()
     assert status["ready"] is True
     assert status["e2e_encrypted"] is True
+    assert status["allow_enforced_by"] == "tailcat-serve"
+    assert status["address_fingerprint"] is not None
     tunnel.close()
     assert tunnel.mode == "closed"
+
+
+def test_external_address_skips_serve(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", _fake_popen_factory(commands))
+    spec = TunnelSpec(address=ADDRESS, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True)
+    tunnel.start()
+    assert len(commands) == 1
+    assert commands[0][1] == "forward"
+    assert tunnel.status()["allow_enforced_by"] == "external-serve"
+    tunnel.set_allowed_peers([NODEKEY.replace("a", "b")])
+    assert len(commands) == 2
+    assert tunnel.spec.address == ADDRESS
+    tunnel.close()
 
 
 def test_lifecycle_early_exit(monkeypatch) -> None:
@@ -208,17 +280,41 @@ def test_lifecycle_wait_timeout_kills(monkeypatch) -> None:
     assert tunnel.mode == "closed"
 
 
-def test_tailcat_requires_psk_and_safe_peer_keys(monkeypatch) -> None:
+def test_wait_for_address_early_exit_and_timeout(monkeypatch) -> None:
+    monkeypatch.setattr("loop.tailcat.tunnel.tempfile.TemporaryFile", lambda *a, **k: FakeFile(b"serve failed"))
+    spec = TunnelSpec(address="")
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk")
+    tunnel._serve_file = FakeFile(b"serve failed")
+    tunnel._serve_process = FakeProc(returncode=2)
+    with pytest.raises(LoopError) as cap:
+        tunnel._wait_for_address(lambda: "", 8.0)
+    assert cap.value.code == TAILCAT_MISSING
+    assert "serve failed" in cap.value.message
+
+    tunnel._serve_process = FakeProc(returncode=None)
+    outputs = iter(["", SERVE_LINE.decode()])
+    monkeypatch.setattr("loop.tailcat.tunnel.time.sleep", lambda _: None)
+    assert tunnel._wait_for_address(lambda: next(outputs), 8.0) == ADDRESS
+
+    tunnel._serve_process = None
+    calls = {"n": 0}
+
+    def fake_time() -> float:
+        calls["n"] += 1
+        return 0 if calls["n"] == 1 else 1000
+
+    monkeypatch.setattr("loop.tailcat.tunnel.time.time", fake_time)
+    with pytest.raises(LoopError) as timeout:
+        tunnel._wait_for_address(lambda: "", 8.0)
+    assert timeout.value.code == TAILCAT_MISSING
+
+
+def test_tailcat_requires_psk(monkeypatch) -> None:
     monkeypatch.delenv("LOOP_TAILCAT_PSK", raising=False)
     spec = TunnelSpec(address="tcX", local_port=1234)
     tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=lambda *a: True)
     with pytest.raises(LoopError) as cap:
         tunnel.start()
-    assert cap.value.code == CONFIG_INVALID
-
-    unsafe = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("--inject",), psk_env="BAD-ENV")
-    with pytest.raises(LoopError) as cap:
-        build_forward_command("/bin/tailcat", unsafe)
     assert cap.value.code == CONFIG_INVALID
 
     bad_env = TunnelSpec(address="tcX", local_port=1234, psk_env="BAD-ENV")
@@ -233,6 +329,7 @@ def test_stderr_tail() -> None:
     tunnel = TailcatTunnel(spec, allow_insecure=False)
     tunnel._stderr_file = FakeFile(b"something went wrong")
     assert tunnel._stderr_tail() == "something went wrong"
+    assert tunnel._stderr_tail(FakeFile(b"serve err")) == "serve err"
     tunnel._stderr_file = None
     assert tunnel._stderr_tail() == ""
     tunnel._stderr_file = FakeFileRaisingSeek()
@@ -301,5 +398,15 @@ def test_health_tailcat_process_exited() -> None:
     tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk")
     tunnel._mode = "tailcat"
     tunnel._process = FakeProc(returncode=1)
+    tunnel._checker = lambda *a: True
+    assert tunnel.health() is False
+
+
+def test_health_tailcat_serve_exited() -> None:
+    spec = TunnelSpec(address="tcX", local_port=1234)
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="test-psk")
+    tunnel._mode = "tailcat"
+    tunnel._process = FakeProc(returncode=None)
+    tunnel._serve_process = FakeProc(returncode=1)
     tunnel._checker = lambda *a: True
     assert tunnel.health() is False

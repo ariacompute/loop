@@ -46,18 +46,19 @@ def test_build_keycloak(monkeypatch) -> None:
 
 
 def test_tailcat_binary_gate_and_explicit_degradation(settings, monkeypatch) -> None:
+    strict = settings.__class__(**{**settings.__dict__, "allow_insecure_tunnel": False})
+    # Explicit insecure mode forces loopback even when a valid binary is present.
     monkeypatch.setattr("loop.runtime.require", lambda s: "/bin/tailcat")
-    assert _tailcat_binary(settings) == "/bin/tailcat"
+    assert _tailcat_binary(settings) is None
+    assert _tailcat_binary(strict) == "/bin/tailcat"
 
     def mismatch(_settings):
         raise LoopError(TAILCAT_VERSION_MISMATCH, "version mismatch", 503)
 
     monkeypatch.setattr("loop.runtime.require", mismatch)
-    strict = settings.__class__(**{**settings.__dict__, "allow_insecure_tunnel": False})
     with pytest.raises(LoopError) as cap:
         _tailcat_binary(strict)
     assert cap.value.code == TAILCAT_VERSION_MISMATCH
-    assert _tailcat_binary(settings) is None
 
 
 def test_build_with_peer_already_allowed(settings) -> None:

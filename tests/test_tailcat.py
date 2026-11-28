@@ -59,7 +59,7 @@ def test_build_forward_command() -> None:
     command = build_forward_command("/bin/tailcat", spec)
     assert command[0] == "/bin/tailcat"
     assert "forward" in command
-    assert "9200" in command
+    assert "9200:9100" in command
     assert "tcABC" in command
 
 

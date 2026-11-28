@@ -63,7 +63,7 @@ flowchart TB
 
 ## 3. 端到端数据流
 
-1. `tailcat serve` 生成 `tc...` 地址，带外交付；资源侧配置 `--allow` 公钥白名单。
+1. 本地 `tailcat serve --allow=<nodekey 列表>` 生成 `tc...` 地址，写到带外文件；未授权 nodekey 在 WireGuard 握手阶段即被拒绝（仅 `mcp.guard` 做双门判定）。
 2. 用户经 Keycloak 同意页（PKCE S256）授权，取得 `mcp:read` scope 的令牌。
 3. 前端通过 `@ag-ui/client` 向 `POST /api/agui/run` 发起 run → 编排器。
 4. 编排器读取专家 Agent Card，校验 skill 是否声明 → 委派。

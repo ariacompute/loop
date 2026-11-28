@@ -2,7 +2,14 @@
 
 from .address import AddressInfo, load_allowed_peers, parse, read_address, write_address
 from .binary import BinaryProbe, locate, probe, require
-from .tunnel import TailcatTunnel, TunnelSpec, build_forward_command, port_open
+from .tunnel import (
+    TailcatTunnel,
+    TunnelSpec,
+    build_forward_command,
+    build_serve_command,
+    find_address,
+    port_open,
+)
 
 __all__ = [
     "AddressInfo",
@@ -17,5 +24,7 @@ __all__ = [
     "TailcatTunnel",
     "TunnelSpec",
     "build_forward_command",
+    "build_serve_command",
+    "find_address",
     "port_open",
 ]

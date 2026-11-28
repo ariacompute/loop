@@ -1,13 +1,13 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 529 passed（4512 语句 / 1088 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 534 passed（4571 语句 / 1112 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
-> `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；大屏可达时追加 smoke）。
+> `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
 > 跨主体隔离断言不得用管理员身份自证。闸口决定存储为进程内单例，多 worker 必须引入共享后端。
 > 用例数历史口径：装 pglast 前为「裸跑 510 passed + 1 skipped」，装 pglast 后为 511 passed；
-> pglast 现已成为 dev 依赖，当前基线 529 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
+> pglast 现已成为 dev 依赖，当前基线 534 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -46,11 +46,13 @@
     `--version`、`-version`）/ `probe` / `require`，版本前缀不匹配即硬错误
 14. [x] `address.py`：`tc...` 地址的读取与脱敏展示
 15. [x] `tunnel.py`：`TailcatTunnel` 三态（tailcat / insecure-loopback / 未启动）、
-    `build_forward_command`、就绪探测、`status()`（`mode/ready/local_endpoint/e2e_encrypted`）、
+    `build_forward_command`（真实 `forward <addr> <local>:<remote>`）、`build_serve_command`
+    （serve 端 `--allow=<nodekey>`）、带外地址捕获、就绪探测、`status()`
+    （`mode/ready/local_endpoint/e2e_encrypted/allow_enforced_by/address_fingerprint`）、
     幂等 `close()`
-16. [x] `scripts/bootstrap.sh`：按 `LOOP_TAILCAT_REF` 获取或构建 `bin/tailcat`，
-    生成 `keys/allowed_peers.txt` 与 `keys/tailcat.psk`（600 权限、gitignore），
-    探测 A2UI Python 包可安装性并写入 `artifacts/`
+16. [x] `scripts/bootstrap.sh`：按 `LOOP_TAILCAT_REF=v0.8.0` 获取 `bin/tailcat`
+    （`fetch-tailcat.sh` 双重 sha256）、生成客户端 nodekey 与 `keys/allowed_peers.txt`
+    （600，gitignore）、校验 A2UI / AG-UI 官方依赖
 
 ## M3 — 编排层（`src/loop/a2a/`）
 
@@ -431,9 +433,6 @@
 
 ## 未做 / 后续可选
 
-- [ ] 固定真实 tailcat release/commit（当前 `LOOP_TAILCAT_REF` 仍是占位
-      `pin-in-runbook`，需在 `docs/runbook.md` 写入实测版本后替换）
-- [ ] Keycloak 容器的自动化端到端（当前 E2E 使用 `dev` 模式；Keycloak 路径为人工验证）
 - [ ] `mcp:write` 的完整写入演示（现仅用于 scope 负例）
 - [ ] 审计轮转、外部采集与速率限制
 - [ ] 镜像的 arm64 平台未在原生机器上跑过（CI 靠 QEMU 构建），发布前建议手拉
@@ -445,3 +444,18 @@
 - [ ] 需要注册的 Origin Trial 特性（`.mwgrc` 已放开检索）尚未纳入默认演示链路，
       接入时须先确认无 token 也能跑通 `make demo` 与 `make e2e`
 - [x] `make impeccable` 源码扫描已由独立 `impeccable` CI job 承担；渲染扫描仍需 dev server + Chromium，留在本地
+
+## M25 — 评估报告残留缺口闭合（本次）
+
+- [x] tailcat 固定 `v0.8.0`：`scripts/fetch-tailcat.sh` 校验官方 checksums.txt 与写死
+      sha256；`bootstrap.sh` 生成 `client-default` nodekey 并作为唯一 peer 身份
+- [x] `--allow` 由本地仿真改为真实 `tailcat serve --allow=<nodekey>` 握手门禁；
+      客户端命令改为 `forward <tc 地址> <本地>:<远端>`；带外地址文件 600；
+      peer 移除会重建 serve；`mcp.guard` 仍是唯一双门判定点
+- [x] Keycloak 自动化 E2E：`run-demo.sh` 稳定测试用户口令（只写 gitignored
+      `artifacts/keycloak-e2e.env`，不打印）；`e2e-flow.js` 支持真实登录/同意页；
+      `e2e.sh` 校验 auth mode；CI 新增 `e2e-keycloak` job（总 11 job）
+- [x] 测试基线提升至 534 passed / 4571 语句 / 1112 分支，覆盖率仍 100%；
+      dev E2E 34/35 项不变，Keycloak 模式 36/37 项
+- [x] `docs/runbook.md` / `docs/security.md` / `docs/architecture.md` /
+      `requirements.md` / `AGENTS.md` / `README*` / `.env.example` 同步口径

@@ -24,6 +24,12 @@ def test_default_scope_constants() -> None:
     assert WRITE_SCOPE == "mcp:write"
 
 
+def test_tailcat_release_is_pinned_by_default() -> None:
+    settings = load_settings({"LOOP_AUTH_MODE": "dev"})
+    assert settings.tailcat_ref == "v0.8.0"
+    assert settings.tailcat_version_prefix == "v0.8.0"
+
+
 def test_unused_pg_schema_setting_is_removed(settings) -> None:
     assert not hasattr(settings, "pg_schema")
 

@@ -1,8 +1,12 @@
 """tailcat tunnel process wrapper.
 
-- Normal mode: invoke the real tailcat binary to forward a local port to the peer (E2E encrypted).
-- Offline fallback: when LOOP_ALLOW_INSECURE_TUNNEL=1, use an in-process loopback TCP proxy,
-  explicitly marked as "no WireGuard E2E", for local demo and tests only.
+- Real mode: run `tailcat serve --allow=<nodekeys>` locally, so the WireGuard
+  handshake itself refuses unlisted clients; capture its out-of-band `tc...`
+  address, then run `tailcat forward <addr> <local>:<remote>`.
+- External mode: `LOOP_TC_ADDRESS` points at an already-running `serve`; its
+  `--allow` policy is owned by that external process.
+- Offline fallback: when LOOP_ALLOW_INSECURE_TUNNEL=1, use an in-process loopback TCP
+  proxy, explicitly marked as "no WireGuard E2E", for local demo and tests only.
 
 All CLI argument differences are confined to this file; the business layer does not build commands directly.
 """
@@ -21,18 +25,20 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 from ..errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
+from .address import parse
 
 log = logging.getLogger(__name__)
 
-DEFAULT_FORWARD_TEMPLATE = "{bin} forward {port} {addr}"
-# A WireGuard nodekey is `nodekey:<64 hex>` (colon included); the legacy short
-# peer name remains valid for local demos and the allow-list file.
-PEER_KEY_PATTERN = re.compile(
-    r"^(?:nodekey:[0-9A-Fa-f]{64}|(?!-)[A-Za-z0-9._~+/=-]{4,256})$"
-)
+DEFAULT_FORWARD_TEMPLATE = "{bin} forward {addr} {port}:{upstream_port}"
+DEFAULT_SERVE_TEMPLATE = "{bin} serve --allow={allow} --key=new {upstream_port}"
+# `--allow` is enforced by `serve` and takes full WireGuard node keys, not the
+# legacy short peer names used by the loopback demo.
+NODEKEY_PATTERN = re.compile(r"^nodekey:[0-9A-Fa-f]{64}$")
+ADDRESS_PATTERN = re.compile(r"tc[0-9A-Za-z_\-=+/]{10,}")
 ENV_NAME_PATTERN = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 CHILD_ENV_KEYS = (
     "PATH",
@@ -56,6 +62,7 @@ class TunnelSpec:
     local_port: int = 9200
     upstream_host: str = "127.0.0.1"
     upstream_port: int = 9100
+    address_file: str = ""
 
 
 def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
@@ -64,26 +71,52 @@ def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
+def find_address(output: str) -> str | None:
+    """Pull the first valid `tc...` address out of `tailcat serve` output."""
+    match = ADDRESS_PATTERN.search(output)
+    return parse(match.group(0)).raw if match else None
+
+
 def build_forward_command(
     binary: str, spec: TunnelSpec, template: str | None = None
 ) -> list[str]:
     raw = template or os.environ.get("LOOP_TAILCAT_FORWARD_ARGS") or DEFAULT_FORWARD_TEMPLATE
-    command = shlex.split(
+    return shlex.split(
         raw.format(
             bin=binary,
             addr=spec.address,
             port=spec.local_port,
             upstream=f"{spec.upstream_host}:{spec.upstream_port}",
+            upstream_port=spec.upstream_port,
         )
     )
+
+
+def build_serve_command(
+    binary: str, spec: TunnelSpec, template: str | None = None
+) -> list[str]:
+    """Build the side that actually enforces `--allow` (one comma-separated flag)."""
+    # tailcat's `--allow=none` means an empty allow set: fail-closed after the
+    # last peer is removed, rather than restarting with an implicit open policy.
+    if not spec.allowed_peers:
+        allow = "none"
+    else:
+        allow = ",".join(spec.allowed_peers)
     for peer in spec.allowed_peers:
-        if not isinstance(peer, str) or not PEER_KEY_PATTERN.fullmatch(peer):
-            raise LoopError(CONFIG_INVALID, "Allowed peer key contains unsafe characters", 400)
-        # NOTE: on the real tailcat CLI `--allow` belongs to the upstream `serve`
-        # process; on this client `forward` invocation it is a local simulation
-        # of that policy. The actual network gate is mcp.guard's peer check.
-        command.extend(("--allow", peer))
-    return command
+        if not NODEKEY_PATTERN.fullmatch(peer):
+            raise LoopError(
+                CONFIG_INVALID,
+                "tailcat serve --allow requires nodekey:<64 hex>; run bash scripts/bootstrap.sh",
+                503,
+            )
+    raw = template or os.environ.get("LOOP_TAILCAT_SERVE_ARGS") or DEFAULT_SERVE_TEMPLATE
+    return shlex.split(
+        raw.format(
+            bin=binary,
+            allow=allow,
+            upstream_port=spec.upstream_port,
+        )
+    )
 
 
 class _ProxyServer(socketserver.ThreadingTCPServer):
@@ -127,6 +160,7 @@ class TailcatTunnel:
         allow_insecure: bool = False,
         command_template: str | None = None,
         psk_value: str = "",
+        serve_timeout: float = 30.0,
         checker: Callable[[str, int, float], bool] = port_open,
     ) -> None:
         self.spec = spec
@@ -134,12 +168,16 @@ class TailcatTunnel:
         self._allow_insecure = allow_insecure
         self._command_template = command_template
         self._psk_value = psk_value
+        self._serve_timeout = serve_timeout
         self._checker = checker
         self._process: subprocess.Popen[bytes] | None = None
+        self._serve_process: subprocess.Popen[bytes] | None = None
         self._stderr_file = None
+        self._serve_file = None
         self._server: _ProxyServer | None = None
         self._thread: threading.Thread | None = None
         self._mode = "pending"
+        self._external_serve = False
 
     @property
     def mode(self) -> str:
@@ -178,9 +216,25 @@ class TailcatTunnel:
                 f"Missing PSK value in environment variable {self.spec.psk_env}",
                 503,
             )
-        command = build_forward_command(self._binary, self.spec, self._command_template)
         env = {key: os.environ[key] for key in CHILD_ENV_KEYS if key in os.environ}
         env[self.spec.psk_env] = psk
+
+        if self.spec.address:
+            # An externally managed serve owns its own --allow policy.
+            self._external_serve = True
+        else:
+            self._serve_file = tempfile.TemporaryFile()
+            self._serve_process = subprocess.Popen(
+                build_serve_command(self._binary, self.spec),
+                stdout=self._serve_file,
+                stderr=subprocess.STDOUT,
+                env=env,
+            )
+            address = self._wait_for_address(self._read_serve_output, self._serve_timeout)
+            self.spec.address = address
+            self._publish_address(address)
+
+        command = build_forward_command(self._binary, self.spec, self._command_template)
         self._stderr_file = tempfile.TemporaryFile()
         self._process = subprocess.Popen(
             command,
@@ -189,7 +243,48 @@ class TailcatTunnel:
             env=env,
         )
         self._mode = "tailcat"
-        log.info("Started tailcat tunnel: local %s -> peer (bin=%s)", self.local_endpoint, self._binary)
+        log.info(
+            "Started tailcat tunnel: local %s -> peer (bin=%s, allow_enforced_by=%s)",
+            self.local_endpoint,
+            self._binary,
+            "external-serve" if self._external_serve else "tailcat-serve",
+        )
+
+    def _read_serve_output(self) -> str:
+        assert self._serve_file is not None
+        self._serve_file.seek(0)
+        return self._serve_file.read().decode("utf-8", errors="replace")
+
+    def _wait_for_address(
+        self, reader: Callable[[], str], timeout: float
+    ) -> str:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            found = find_address(reader())
+            if found is not None:
+                return found
+            if self._serve_process is not None and self._serve_process.poll() is not None:
+                raise LoopError(
+                    TAILCAT_MISSING,
+                    f"tailcat serve exited early (code={self._serve_process.returncode}): "
+                    f"{self._stderr_tail(self._serve_file)}",
+                    503,
+                )
+            time.sleep(0.05)
+        raise LoopError(
+            TAILCAT_MISSING,
+            f"tailcat serve did not publish a tc... address within {timeout:.0f}s",
+            503,
+        )
+
+    def _publish_address(self, address: str) -> None:
+        if not self.spec.address_file:
+            return
+        target = Path(self.spec.address_file)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(address + "\n", encoding="utf-8")
+        target.chmod(0o600)
+        log.info("Published tailcat address out of band to %s (%s)", target, parse(address).redacted())
 
     def _start_loopback(self) -> None:
         upstream = (self.spec.upstream_host, self.spec.upstream_port)
@@ -221,33 +316,48 @@ class TailcatTunnel:
             503,
         )
 
-    def _stderr_tail(self, limit: int = 300) -> str:
-        if self._stderr_file is None:
+    def _stderr_tail(self, handle=None, limit: int = 300) -> str:
+        if handle is None:
+            handle = self._stderr_file
+        if handle is None:
             return ""
         try:
-            self._stderr_file.seek(0)
-            text = self._stderr_file.read().decode("utf-8", errors="replace")
+            handle.seek(0)
+            text = handle.read().decode("utf-8", errors="replace")
         except OSError:
             return ""
         return text.strip()[-limit:]
 
     def health(self) -> bool:
-        if self._mode == "tailcat" and self._process is not None:
-            if self._process.poll() is not None:
-                return False
+        if self._mode == "tailcat":
+            for process in (self._process, self._serve_process):
+                if process is not None and process.poll() is not None:
+                    return False
         if self._mode == "insecure-loopback" and self._server is None:
             return False
         if self._mode == "pending":
             return False
         return self._checker("127.0.0.1", self.spec.local_port, 0.2)
 
+    def _address_fingerprint(self) -> str | None:
+        try:
+            return parse(self.spec.address).fingerprint
+        except LoopError:
+            return None
+
     def status(self) -> dict[str, object]:
+        if self._mode == "tailcat":
+            allow_enforced_by = "external-serve" if self._external_serve else "tailcat-serve"
+        else:
+            allow_enforced_by = "mcp.guard"
         return {
             "mode": self._mode,
             "ready": self.health(),
             "local_endpoint": self.local_endpoint,
             "allowed_peers": len(self.spec.allowed_peers),
             "e2e_encrypted": self._mode == "tailcat",
+            "allow_enforced_by": allow_enforced_by,
+            "address_fingerprint": self._address_fingerprint(),
         }
 
     def set_allowed_peers(self, peers: list[str]) -> None:
@@ -255,16 +365,21 @@ class TailcatTunnel:
         self.spec.allowed_peers = tuple(peers)
         if self._mode == "tailcat":
             self.close()
+            if not self._external_serve:
+                # A self-managed serve must publish a fresh address for the new policy.
+                self.spec.address = ""
             self.start()
 
     def close(self) -> None:
-        if self._process is not None and self._process.poll() is None:
-            self._process.terminate()
-            try:
-                self._process.wait(timeout=3)
-            except subprocess.TimeoutExpired:  # pragma: no cover
-                self._process.kill()
+        for process in (self._process, self._serve_process):
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:  # pragma: no cover
+                    process.kill()
         self._process = None
+        self._serve_process = None
 
         if self._server is not None:
             self._server.shutdown()
@@ -276,6 +391,9 @@ class TailcatTunnel:
         if self._stderr_file is not None:
             self._stderr_file.close()
             self._stderr_file = None
+        if self._serve_file is not None:
+            self._serve_file.close()
+            self._serve_file = None
         self._mode = "closed"
 
     def __enter__(self) -> "TailcatTunnel":

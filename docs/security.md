@@ -4,7 +4,7 @@
 
 | 边界 | 机制 | 防护目标 |
 | --- | --- | --- |
-| 网络 | tailcat WireGuard E2E + PSK + `--allow` 公钥白名单 + 隧道本地令牌 | 仅白名单 peer 可连；无账号、无控制面、无公网暴露 |
+| 网络 | tailcat WireGuard E2E + PSK + `serve --allow=<nodekey>` + 隧道本地令牌 | 仅白名单 nodekey 可完成握手；无账号、无控制面、无公网暴露 |
 | 授权 | OIDC 同意页 + 显式 scope + 本地验签 + 撤销注册表 | 用户知情同意；仅最小权限；令牌可即时撤销 |
 | Agent | Agent Card 显式 skill + 每个 agent 各自 token | 仅能委派已声明能力；跨 agent 权限隔离 |
 | UI | A2UI 1.0 官方 core/catalog + 宿主 payload 限制 + 原生文本节点渲染 | agent 只能输出受控数据；表达式由官方 core 求值；无 DOM 注入 |
@@ -17,7 +17,7 @@
 allowed = network_gate and auth_gate
 ```
 
-- `network_gate`：`X-Loop-Peer-Key` 存在且位于 `--allow` 白名单。
+- `network_gate`：`X-Loop-Peer-Key` 存在且位于 nodekey 白名单；真实隧道下 `tailcat serve --allow` 在 WireGuard 握手阶段先行拒绝未授权客户端，而判定语义仍只由 `mcp.guard` 给出。
 - `auth_gate`：令牌签名/iss/aud/exp 合法、未撤销、且包含所需 scope。
   `aud` 必须包含本客户端；`azp` 只在存在时附加校验，不能替代 `aud`。
   `exp`/`nbf` 的时钟宽限由 `LOOP_TOKEN_LEEWAY` 显式配置，默认 0 秒（严格），上限 300 秒。
@@ -45,7 +45,7 @@ allowed = network_gate and auth_gate
 | 日志泄露凭据 | 主体统一哈希前缀脱敏；`.env`/`keys/` gitignore |
 | 越权写入 | 写入工具需 `mcp:write`，默认不授予 |
 | OIDC 授权响应被替换 | `openid` scope + ID token nonce 绑定本地 `PendingAuth.nonce`，并比对 `sub` |
-| 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁 + argv 注入 `--allow` + 子进程仅继承白名单环境并按 `psk_env` 注入 PSK |
+| 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁（v0.8.0）+ 真实 `serve --allow=<nodekey>` 由 tailcat 执行握手拒绝 + 子进程仅继承白名单环境并按 `psk_env` 注入 PSK；拒绝非 nodekey 白名单后 fail-closed |
 | 低置信度/降级输出被当成定稿 | 三闸口真实求值 + `GATE_REQUIRED` + 显式人工审批；超时无决定即拒绝 |
 | 闸口决定跨会话/跨进程冒用 | dev 登录按会话签发唯一 `sub`；闸口审计只记录 task_id 指纹且按主体绑定；`GateDecisionStore` 绑定进程 pid，跨进程一律 fail-closed |
 
@@ -54,7 +54,7 @@ allowed = network_gate and auth_gate
 两条独立路径，均即时生效：
 
 1. `POST /api/revoke`：撤销注册表记录 `jti`，并调用授权服务 revoke 端点 → 后续资源访问 `TOKEN_REVOKED`。
-2. `POST /api/peers/remove`：从 `--allow` 白名单移除公钥并持久化 → 后续访问 `PEER_NOT_ALLOWED`。
+2. `POST /api/peers/remove`：从 nodekey 白名单移除公钥、持久化并重建 `tailcat serve --allow` → 后续访问 `PEER_NOT_ALLOWED`。
 
 > 注意：OIDC 的 access token 在有效期内通常无法被授权服务单方面作废，
 > 因此本 PoC 用本地 `jti` 注册表补足即时撤销语义。

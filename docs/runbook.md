@@ -19,15 +19,22 @@ make test
 make down
 ```
 
-`make setup` 会：`uv sync`、`npm install`、创建 `keys/allowed_peers.txt` 与
-`keys/tailcat.psk`、尝试构建 `bin/tailcat`、校验 A2UI 1.0 / AG-UI 1.0 官方依赖。
-`LOOP_TAILCAT_REF` 仍是占位值，拿不到二进制时只打印可执行的降级提示、**不阻断安装**；
-安全隧道在运行时仍是硬错误，`make up` 前需安装固定版本的 `bin/tailcat`，或显式
+`make setup` 会：`uv sync`、`npm install`、获取固定版本的 `bin/tailcat`、生成客户端
+nodekey 并写入 `keys/allowed_peers.txt`、校验 A2UI 1.0 / AG-UI 1.0 官方依赖。
+`LOOP_TAILCAT_REF` 固定为 `v0.8.0`，由 `scripts/fetch-tailcat.sh` 同时校验官方
+`checksums.txt` 与仓库内写死的 sha256；拿不到二进制时只打印可执行的降级提示、
+**不阻断安装**。安全隧道在运行时仍是硬错误，`make up` 前需安装固定版本的
+`bin/tailcat` 并用 bootstrap 生成的 `LOOP_AGENT_PEER_KEY`，或显式
 `export LOOP_ALLOW_INSECURE_TUNNEL=1` 走不安全回环（状态标注 `e2e_encrypted=false`）。
 
-运行期由 `tailcat/binary.py:require()` 做真实版本门禁（严格前缀匹配）；隧道命令用 argv
-追加 `--allow <peer>`，PSK 由 `LOOP_PSK_ENV` 指向的变量名显式注入子进程，且子进程只继承
-`PATH`/`HOME`/`LANG`/`LC_ALL` 与该 PSK 变量。白名单公钥含参数分隔符或 PSK 缺失时启动即拒绝。
+运行期由 `tailcat/binary.py:require()` 做真实版本门禁（严格前缀匹配）。真实模式先启动
+`tailcat serve --allow=<nodekey 逗号列表> --key=new 9100`——**`--allow` 在这里由 tailcat
+的 WireGuard 握手真正执行**，客户端的 `tailcat forward <tc 地址> <本地>:<远端>` 不再带该参数。
+serve 打印的 `tc...` 地址写到 `LOOP_TC_ADDRESS_FILE`（默认 `./keys/tailcat.addr`，600），
+日志与状态只记指纹。`LOOP_TC_ADDRESS` 用于外部管理的 serve（白名单由外部进程负责）。
+`LOOP_ALLOW_INSECURE_TUNNEL=1` 是显式强制降级：即使本机已有合法二进制也只启动回环代理。
+`LOOP_AGENT_PEER_KEY` 必须是 `nodekey:<64 hex>`，与 `keys/allowed_peers.txt` 一致；
+PSK 由真实 tailcat 生成并编码进地址，`LOOP_PSK_ENV` 仍显式注入子进程环境。
 
 低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
 在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
@@ -46,7 +53,7 @@ fail-closed；多 worker 部署必须先引入共享 gate store，不得靠多�
 | Vite | `8.3.8` | 前端（Rolldown；Node ≥20.19；`npm audit` 为 0） |
 | TypeScript | `5` | 前端 |
 | Tailwind CSS | `3.4.17` | 前端 |
-| tailcat | `LOOP_TAILCAT_REF`（tag/commit） | 必须固定；默认占位 `pin-in-runbook` |
+| tailcat | `v0.8.0` | `LOOP_TAILCAT_REF` 默认值；`scripts/fetch-tailcat.sh` 双重 sha256 校验 |
 
 > `bin/tailcat` 缺失或版本前缀不匹配时，运行时**硬错误**并提示修复方式。
 > 仅当显式 `LOOP_ALLOW_INSECURE_TUNNEL=1` 才使用回环代理，状态中会标注
@@ -67,7 +74,7 @@ fail-closed；多 worker 部署必须先引入共享 gate store，不得靠多�
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：529 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：534 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -127,6 +134,25 @@ make e2e                            # 授权 → 渲染 → 交互回传 → 撤
 撤销后 UI 失去授权、后端 `revoked=true`，并输出 `artifacts/e2e-console.png`。
 设置 `LOOP_PLUGIN_PACK=integrations` 启动演示栈时，追加人工闸口正例（低置信度四要素定稿）为 **35 项**。
 harness 优化请求使用空样本集，不会写 `EXPERIENCE.md`；生成的 `harness/versions/` 已 gitignore。
+
+Keycloak 自动化路径（真实登录 + 同意页）：
+
+```bash
+LOOP_AUTH_MODE=keycloak make up     # 自动启动 Keycloak 26.0 容器并重置 alice 口令
+LOOP_E2E_AUTH_MODE=keycloak make e2e
+```
+
+测试用户口令由 `LOOP_KC_TEST_PASSWORD` 提供，未设则随机生成并只写入
+`artifacts/keycloak-e2e.env`（600，gitignore），不会打印到终端或写进仓库。
+浏览器流在 `dev` 模式仍是 34/35 项；`keycloak` 模式追加真实登录/同意页与后端
+auth mode 校验为 **36 项**（插件包 **37 项**）。`scripts/e2e.sh` 会先用
+`/api/status.auth.mode` 校验浏览器流与后端模式一致，不一致按 `LOOP_E2E_STRICT` SKIP/硬失败。
+CI 的 `e2e-keycloak` job 独立跑这条路径（默认 `e2e` 矩阵仍只跑 dev）。
+`deploy/keycloak/realm-loop.json` 为 Keycloak 26 显式配置了 `oidc-sub-mapper`（访问令牌
+`sub`）与 `oidc-audience-mapper`（`aud=loop-agent`）；二者缺失会分别触发
+`NONCE_MISMATCH` 与 `WRONG_AUDIENCE`，属预期 fail-closed 行为。
+真实 tailcat 隧道下移除白名单对端会被 serve 在握手阶段拒绝，浏览器负例断言相应为
+`MCP_UNREACHABLE`；回环模式仍断言 `PEER_NOT_ALLOWED`。
 
 无浏览器或缺少系统库（如 `libnspr4.so`）时，脚本打印 **SKIP** 并以 0 退出；
 需要严格模式则 `LOOP_E2E_STRICT=1 make e2e`。此情形下用 `make demo` 完成
@@ -270,7 +296,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 
 ### 安全姿态（务必先读）
 
-镜像**不含 tailcat 二进制**（`LOOP_TAILCAT_REF` 在仓库中仍是占位值），所以镜像
+镜像**不含 tailcat 二进制**（固定 ref 为 `v0.8.0`，下载与校验留给宿主机），所以镜像
 显式设置 `LOOP_ALLOW_INSECURE_TUNNEL=1`：隧道退化为进程内回环代理，
 `/api/status` 的 `e2e_encrypted=false`。默认 `LOOP_AUTH_MODE=dev` 便于离线演示。
 
@@ -308,11 +334,11 @@ docker run --rm -p 8000:8000 loop:dev
 | `QUAY_USERNAME` / `QUAY_TOKEN` | 推送 Quay.io，token 需 write 权限；登录名可为 `<namespace>+<robot>` |
 | `ARIACOMPUTE_TOKEN` | 推送 GHCR 的 GitHub PAT，需 `packages: write` |
 
-CI（`ci.yml`）不接触任何 secret，十个 job 分别是 ruff 静态检查、pytest、
+CI（`ci.yml`）不接触任何 secret，十一个 job 分别是 ruff 静态检查、pytest、
 覆盖率报告、真 PostgreSQL 迁移/RLS 断言、vendored catalog sha256 比对、
-前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E、
-Impeccable 源码扫描与仓库策略检查（凭据不入库、前端零代码执行、
-A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
+前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E（dev）、
+Playwright E2E（Keycloak 登录+同意）、Impeccable 源码扫描与仓库策略检查
+（凭据不入库、前端零代码执行、A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
 ## 10. 排错
 
@@ -337,7 +363,7 @@ A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 - `NO_TOKEN`：请求未带 `Authorization`。
 - `SCOPE_DENIED`：令牌不含该工具所需 scope（例如写入需 `mcp:write`）。
 - `TOKEN_REVOKED`：已在 `/api/revoke` 撤销。
-- `PEER_NOT_ALLOWED`：peer 不在 `--allow` 白名单，或 `X-Loop-Tunnel-Token` 不匹配。
+- `PEER_NOT_ALLOWED`：peer 不在 `tailcat serve --allow` nodekey 白名单，或与 `X-Loop-Tunnel-Token` 不匹配。隧道层与 `mcp.guard` 共用同一份白名单，真实隧道下未授权客户端在 WireGuard 握手阶段即被拒绝。
 
 ### A2UI / AG-UI 官方包
 - `artifacts/a2ui-probe.txt` 记录硬依赖校验结果，不再表示降级可用性；

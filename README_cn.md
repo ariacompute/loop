@@ -39,8 +39,9 @@
 `loop` 把五层能力——授权层（Agent OAuth）、网络层（tailcat）、编排层（A2A）、
 传输层（AG-UI 1.0）、呈现层（A2UI 1.0）——串成一条可观察的交互闭环，并验证唯一的安全不变量：
 
-> 资源只有在**网络门**（peer 公钥位于 tailcat `--allow` 白名单）**且**
-> **授权门**（令牌合法、未撤销、具备所需 scope）同时通过时才可访问。
+> 资源只有在**网络门**（客户端 nodekey 位于 `tailcat serve --allow` 白名单，在
+> WireGuard 握手阶段即拒绝）**且****授权门**（令牌合法、未撤销、具备所需 scope，
+> 由 `mcp.guard` 判定）同时通过时才可访问。
 
 ## 🏗️ 架构
 
@@ -68,7 +69,7 @@ AG-UI SSE / A2UI 渲染与 Harness 回流，共七步：
 | 层 | 技术 | 职责 |
 | --- | --- | --- |
 | 授权层 | OIDC / Keycloak + PKCE/DPoP-ready | 用户同意、显式 scope、可撤销令牌 |
-| 网络层 | [tailcat](https://github.com/tailscale/tailcat) | `tc...` 带外地址、WireGuard PSK、`--allow` 公钥白名单 |
+| 网络层 | [tailcat](https://github.com/tailscale/tailcat) v0.8.0 | `tc...` 带外地址、WireGuard PSK、serve 端 `--allow` nodekey 白名单 |
 | 编排层 | A2A（Agent Card / Task） | 能力发现与委派 |
 | 传输层 | AG-UI 1.0（官方 runtime + HTTP/SSE） | 标准 run/tool/state/reasoning/custom 事件流 |
 | 呈现层 | A2UI 1.0（官方 core / catalog / React renderer） | UI 即数据、官方表达式、组件白名单、无 DOM 注入 |
@@ -76,7 +77,7 @@ AG-UI SSE / A2UI 渲染与 Harness 回流，共七步：
 - **Agent 自我优化（Harness²）**——模型权重冻结，只改 8 类可编辑 harness 组件：
   任务内 INV/DOM 双路提案、依证据探测与合成，跨任务沉淀经验库。默认使用确定性离线 mock，
   真实模型需显式配置且受主机白名单约束。见 `/api/harness/*` 与 `harness/base/`。
-- **双门访问控制**——网络门（peer 公钥位于 tailcat `--allow` 白名单）与授权门
+- **双门访问控制**——网络门（客户端 nodekey 位于 tailcat `serve --allow` 白名单）与授权门
   （令牌合法、未撤销、具备所需 scope）必须**同时**通过；任一失效即拒绝。因此
   令牌泄露但不在白名单、或公钥在白名单却无合法令牌，都无法越权访问资源。
 - **本地令牌验签**——JWKS 300s TTL 缓存，`kid` 未命中强制刷新一次；签名、`iss`、
@@ -182,9 +183,9 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test         # pytest：529 个用例、语句与分支覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件、harness 自我优化与双门安全断言
+make test         # pytest：534 个用例、语句与分支覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件、harness 自我优化与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
-make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 平台 API → 闸口/能力负例 → 插件卸载 → 双门负例 → 撤销（34 项基线断言；启用 LOOP_PLUGIN_PACK=integrations 时 35 项；大屏可达时追加 smoke）
+make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 平台 API → 闸口/能力负例 → 插件卸载 → 双门负例 → 撤销（34 项基线；启用 LOOP_PLUGIN_PACK=integrations 时 35 项；LOOP_E2E_AUTH_MODE=keycloak 走真实登录/同意页为 36/37 项；大屏可达时追加 smoke）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）
 make impeccable   # 前端渲染检查（源码扫描；可选实时渲染扫描）
 ```
