@@ -1,5 +1,32 @@
 # Loop Release Notes
 
+## What's new — gate impersonation fix and contract hardening
+
+- **Cross-session gate abuse (P0) is closed**: dev `/login` now issues a unique `sub` per
+  session, gate task ids are fingerprinted in workflow/orchestrator audits and again when
+  `/api/audit` serialises events, and `GATE_PENDING` is published only after the gate is
+  registered. A two-session probe now reports `409` for the impersonating session and
+  `200` for the owner; no plaintext task id appears in the audit trail.
+- **Storage and CI gates are tighter**: legacy primary-key upgrades discover the real
+  constraint name, migration failures use `PG_MIGRATION_FAILED` with only a statement index
+  and SQLSTATE, `LOOP_PG_SCHEMA` was removed, `pglast` is a dev dependency, and the real
+  PostgreSQL CI job adds default grants, a write-side RLS assertion and an ephemeral role
+  password. The e2e job now runs both the 34-item baseline and the 35-item plugin-pack
+  variant; `scripts/e2e.sh` restores `keys/allowed_peers.txt` on exit.
+- **Protocol and plugin contracts**: AgentCard standard capabilities and plugin capabilities
+  are separate namespaces, `tools/list` no longer exposes internal `scope`, plugin result
+  contract violations and impure dispatch fail closed, token `aud` is checked strictly with
+  explicit `LOOP_TOKEN_LEEWAY` (default 0), and gates/dispatch/errors are registered as
+  constants with four A2UI-specific error codes.
+- **Harness and gate store**: `parallel` mode is genuinely concurrent, the previously
+  validated-but-unused `LOOP_HARNESS_*` values now supply request defaults, and
+  `GateDecisionStore` is explicitly process-local and fails closed across workers.
+  Keycloak `directAccessGrantsEnabled` is disabled.
+- **Acceptance** — **529 tests, 100% statement and branch coverage** (4512 statements /
+  1088 branches); `make demo` 6 assertions, browser E2E 34/34 baseline and 35/35 with
+  `LOOP_PLUGIN_PACK=integrations`, real PostgreSQL 18 read/write RLS and migration checks
+  all pass. Unchanged by request: GHCR PAT, CI-hosting decision and web harness UI.
+
 ## What's new — browser E2E hardening
 
 - `make e2e` now runs **34 baseline assertions**; with `LOOP_PLUGIN_PACK=integrations`
@@ -285,7 +312,8 @@ reports real defects instead of the deliberate aesthetic. Run it with
 - `make e2e` drives a real browser through consent, A2UI 1.0 official-basic-catalog streaming
   render (multiple surfaces + Tabs), interaction round-trip, both two-gate denials
   (`SCOPE_DENIED` on a write intent, `PEER_NOT_ALLOWED` after removing the allow-listed peer)
-  and post-revocation denial; it prints SKIP when no browser is available and
+  and post-revocation denial; `LOOP_PLUGIN_PACK=integrations` adds the human-approval
+  positive path (35 assertions). It prints SKIP when no browser is available and
   `LOOP_E2E_STRICT=1` turns that into a failure.
 - `make screenshots` replays the console flow and writes 8 PNG states into both
   `screenshots/en/` and `screenshots/zh/` (unauthorized → authorized → metrics → both denials
@@ -324,10 +352,12 @@ docker run --rm -p 8000:8000 \
   ghcr.io/ariacompute/loop:latest
 ```
 
-- CI gates (four parallel jobs): `ruff check`, `pytest -q`, `npm ci` + `tsc --noEmit &&
-  vite build` with an advisory `mwg:scan`, and a policy job that fails on tracked
-  credentials, on any injection surface in `web/src`, or on missing official
-  A2UI 1.0 / AG-UI 1.0 dependency anchors. CI touches no secrets.
+- CI gates (ten parallel jobs): `ruff check`, backend pytest, coverage reports, real
+  PostgreSQL/RLS and pglast migration parsing, catalog integrity, web build with an
+  advisory `mwg:scan`, ops-screen build, browser E2E with a `plugin_pack` matrix,
+  Impeccable source scan, and a policy job that fails on tracked credentials, on any
+  injection surface in `web/src`, or on missing official A2UI 1.0 / AG-UI 1.0
+  dependency anchors. CI touches no secrets.
 - Release sequence: `release: published` → amd64 image built with `load: true` → container
   smoke test (`/healthz` returns `layers`, `/` renders the console title) → only then the
   `linux/amd64,linux/arm64` push. `concurrency: release` keeps `:latest` from being
@@ -342,7 +372,7 @@ docker run --rm -p 8000:8000 \
 | Gate | Command | Expected |
 | --- | --- | --- |
 | Lint | `ruff check src tests scripts` | clean |
-| Tests | `make test` | 510 passed, 100% statement and branch coverage (AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
+| Tests | `make test` | 529 passed, 100% statement and branch coverage (4512 statements / 1088 branches; AG-UI 1.0 + A2UI 1.0 + platform + storage backends) |
 | Guidance wiring | `make web-guidance` | dependency + runtime ready, skill linked; degrades without Node >= 22 |
 | Guidance scan | `npm --prefix web run mwg:scan` | 0 findings |
 | Rendering check | `make impeccable` | source scan clean (`[]`); render scan 0 findings |
@@ -361,8 +391,8 @@ write intent denied with `SCOPE_DENIED`, recovery to allow, a peer-removed reque
 with `PEER_NOT_ALLOWED`, the four-quadrant table, the revocation toast, the UI losing
 authorization and `auth.revoked=true`.
 
-The Python test suite now counts **510 tests at 100% statement and branch coverage** (4413 statements,
-1062 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
+The Python test suite now counts **529 tests at 100% statement and branch coverage** (4512 statements,
+1088 branches, 0 missed) after the AG-UI 1.0 + A2UI 1.0 migration, the platform build and
 Harness² self-optimization: legacy
 v0.9 schema/binding tests were removed, and AG-UI event/runtime, official expression, MCP
 Apps catalog, host-boundary, contracts/components/plugins and sample-plugin-pack tests

@@ -1,5 +1,24 @@
 # 🚀 Loop 发布说明
 
+## 🛡️ 本次更新：闸口冒用修复与契约加固
+
+- 🔐 **跨会话闸口冒用（P0）关闭**：dev `/login` 每次签发唯一 `sub`；workflow / orchestrator
+  审计里的 `task_id` 指纹化，`/api/audit` 序列化时再脱敏一层；`GATE_PENDING` 改为先注册
+  闸口再发布 🧷。双会话探针：冒用方 `409`、本人 `200`，审计看不到明文 task_id ✅
+- 🗄️ **存储与 CI 门禁收紧**：旧库主键按 `contype='p'` 动态找真名；迁移失败走
+  `PG_MIGRATION_FAILED`（只带语句序号 + SQLSTATE）；删掉没生效的 `LOOP_PG_SCHEMA`；
+  `pglast` 进 dev 依赖 🧪。真 PG CI 补默认授权、写侧 RLS 断言、临时角色口令；
+  e2e 双矩阵跑 34 / 35 项；`scripts/e2e.sh` 退出恢复 `keys/allowed_peers.txt` 🔁
+- 🧩 **协议与插件契约**：AgentCard 标准能力 / 插件能力分家；`tools/list` 不再漏内部
+  `scope` 👀；插件结果违约或 dispatch 有副作用直接 fail-closed 🚫；`aud` 严格校验 +
+  显式 `LOOP_TOKEN_LEEWAY`（默认 0）🔑；错误码集中登记并新增 A2UI 四个细分码 🏷️
+- ⚙️ **Harness 与闸口**：`parallel` 真并发，先前只校验不消费的 `LOOP_HARNESS_*` 现在
+  作为请求默认值；`GateDecisionStore` 明确进程内单例、跨进程 fail-closed 🚦；
+  Keycloak 关闭 `directAccessGrantsEnabled` 🔒
+- 🎯 **验收**：**529 用例、语句与分支覆盖率 100%**（4512 语句 / 1088 分支）；
+  `make demo` 6 项、E2E 34/34 基线 + 35/35 插件包、真 PostgreSQL 18 读写 RLS 与迁移断言全绿 🥳
+  按决定未改：GHCR PAT、CI 托管地、web harness UI 🙈
+
 ## 🎭 本次更新：浏览器 E2E 加固
 
 - `make e2e` 升到 **34 项基线断言**；启用 `LOOP_PLUGIN_PACK=integrations` 时 **35 项** 🧭：
@@ -185,7 +204,7 @@
 - ⚙️ `make setup / up / demo / test / build / e2e / screenshots / down / clean`，幂等、可重复。
 - 🚦 端口被占用直接失败，不让 vite 偷偷换端口把 OAuth 回调带沟里。
 - 🧪 `make demo`：6 项 API 断言，真实 HTTP/SSE，含 A2UI 1.0 多 surface 渲染（`main` / `insights` / `mcp-tool`）。
-- 🎭 `make e2e`：29 项浏览器断言（状态壳、审计对话框、平台 API、A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED` 与徽标状态校验）；大屏可达时追加 smoke；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
+- 🎭 `make e2e`：34 项基线浏览器断言（状态壳、审计对话框、平台 API、A2UI 1.0 官方 catalog 多 surface 与 Tabs、双门负例 `SCOPE_DENIED` / `PEER_NOT_ALLOWED`、闸口 / 能力负例与插件生命周期），`LOOP_PLUGIN_PACK=integrations` 时 35 项含人工闸口正例；大屏可达时追加 smoke；没浏览器就 SKIP，`LOOP_E2E_STRICT=1` 变硬失败。
 - 📸 `make screenshots`：自动截图 8 个控制台状态为 PNG，同时写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；快照入库供 README 引用，`make clean` 不删除 ✨
 - 🐳 多阶段镜像（Node 22 出 `web/dist` → python 3.12 + `uv sync --frozen`），
   非 root（uid 10001），健康检查只判 HTTP 200；`/app/src/loop` 与 `/app/web/dist`
@@ -201,9 +220,10 @@
 
 - 🚧 镜像有意不带 tailcat，所以老实跑不安全回环并标注 `e2e_encrypted=false`；
   把二进制挂到 `/app/bin/tailcat`、把 `LOOP_ALLOW_INSECURE_TUNNEL` 关回 0，真加密就回来了 🔐
-- ✅ CI 七道门：`ruff` / `pytest` / `tsc + vite build + mwg:scan`（仅提示）/ ops-screen 构建 /
-  Playwright E2E / Impeccable 源码扫描 / policy（凭据入库、`web/src` 注入面、官方 A2UI/AG-UI
-  依赖锚点缺失都直接红）；发布先 amd64 冒烟（`/healthz` 的 `layers` + 控制台标题）
+- ✅ CI 十道门：`ruff` / 后端 pytest / 覆盖率报告 / 真 PG + pglast 迁移语法 / catalog 校验和 /
+  web 构建 + `mwg:scan`（仅提示）/ ops-screen 构建 / Playwright E2E（`plugin_pack` 双矩阵）/
+  Impeccable 源码扫描 / policy（凭据入库、`web/src` 注入面、官方 A2UI/AG-UI 依赖锚点缺失
+  都直接红）；发布先 amd64 冒烟（`/healthz` 的 `layers` + 控制台标题）
   再推 DockerHub + Quay.io + GHCR 多架构 🚀
 - 🔑 发布只认五类凭据：`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`、
   `QUAY_USERNAME` / `QUAY_TOKEN`、GHCR 长期 PAT `ARIACOMPUTE_TOKEN`
@@ -220,7 +240,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 🧪 门禁 | 📋 命令 | 🎯 结果 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 510 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `make test` | 529 passed，语句与分支覆盖率 100%（4512 语句 / 1088 分支；AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪；无 Node ≥ 22 时降级 🪂 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings 🎯 |
 | 渲染检查 | `make impeccable` / `make impeccable URL=<dev>` | 源码 `[]`、渲染 0 findings 🎯 |
@@ -231,7 +251,7 @@ docker run --rm -p 8000:8000 ghcr.io/ariacompute/loop:latest
 | 镜像 | `docker build -t loop:dev .` 起容器打 `/healthz` + `/` | 200 含 `layers`、首页是控制台 🖼️ |
 | 发布 | `release.yml`（`release: published`） | 冒烟不过 → registry 里啥也不多 🚦 |
 
-Python 测试套件现为 **510 用例、语句与分支覆盖率 100%** 🧪（4413 条语句 / 1062 个分支，0 缺失）：
+Python 测试套件现为 **529 用例、语句与分支覆盖率 100%** 🧪（4512 条语句 / 1088 个分支，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一个都没松 🔒
 

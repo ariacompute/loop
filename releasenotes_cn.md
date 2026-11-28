@@ -1,5 +1,25 @@
 # Loop 发布说明
 
+## 本次更新：闸口冒用修复与契约加固
+
+- **跨会话闸口冒用（P0）已关闭**：dev `/login` 每次签发唯一 `sub`；workflow / orchestrator
+  审计中的 `task_id` 改为指纹，`/api/audit` 序列化时再脱敏一层；`GATE_PENDING` 改为先注册
+  闸口再发布。双会话探针结果：冒用方 `409`、本人 `200`，审计中查不到明文 task_id。
+- **存储与 CI 门禁收紧**：旧库主键升级按 `contype='p'` 动态查真实约束名；迁移失败使用
+  `PG_MIGRATION_FAILED`，只回传语句序号与 SQLSTATE；删除未生效的 `LOOP_PG_SCHEMA`；
+  `pglast` 进入 dev 依赖。真实 PostgreSQL CI 补默认授权、写侧 RLS 断言和临时角色口令；
+  e2e 作业同时跑 34 项基线与 35 项插件包变体；`scripts/e2e.sh` 退出时恢复
+  `keys/allowed_peers.txt`。
+- **协议与插件契约**：AgentCard 标准能力与插件能力拆成两个命名空间；`tools/list` 不再
+  回显内部 `scope`；插件结果违约或 dispatch 有副作用时 fail-closed；`aud` 严格校验并显式
+  配置 `LOOP_TOKEN_LEEWAY`（默认 0）；错误码集中登记并新增 A2UI 四个细分码。
+- **Harness 与闸口存储**：`parallel` 模式真正并发，原先只校验不消费的 `LOOP_HARNESS_*`
+  现作为请求默认值；`GateDecisionStore` 明确为进程内单例，跨进程 fail-closed；
+  Keycloak 关闭 `directAccessGrantsEnabled`。
+- **验收**：**529 用例、语句与分支覆盖率 100%**（4512 语句 / 1088 分支）；`make demo` 6 项、
+  浏览器 E2E 34/34 基线与 35/35 插件包变体、真实 PostgreSQL 18 读写 RLS 与迁移断言全部通过。
+  按决定未改：GHCR PAT、CI 托管地、web harness UI。
+
 ## 本次更新：浏览器 E2E 加固
 
 - `make e2e` 提升到 **34 项基线断言**；启用 `LOOP_PLUGIN_PACK=integrations` 时为 **35 项**，
@@ -244,7 +264,8 @@
 - `make demo` 走真实 HTTP/SSE：同意、委派、双门、A2UI 1.0 多 surface 渲染
   （`main` / `insights` / `mcp-tool`）、撤销、白名单移除全链路。
 - `make e2e` 驱动真实浏览器：同意、A2UI 1.0 官方 catalog 多 surface 与 Tabs 流式渲染、
-  交互回传、两种双门负例与撤销后拒绝；无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
+  交互回传、两种双门负例与撤销后拒绝；`LOOP_PLUGIN_PACK=integrations` 追加人工闸口正例（35 项）；
+  无浏览器时打印 SKIP，`LOOP_E2E_STRICT=1` 可转为硬失败。
 - `make screenshots` 复走该流程并把 8 个状态同时写成 PNG 到 `screenshots/en/` 与
   `screenshots/zh/`（未授权 → 已授权 → 指标画布 → 两种双门拒绝 → 审计四象限 → 撤销 → 失权）。
   截图脚本位于 `screenshots/`；控制台界面仅英文，`zh/` 使用本地化文件名；
@@ -278,9 +299,10 @@ docker run --rm -p 8000:8000 \
   ghcr.io/ariacompute/loop:latest
 ```
 
-- CI 四道并行门禁：`ruff check`、`pytest -q`、`npm ci` + `tsc --noEmit && vite build`
-  （附 `mwg:scan` 仅提示）、以及 policy job——凭据入库、`web/src` 出现注入面、
-  官方 A2UI 1.0 / AG-UI 1.0 依赖锚点缺失都会直接失败。CI 不接触任何 secret。
+- CI 十道并行门禁：`ruff check`、后端 pytest、覆盖率报告、真 PostgreSQL/RLS 与 pglast
+  迁移语法、catalog 校验和、web 构建（附 `mwg:scan` 仅提示）、ops-screen 构建、
+  浏览器 E2E（`plugin_pack` 双矩阵）、Impeccable 源码扫描，以及 policy job——凭据入库、
+  `web/src` 出现注入面、官方 A2UI 1.0 / AG-UI 1.0 依赖锚点缺失都会直接失败。CI 不接触任何 secret。
 - 发布顺序：`release: published` → amd64 `load` 构建 → 容器冒烟（`/healthz` 含 `layers`、
   `/` 渲染控制台标题）→ 才推 `linux/amd64,linux/arm64`。`concurrency: release`
   保证 `:latest` 不被迟到的旧版本覆盖。所需配置：`DOCKERHUB_USERNAME`、
@@ -294,7 +316,7 @@ docker run --rm -p 8000:8000 \
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 510 passed，语句与分支覆盖率 100%（AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
+| 单元 + 集成 | `make test` | 529 passed，语句与分支覆盖率 100%（4512 语句 / 1088 分支；AG-UI 1.0 + A2UI 1.0 + 平台 + 存储后端） |
 | 指南接入 | `make web-guidance` | 依赖与运行时就绪、skill 已链接；无 Node ≥ 22 时降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -311,7 +333,7 @@ docker run --rm -p 8000:8000 \
 交互回传、写操作 `SCOPE_DENIED`、恢复 allow、移除对端后 `PEER_NOT_ALLOWED`、
 四象限、撤销提示、撤销后 UI 失权、`auth.revoked=true`。
 
-Python 测试套件现为 **510 用例、语句与分支覆盖率 100%**（4413 条语句 / 1062 个分支，0 缺失）：
+Python 测试套件现为 **529 用例、语句与分支覆盖率 100%**（4512 条语句 / 1088 个分支，0 缺失）：
 AG-UI 事件/运行时、官方表达式、MCP Apps catalog、宿主边界、契约/组件/插件与
 样例插件包断言齐备，双门安全断言一条未松。
 
