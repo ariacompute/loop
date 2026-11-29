@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time as time_module
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -10,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from loop.app import _port_open, _redact_audit_task_id, create_api_app, create_mcp_app, main
-from loop.audit import fingerprint
+from loop.audit import fingerprint, redact
 from loop.errors import NONCE_MISMATCH, LoopError
 from loop.oauth.client import TokenSet
 from loop.oauth.verifier import TokenClaims
@@ -34,6 +35,7 @@ def test_health_and_status(runtime) -> None:
     assert isinstance(health["ok"], bool)
     assert health["layers"]["a2ui"]["ok"] is True
     assert client.get("/api/status").json()["auth"]["authenticated"] is False
+    assert client.get("/api/status").json()["network"]["rebuild_error"] is None
     assert client.post("/api/agui/run", json={}).status_code == 401
     screen_origin = f"http://127.0.0.1:{runtime.settings.screen_port}"
     cors = client.get("/healthz", headers={"Origin": screen_origin})
@@ -76,7 +78,9 @@ def test_gate_decision_endpoint(runtime) -> None:
     decision = {"gate": "before_dispatch", "approved": True}
     assert client.post("/api/gates/run-1/decision", json=decision).status_code == 401
     _login(client)
-    subject = client.get("/api/status").json()["auth"]["subject"]
+    session = runtime.sessions.get(client.cookies["loop_session"])
+    subject = session.subject
+    assert client.get("/api/status").json()["auth"]["subject"] == redact(subject, "subject")
     assert client.post(
         "/api/gates/run-1/decision",
         content="not json",
@@ -105,16 +109,24 @@ def test_dev_sessions_cannot_approve_each_others_gates(runtime) -> None:
     _login(client_b)
     subject_a = client_a.get("/api/status").json()["auth"]["subject"]
     subject_b = client_b.get("/api/status").json()["auth"]["subject"]
-    assert subject_a.startswith("dev-") and subject_b.startswith("dev-")
+    assert subject_a.startswith("subject:sha256:")
+    assert subject_b.startswith("subject:sha256:")
     assert subject_a != subject_b
+    raw_a = runtime.sessions.get(client_a.cookies["loop_session"]).subject
+    raw_b = runtime.sessions.get(client_b.cookies["loop_session"]).subject
+    assert subject_a == redact(raw_a, "subject")
+    assert subject_b == redact(raw_b, "subject")
 
-    runtime.gates.request("cross-session", "before_dispatch", subject_a)
+    runtime.gates.request("cross-session", "before_dispatch", raw_a)
     decision = {"gate": "before_dispatch", "approved": True}
     assert client_b.post("/api/gates/cross-session/decision", json=decision).status_code == 409
     assert client_a.post("/api/gates/cross-session/decision", json=decision).json() == {"ok": True}
 
 
 def test_audit_endpoint_never_exposes_raw_task_id(runtime) -> None:
+    # The read-path helper also fingerprints values inserted without going
+    # through AuditLog.record (e.g. legacy events loaded from another backend).
+    assert _redact_audit_task_id("raw-task") == fingerprint("raw-task")
     client = TestClient(create_api_app(runtime))
     _login(client)
     raw = "raw-gate-task-id"
@@ -174,6 +186,9 @@ def test_callback_success(runtime, monkeypatch) -> None:
     resp = client.get("/callback?code=x&state=s1", follow_redirects=False)
     assert resp.status_code == 303
     assert runtime.sessions.get(client.cookies["loop_session"]) is not None
+    verified = [event for event in runtime.audit.recent() if event.action == "token_verify"]
+    assert verified
+    assert verified[-1].to_dict()["detail"]["subject"] == redact("alice", "subject")
 
 
 def test_callback_rejects_nonce_mismatch(runtime, monkeypatch) -> None:
@@ -226,7 +241,13 @@ def test_callback_rejects_id_token_subject_mismatch(runtime, monkeypatch) -> Non
 def test_revoke_and_logout(runtime) -> None:
     client = TestClient(create_api_app(runtime))
     _login(client)
-    assert client.post("/api/revoke").json()["revoked"] is True
+    raw_jti = runtime.sessions.get(client.cookies["loop_session"]).jti
+    assert client.post("/api/revoke").json() == {
+        "revoked": True, "jti": redact(raw_jti, "jti")
+    }
+    revocations = [event for event in runtime.audit.recent() if event.action == "token_revoke"]
+    assert revocations
+    assert revocations[-1].to_dict()["detail"]["jti"] == redact(raw_jti, "jti")
     assert client.post("/api/logout").json()["ok"] is True
     assert client.post("/api/logout").json()["ok"] is True
 
@@ -265,11 +286,21 @@ def test_revoke_keycloak_branch(runtime, monkeypatch) -> None:
     assert client.post("/api/revoke").json()["revoked"] is True
 
 
-def test_peers_remove(runtime) -> None:
+def test_peers_remove(runtime, monkeypatch) -> None:
     client = TestClient(create_api_app(runtime))
     _login(client)
+    to_thread_calls = []
+    real_to_thread = asyncio.to_thread
+
+    async def tracked_to_thread(func, *args):
+        to_thread_calls.append(func)
+        return await real_to_thread(func, *args)
+
+    monkeypatch.setattr("loop.app.asyncio.to_thread", tracked_to_thread)
     rem = client.post("/api/peers/remove").json()
     assert rem["removed"].startswith("peer:sha256:")
+    # The blocking rebuild runs off the request's event-loop thread.
+    assert to_thread_calls == [runtime.remove_peer]
     runtime.set_peers([runtime.settings.agent_peer_key])
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -132,7 +133,7 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             "auth": {
                 "mode": settings.auth_mode,
                 "authenticated": session is not None,
-                "subject": raw_session.subject if raw_session else None,
+                "subject": redact(raw_session.subject, "subject") if raw_session else None,
                 "scopes": list(raw_session.scopes) if raw_session else [],
                 "token": redact(session.access_token, "token") if session else None,
                 "expires_at": raw_session.expires_at if raw_session else None,
@@ -406,12 +407,13 @@ def create_api_app(runtime: Runtime) -> FastAPI:
             subject=redact(session.access_token, "token"), reason_code="TOKEN_REVOKED",
             detail={"jti": session.jti},
         )
-        return {"revoked": True, "jti": session.jti}
+        return {"revoked": True, "jti": redact(session.jti, "jti")}
 
     @app.post("/api/peers/remove")
     async def remove_peer(request: Request) -> dict[str, Any]:
         _require_session(runtime, request)
-        remaining = runtime.remove_peer(settings.agent_peer_key)
+        # tailcat rebuild may block for the serve timeout; keep the API event loop free.
+        remaining = await asyncio.to_thread(runtime.remove_peer, settings.agent_peer_key)
         runtime.audit.record(
             layer="network", action="allowlist_update", decision="deny",
             subject=redact(settings.agent_peer_key, "peer"), reason_code="PEER_NOT_ALLOWED",

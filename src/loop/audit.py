@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from collections import deque
 from dataclasses import dataclass, field
@@ -32,6 +33,57 @@ def redact(value: str | None, prefix: str) -> str:
     if not value:
         return f"{prefix}:none"
     return f"{prefix}:sha256:{fingerprint(value)}"
+
+
+SENSITIVE_DETAIL_KEYS = {
+    "subject": "subject",
+    "jti": "jti",
+    "token": "token",
+    "access_token": "token",
+    "refresh_token": "token",
+    "peer": "peer",
+    "peer_key": "peer",
+    "peer_pubkey": "peer",
+    "public_key": "peer",
+    "psk": "psk",
+    "secret": "secret",
+    "dsn": "dsn",
+    "bearer": "bearer",
+    "address": "address",
+    "tc_address": "address",
+    "task_id": "task",
+}
+_FINGERPRINT_PATTERN = re.compile(r"^(?:[a-z][a-z0-9_-]*:sha256:)?[0-9a-f]{8}$")
+
+
+def _redact_detail_value(value: Any, prefix: str) -> str:
+    text = None if value is None else str(value)
+    if text is not None and _FINGERPRINT_PATTERN.fullmatch(text):
+        return text
+    if prefix == "task":
+        return fingerprint(text)
+    return redact(text, prefix)
+
+
+def _redact_detail_node(node: Any) -> Any:
+    if isinstance(node, dict):
+        redacted: dict[Any, Any] = {}
+        for key, value in node.items():
+            prefix = SENSITIVE_DETAIL_KEYS.get(str(key).lower())
+            redacted[key] = (
+                _redact_detail_value(value, prefix) if prefix else _redact_detail_node(value)
+            )
+        return redacted
+    if isinstance(node, list):
+        return [_redact_detail_node(item) for item in node]
+    return node
+
+
+def redact_detail(detail: dict[str, Any] | None) -> dict[str, Any]:
+    """Hash sensitive detail values before they reach memory or JSONL storage."""
+    if detail is None:
+        return {}
+    return _redact_detail_node(detail)
 
 
 @dataclass(frozen=True)
@@ -87,7 +139,7 @@ class AuditLog:
                 subject=subject,
                 reason_code=reason_code,
                 seq=self._seq,
-                detail=detail,
+                detail=redact_detail(detail),
             )
             self._events.append(event)
             if self._path is not None:

@@ -45,7 +45,7 @@ allowed = network_gate and auth_gate
 | 日志泄露凭据 | 主体统一哈希前缀脱敏；`.env`/`keys/` gitignore |
 | 越权写入 | 写入工具需 `mcp:write`，默认不授予 |
 | OIDC 授权响应被替换 | `openid` scope + ID token nonce 绑定本地 `PendingAuth.nonce`，并比对 `sub` |
-| 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁（v0.8.0）+ 真实 `serve --allow=<nodekey>` 由 tailcat 执行握手拒绝 + 子进程仅继承白名单环境并按 `psk_env` 注入 PSK；拒绝非 nodekey 白名单后 fail-closed |
+| 隧道 PSK/白名单被隐式绕过 | `require()` 版本门禁（v0.8.0）+ 真实 `serve --allow=<nodekey>` 由 tailcat 执行握手拒绝 + 子进程仅继承白名单环境；真实 PSK 由 tailcat 写入 `tc...` 地址，`psk_env` 仅在显式提供值时兼容注入、缺失不再阻止启动；拒绝非 nodekey 白名单后 fail-closed |
 | 低置信度/降级输出被当成定稿 | 三闸口真实求值 + `GATE_REQUIRED` + 显式人工审批；超时无决定即拒绝 |
 | 闸口决定跨会话/跨进程冒用 | dev 登录按会话签发唯一 `sub`；闸口审计只记录 task_id 指纹且按主体绑定；`GateDecisionStore` 绑定进程 pid，跨进程一律 fail-closed |
 
@@ -109,7 +109,9 @@ A2UI 1.0 官方 core 支持的 `{"@path": ...}` / `{"@call": ...}` 表达式是�
 - 配置对象只保存**环境变量名**（如 `LOOP_PSK_ENV`、`LOOP_PG_DSN_ENV`、
   `LOOP_AGENTMEM_TOKEN_ENV`），不保存值。
 - Keycloak realm 导入文件不含口令；测试用户口令由启动脚本用环境变量注入。
-- 审计/日志中的主体一律为 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`。
+- 审计/日志中的主体一律为 `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx`；
+  `AuditLog.record()` 递归脱敏 `detail` 敏感键（subject/jti/token/peer/psk/dsn 等），
+  `/api/status.auth.subject` 与 `/api/revoke.jti` 也只回指纹。
 - Keycloak 测试账号（`alice` / `loop-dev-only`）是**本地演示夹具**，
   任何非本地环境必须更换。
 

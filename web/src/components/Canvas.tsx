@@ -24,7 +24,7 @@ function EmptyCanvas({ running }: { running: boolean }) {
         <p className="mt-3 text-[13px] font-medium text-slate-300">
           {running ? "A2UI 1.0 surface is being assembled…" : "A2UI surface stands by"}
         </p>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
           Results appear as native components rendered by the official A2UI React core and
           basic catalog. Expressions are evaluated by the official web-core.
         </p>
@@ -41,7 +41,7 @@ export function Canvas({ surfaces, messageCount, running }: CanvasProps) {
         <div className="panel-title">
           <MousePointerClick className="h-3.5 w-3.5 text-brand-violet" />
           A2UI canvas
-          <span className="ml-1.5 font-mono text-[9.5px] text-slate-500">official v1.0</span>
+          <span className="ml-1.5 font-mono text-[9.5px] text-slate-400">official v1.0</span>
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px] text-slate-400">
           <span>{entries.length} surface{entries.length === 1 ? "" : "s"}</span>
@@ -56,7 +56,7 @@ export function Canvas({ surfaces, messageCount, running }: CanvasProps) {
         <div className="grid gap-3 p-4 xl:grid-cols-2">
           {entries.map(([surfaceId, surface]) => (
             <article key={surfaceId} className="min-w-0 rounded-xl border border-white/[0.07] bg-ink-950/50 p-3">
-              <div className="mb-2 flex items-center justify-between font-mono text-[9.5px] text-slate-500">
+              <div className="mb-2 flex items-center justify-between font-mono text-[9.5px] text-slate-400">
                 <span>surface:{surfaceId}</span>
                 <span>{surface.componentsModel.getAll().size} components</span>
               </div>

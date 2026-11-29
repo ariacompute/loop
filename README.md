@@ -210,7 +210,7 @@ revocation checks are **not** relaxed.
 ## 🧪 Test
 
 ```bash
-make test         # pytest: 534 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins, harness self-optimization and dual-gate assertions
+make test         # pytest: 540 tests at 100% statement and branch coverage, incl. AG-UI 1.0, A2UI 1.0, storage backends, plugins, harness self-optimization and dual-gate assertions
 make demo         # API-level end-to-end smoke over real AG-UI HTTP/SSE (6 assertions)
 make e2e          # browser flow: consent → stream → platform APIs → gate/capability negatives → plugin unload → both two-gate denials → revoke (34 baseline assertions; 35 with LOOP_PLUGIN_PACK=integrations; LOOP_E2E_AUTH_MODE=keycloak adds real login/consent for 36/37; optional ops-screen smoke)
 make screenshots  # auto-capture 8 console states as PNG into screenshots/en/ + screenshots/zh/
@@ -250,6 +250,8 @@ so the detector surfaces real defects instead of the deliberate aesthetic.
 - `make impeccable URL=http://localhost:5174` — also run the live render scan
   (needs the dev server and a Chromium; auto-detected from the Playwright cache)
 - `npm --prefix web run impeccable` / `impeccable:render` — lower-level scripts
+- Any finding (advisories included) makes `make impeccable` exit 1; CI runs the render
+  scan in the default e2e matrix using the already-running dev server and Chromium.
 
 <div align="right">
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from loop.audit import redact
 from loop.mcp import create_router, new_tunnel_token
 from loop.mcp.guard import Guard
 from loop.mcp.server import (
@@ -89,6 +90,18 @@ def test_tools_list_with_valid_tunnel(runtime) -> None:
     tools = resp.json()["result"]["tools"]
     assert tools[0]["name"] == "loop.read_metrics"
     assert all("scope" not in tool for tool in tools)
+
+    call = {
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "loop.read_metrics", "arguments": {}},
+    }
+    assert client.post("/mcp", json=call, headers=headers).status_code == 200
+    executed = [event for event in runtime.audit.recent() if event.action == "tool_execute"]
+    assert executed
+    assert all(
+        event.to_dict()["detail"]["subject"] == redact(issued["payload"]["sub"], "subject")
+        for event in executed
+    )
 
 
 def test_router_without_audit_keeps_gate_and_tool_paths(runtime) -> None:

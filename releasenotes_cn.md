@@ -1,5 +1,28 @@
 # Loop 发布说明
 
+## 本次更新：v2 评估报告遗留缺口闭合
+
+- **审计明细脱敏（P1）**：`AuditLog.record()` 成为唯一写入边界，在事件进入环形缓冲与
+  JSONL 前递归指纹化 `detail` 里的 subject / jti / token / peer / psk / dsn / task_id
+  等敏感键；已指纹值保持稳定。MCP 工具审计、OAuth 回调、`/api/audit` 与新补的单测 / E2E
+  断言都不再让明文主体落盘。
+- **真实模式隧道加固**：不再把无效的 `LOOP_AGENT_PEER_KEY` 默认值塞进真实 `--allow` 白名单
+  （回环演示仍可用）；`.env.example` 补齐 `LOOP_AUTH_MODE` / `LOOP_TUNNEL_TOKEN` /
+  `LOOP_WEB_ORIGIN` / `LOOP_AGENT_PEER_KEY`；真实 PSK 由 tailcat 编码进 `tc...` 地址，
+  `LOOP_PSK_ENV` 的值不再是启动前置条件。
+- **白名单更新可恢复**：`/api/peers/remove` 把隧道重建放到工作线程，不再卡住 API 事件循环；
+  `set_allowed_peers()` 先校验 nodekey，重建失败时回滚旧白名单，
+  `/api/status.network.rebuild_error` 暴露失败状态。
+- **前端门禁**：Canvas 三处次级文字由 `slate-500` 改为 `slate-400` 以满足 WCAG AA；
+  `web/DESIGN.md` 更正为事实；`scripts/impeccable.sh` 发现任意问题（含 advisory）即 `exit 1`；
+  CI 在默认 e2e 矩阵复用 dev server 与 Chromium 跑渲染扫描。
+- **隐私与文档**：`/api/status.auth.subject` 与 `/api/revoke.jti` 只回指纹；需求 §6.2 补
+  Quay.io、§11.4 记录 98 个 harness 用例。上一轮已固定 tailcat v0.8.0 与双重 sha256，
+  由 `serve --allow` 在握手阶段真正执行白名单，并新增 Keycloak 自动化 E2E。
+- **验收**：**540 用例、语句与分支覆盖率 100%**（4612 语句 / 1128 分支）；`make demo` 6 项；
+  浏览器 E2E 34/34 基线、35/35 插件包（Keycloak 36/37）；源码与渲染 Impeccable 扫描、
+  `mwg:scan` 0 findings、真实 PostgreSQL RLS 与 catalog 完整性断言全部通过。
+
 ## 本次更新：闸口冒用修复与契约加固
 
 - **跨会话闸口冒用（P0）已关闭**：dev `/login` 每次签发唯一 `sub`；workflow / orchestrator

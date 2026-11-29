@@ -25,8 +25,36 @@ find_chromium() {
   return 1
 }
 
+OUTPUT="$(mktemp)"
+trap 'rm -f "$OUTPUT"' EXIT
+
+# Impeccable's own exit code is 0 for advisories, so a non-empty JSON findings
+# array has to fail the gate explicitly (CI used to stay green with findings).
+check_findings() {
+  node - "$OUTPUT" <<'NODE'
+const fs = require('fs');
+const raw = fs.readFileSync(process.argv[2], 'utf8').trim();
+let findings;
+try {
+  findings = JSON.parse(raw);
+} catch (error) {
+  console.error('!! Impeccable output was not a JSON findings array');
+  process.exit(1);
+}
+if (!Array.isArray(findings)) {
+  console.error('!! Impeccable output was not a JSON findings array');
+  process.exit(1);
+}
+if (findings.length > 0) {
+  console.error(`!! Impeccable reported ${findings.length} finding(s); failing the gate.`);
+  process.exit(1);
+}
+NODE
+}
+
 echo "==> Impeccable: source scan (web/src)"
-( cd "$WEB" && npm run --silent impeccable )
+( cd "$WEB" && npm run --silent impeccable ) | tee "$OUTPUT"
+check_findings
 
 if [ -n "$URL" ]; then
   CHROME=$(find_chromium || true)
@@ -37,5 +65,6 @@ if [ -n "$URL" ]; then
   fi
   export PUPPETEER_EXECUTABLE_PATH="$CHROME"
   echo "==> Impeccable: render scan ($URL) using $CHROME"
-  ( cd "$WEB" && IMPECCABLE_URL="$URL" npm run --silent impeccable:render )
+  ( cd "$WEB" && IMPECCABLE_URL="$URL" npm run --silent impeccable:render ) | tee "$OUTPUT"
+  check_findings
 fi

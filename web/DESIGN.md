@@ -52,9 +52,13 @@ stream and an A2UI render canvas into one viewport. That intent dictates:
 
 ## Changelog
 
-- **Contrast fix:** all `text-slate-500` (#64748b) on dark surfaces replaced with
-  `text-slate-400` (#94A3B8) to satisfy WCAG AA 4.5:1. Resolves the 6 `low-contrast`
-  advisories from the initial Impeccable render scan (viewport 1280×800).
+- **Contrast fix (2026-11-29):** the completeness assessment found three canvas
+  text nodes still using `text-slate-500` (#64748b) on `ink-700` (#16223B), i.e.
+  3.32:1 with a live `low-contrast` advisory. Those three nodes (empty-state copy,
+  "official v1.0" label, surface id row) are now `text-slate-400` (#94A3B8) for
+  WCAG AA 4.5:1. The decorative icon keeps `slate-500` (non-text contrast floor).
+  `scripts/impeccable.sh` now fails on any finding, including advisories, and the
+  render scan runs in CI's e2e job so this class of drift cannot stay green.
 - **A2UI v0.9 extended components:** Table uses a semantic `<table>` with sticky-style header
   and alternating row borders; Progress uses a gradient track with `role="progressbar"`;
   Badge/Tabs reuse existing state-color tokens and `role="tablist"/"tab"`. All new visuals reuse

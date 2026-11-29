@@ -164,6 +164,95 @@ def test_set_allowed_peers_rebuilds_tailcat_argv(monkeypatch, tmp_path) -> None:
     tunnel.close()
 
 
+def test_set_allowed_peers_rejects_bad_nodekey_without_stopping_serve(
+    monkeypatch, tmp_path
+) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        "loop.tailcat.tunnel.subprocess.Popen", _fake_popen_factory(commands)
+    )
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,),
+        psk_env="LOOP_TEST_PSK", address_file=str(tmp_path / "tailcat.addr"),
+    )
+    tunnel = TailcatTunnel(
+        spec, binary_path="/bin/tailcat", psk_value="psk", serve_timeout=0.05,
+        checker=lambda *a: True,
+    )
+    tunnel.start()
+    assert len(commands) == 2
+
+    with pytest.raises(LoopError) as cap:
+        tunnel.set_allowed_peers(["nodekey:short"])
+    assert cap.value.code == CONFIG_INVALID
+    # Pre-validation happens before close(): the running serve is untouched.
+    assert len(commands) == 2
+    assert tunnel.spec.allowed_peers == (NODEKEY,)
+    assert tunnel.status()["rebuild_error"] is None
+    tunnel.close()
+
+
+def test_set_allowed_peers_rolls_back_after_rebuild_failure(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    serve_calls = [0]
+
+    def flaky_popen(command, **kwargs):
+        commands.append(command)
+        if command[1] == "serve":
+            serve_calls[0] += 1
+            # The second serve (the rebuild) never publishes an address.
+            if serve_calls[0] != 2:
+                kwargs["stdout"].write(SERVE_LINE)
+                kwargs["stdout"].flush()
+        return FakeProc()
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", flaky_popen)
+    spec = TunnelSpec(address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK")
+    tunnel = TailcatTunnel(
+        spec, binary_path="/bin/tailcat", psk_value="psk", serve_timeout=0.05,
+        checker=lambda *a: True,
+    )
+    tunnel.start()
+    assert tunnel.spec.address == ADDRESS
+
+    with pytest.raises(LoopError) as cap:
+        tunnel.set_allowed_peers([NODEKEY.replace("a", "b")])
+    assert cap.value.code == TAILCAT_MISSING
+    assert tunnel.spec.allowed_peers == (NODEKEY,)
+    assert tunnel.spec.address == ADDRESS
+    assert tunnel.status()["rebuild_error"] == "TAILCAT_MISSING"
+    assert tunnel.mode == "tailcat"
+    assert f"--allow={NODEKEY}" in commands[-2]
+    tunnel.close()
+
+
+def test_set_allowed_peers_rollback_can_also_fail(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    serve_calls = [0]
+
+    def broken_popen(command, **kwargs):
+        commands.append(command)
+        if command[1] == "serve":
+            serve_calls[0] += 1
+            if serve_calls[0] == 1:
+                kwargs["stdout"].write(SERVE_LINE)
+                kwargs["stdout"].flush()
+        return FakeProc()
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", broken_popen)
+    spec = TunnelSpec(address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK")
+    tunnel = TailcatTunnel(
+        spec, binary_path="/bin/tailcat", psk_value="psk", serve_timeout=0.05,
+        checker=lambda *a: True,
+    )
+    tunnel.start()
+    with pytest.raises(LoopError):
+        tunnel.set_allowed_peers([NODEKEY.replace("a", "b")])
+    assert tunnel.spec.allowed_peers == (NODEKEY,)
+    assert tunnel.status()["rebuild_error"] == "TAILCAT_MISSING"
+    assert tunnel.mode == "closed"
+
+
 def test_set_allowed_peers_without_tailcat_process_only_updates_spec() -> None:
     spec = TunnelSpec(address="tcX", local_port=1234, allowed_peers=("peer-a",))
     tunnel = TailcatTunnel(spec, allow_insecure=True)
@@ -309,15 +398,18 @@ def test_wait_for_address_early_exit_and_timeout(monkeypatch) -> None:
     assert timeout.value.code == TAILCAT_MISSING
 
 
-def test_tailcat_requires_psk(monkeypatch) -> None:
+def test_tailcat_psk_value_is_not_required(monkeypatch) -> None:
     monkeypatch.delenv("LOOP_TAILCAT_PSK", raising=False)
-    spec = TunnelSpec(address="tcX", local_port=1234)
+    commands: list[list[str]] = []
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", _fake_popen_factory(commands))
+    spec = TunnelSpec(address=ADDRESS, local_port=1234)
     tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", checker=lambda *a: True)
-    with pytest.raises(LoopError) as cap:
-        tunnel.start()
-    assert cap.value.code == CONFIG_INVALID
+    tunnel.start()
+    # Real tailcat carries the PSK inside its tc... address; no env value needed.
+    assert commands == [["/bin/tailcat", "forward", ADDRESS, "1234:9100"]]
+    tunnel.close()
 
-    bad_env = TunnelSpec(address="tcX", local_port=1234, psk_env="BAD-ENV")
+    bad_env = TunnelSpec(address=ADDRESS, local_port=1234, psk_env="BAD-ENV")
     tunnel = TailcatTunnel(bad_env, binary_path="/bin/tailcat", checker=lambda *a: True)
     with pytest.raises(LoopError) as cap:
         tunnel.start()

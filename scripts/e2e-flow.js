@@ -326,6 +326,26 @@ async page => {
   if (auditBlob.includes('Bearer ') || auditBlob.includes('eyJ')) {
     fail('audit API leaked a raw token');
   }
+  const sensitiveDetailKeys = new Set([
+    'subject', 'jti', 'token', 'access_token', 'refresh_token', 'peer', 'peer_key',
+    'peer_pubkey', 'public_key', 'psk', 'secret', 'dsn', 'bearer', 'address',
+    'tc_address', 'task_id',
+  ]);
+  const fingerprintPattern = /^(?:[a-z][a-z0-9_-]*:(?:sha256:[0-9a-f]{8}|none)|[0-9a-f]{8})$/;
+  const checkAuditDetail = (node) => {
+    if (Array.isArray(node)) { node.forEach(checkAuditDetail); return; }
+    if (!node || typeof node !== 'object') return;
+    for (const [key, value] of Object.entries(node)) {
+      if (sensitiveDetailKeys.has(key.toLowerCase())) {
+        if (typeof value !== 'string' || !fingerprintPattern.test(value)) {
+          fail(`audit detail leaked a raw ${key}`);
+        }
+      } else {
+        checkAuditDetail(value);
+      }
+    }
+  };
+  for (const event of auditApi.body.events) checkAuditDetail(event.detail);
   mark('audit API returns redacted events only');
 
   // --- harness self-optimization: offline run, version trail and redacted audit ---

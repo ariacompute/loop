@@ -1,13 +1,13 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 534 passed（4571 语句 / 1112 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 540 passed（4612 语句 / 1128 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
 > 跨主体隔离断言不得用管理员身份自证。闸口决定存储为进程内单例，多 worker 必须引入共享后端。
 > 用例数历史口径：装 pglast 前为「裸跑 510 passed + 1 skipped」，装 pglast 后为 511 passed；
-> pglast 现已成为 dev 依赖，当前基线 534 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
+> pglast 现已成为 dev 依赖，当前基线 540 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -443,7 +443,8 @@
       三条降级分支目前只有 Chrome 实测，需补 WebKit / Firefox 手工或矩阵化验证
 - [ ] 需要注册的 Origin Trial 特性（`.mwgrc` 已放开检索）尚未纳入默认演示链路，
       接入时须先确认无 token 也能跑通 `make demo` 与 `make e2e`
-- [x] `make impeccable` 源码扫描已由独立 `impeccable` CI job 承担；渲染扫描仍需 dev server + Chromium，留在本地
+- [x] `make impeccable` 源码扫描由独立 `impeccable` CI job 承担；渲染扫描复用 `e2e` job 的
+      dev server + Chromium（默认插件矩阵），findings 非空即失败
 
 ## M25 — 评估报告残留缺口闭合（本次）
 
@@ -455,7 +456,22 @@
 - [x] Keycloak 自动化 E2E：`run-demo.sh` 稳定测试用户口令（只写 gitignored
       `artifacts/keycloak-e2e.env`，不打印）；`e2e-flow.js` 支持真实登录/同意页；
       `e2e.sh` 校验 auth mode；CI 新增 `e2e-keycloak` job（总 11 job）
-- [x] 测试基线提升至 534 passed / 4571 语句 / 1112 分支，覆盖率仍 100%；
+- [x] 测试基线提升至 540 passed / 4612 语句 / 1128 分支，覆盖率仍 100%；
       dev E2E 34/35 项不变，Keycloak 模式 36/37 项
 - [x] `docs/runbook.md` / `docs/security.md` / `docs/architecture.md` /
       `requirements.md` / `AGENTS.md` / `README*` / `.env.example` 同步口径
+
+## M26 — v2 评估报告建议修复顺序闭合（本次）
+
+- [x] C1(P1)：`AuditLog.record()` 统一递归脱敏 `detail`；补齐单测、MCP/app 断言与
+      E2E 审计 detail 断言（断言计数不变）
+- [x] N2(P2)：真实模式不再追加无效的 `LOOP_AGENT_PEER_KEY` 默认值；`.env.example`
+      补齐 `LOOP_AUTH_MODE` / `LOOP_TUNNEL_TOKEN` / `LOOP_WEB_ORIGIN` / `LOOP_AGENT_PEER_KEY`
+- [x] N1(P2)：`/api/peers/remove` 的隧道重建经 `asyncio.to_thread` 移出事件循环；
+      `set_allowed_peers()` 先校验 nodekey，失败时恢复旧白名单并暴露 `rebuild_error`
+- [x] C2(P2)：Canvas 三处次级文字改 `slate-400`；`DESIGN.md` changelog 更正；
+      `scripts/impeccable.sh` findings 非空即 `exit 1`，渲染扫描进 CI e2e 默认矩阵
+- [x] N4(P3)：真实 tailcat 不再要求 `LOOP_PSK_ENV` 的值，仅保留可选兼容注入
+- [x] C3(P3)：`/api/status.auth.subject` 与 `/api/revoke.jti` 指纹化；§6.2 registry
+      补 Quay.io、§11.4 harness 用例数 98；全仓基线同步为 540 / 4612 / 1128
+- [x] N3(P3)：三语 `releasenotes*` 顶部同步本轮与上一轮发布内容

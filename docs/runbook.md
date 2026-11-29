@@ -34,7 +34,7 @@ serve 打印的 `tc...` 地址写到 `LOOP_TC_ADDRESS_FILE`（默认 `./keys/tai
 日志与状态只记指纹。`LOOP_TC_ADDRESS` 用于外部管理的 serve（白名单由外部进程负责）。
 `LOOP_ALLOW_INSECURE_TUNNEL=1` 是显式强制降级：即使本机已有合法二进制也只启动回环代理。
 `LOOP_AGENT_PEER_KEY` 必须是 `nodekey:<64 hex>`，与 `keys/allowed_peers.txt` 一致；
-PSK 由真实 tailcat 生成并编码进地址，`LOOP_PSK_ENV` 仍显式注入子进程环境。
+PSK 由真实 tailcat 生成并编码进 0600 的地址文件；`LOOP_PSK_ENV` 只在显式提供值时兼容注入子进程，缺失不再是启动前置条件。
 
 低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
 在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
@@ -74,7 +74,7 @@ fail-closed；多 worker 部署必须先引入共享 gate store，不得靠多�
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：534 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：540 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -337,7 +337,7 @@ docker run --rm -p 8000:8000 loop:dev
 CI（`ci.yml`）不接触任何 secret，十一个 job 分别是 ruff 静态检查、pytest、
 覆盖率报告、真 PostgreSQL 迁移/RLS 断言、vendored catalog sha256 比对、
 前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E（dev）、
-Playwright E2E（Keycloak 登录+同意）、Impeccable 源码扫描与仓库策略检查
+Playwright E2E（Keycloak 登录+同意）、Impeccable 源码扫描 + e2e 作业默认矩阵的渲染扫描与仓库策略检查
 （凭据不入库、前端零代码执行、A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 
 ## 10. 排错

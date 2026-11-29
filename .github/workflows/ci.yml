@@ -15,8 +15,9 @@ name: CI
 #   e2e          Playwright browser flow (== `make e2e`) against a dev-auth, insecure-tunnel
 #                stack; LOOP_E2E_STRICT=1 turns a missing browser into a hard failure instead of
 #                a silent SKIP.
-#   impeccable   Impeccable source scan (== `make impeccable`); the render pass needs a dev
-#                server plus Chromium and remains a local/release check.
+#   impeccable   Impeccable source scan (== `make impeccable`); fails on any finding,
+#                including advisories. The render pass runs in the e2e job, reusing its
+#                dev server and Chromium.
 #
 # Deliberately skipped:
 # - No `make demo`: it is an in-process API smoke test; the assertions it covers (two gates,
@@ -24,8 +25,8 @@ name: CI
 #   tests/test_guard.py and tests/test_flow.py. Re-spinning services only adds time.
 # - No image build: images are produced only by release.yml on publish; PRs do not do
 #   QEMU multi-arch builds.
-# - No impeccable render pass in CI: it would need a second dev server + Chromium; that
-#   assertion stays local (see docs/runbook.md and web/DESIGN.md).
+# - No standalone impeccable render job: the e2e job already has a dev server and Chromium,
+#   so it runs the render scan once (default plugin-pack matrix) instead of duplicating them.
 # - No secrets touched: all ten jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
@@ -535,6 +536,14 @@ jobs:
           trap 'make down' EXIT
           make up
           make e2e
+
+      # Reuse the running dev server and Playwright Chromium; scripts/impeccable.sh
+      # fails on any finding (including advisories). Only the default matrix runs it.
+      - name: Impeccable render scan
+        if: matrix.plugin_pack == ''
+        env:
+          LOOP_WEB_PORT: "5173"
+        run: make impeccable URL="http://127.0.0.1:${LOOP_WEB_PORT}"
 
       - name: Upload e2e artifacts
         if: always()

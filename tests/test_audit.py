@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loop.audit import AuditLog, AuditEvent, fingerprint, redact, utc_now
+from loop.audit import AuditLog, AuditEvent, fingerprint, redact, redact_detail, utc_now
 
 
 def test_utc_now_and_fingerprint() -> None:
@@ -30,6 +30,39 @@ def test_audit_event_roundtrip() -> None:
     assert d["layer"] == "mcp"
     assert d["detail"] == {"x": 1}
     assert "seq" in d and "ts" in d
+
+
+def test_redact_detail_recursive_boundary(tmp_path) -> None:
+    assert redact_detail(None) == {}
+    detail = {
+        "tool": "loop.read_metrics",
+        "subject": "dev-plaintext",
+        "jti": None,
+        "nested": {"access_token": "opaque-token", "task_id": fingerprint("raw-task"), "keep": 7},
+        "items": [{"psk": "plain-psk", "safe": "keep", "task_id": "plain-task"}],
+        "token": "token:sha256:abcd1234",
+    }
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(str(path))
+    event = log.record("mcp", "tool_execute", "allow", "peer:sha256:abcd1234", "OK", detail)
+    redacted = event.to_dict()["detail"]
+
+    assert redacted["tool"] == "loop.read_metrics"
+    assert redacted["subject"] == redact("dev-plaintext", "subject")
+    assert redacted["jti"] == "jti:none"
+    assert redacted["nested"]["access_token"] == redact("opaque-token", "token")
+    assert redacted["nested"]["task_id"] == fingerprint("raw-task")
+    assert redacted["nested"]["keep"] == 7
+    assert redacted["items"][0]["psk"] == redact("plain-psk", "psk")
+    assert redacted["items"][0]["safe"] == "keep"
+    assert redacted["items"][0]["task_id"] == fingerprint("plain-task")
+    assert redacted["token"] == "token:sha256:abcd1234"
+    # The caller's dict is not mutated; only the audit copy is redacted.
+    assert detail["subject"] == "dev-plaintext"
+
+    text = path.read_text(encoding="utf-8")
+    for secret in ("dev-plaintext", "opaque-token", "plain-psk", "raw-task"):
+        assert secret not in text
 
 
 def test_audit_log_record_and_query(tmp_path) -> None:

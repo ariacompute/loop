@@ -45,7 +45,7 @@ loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」�
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
 - 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`set_config('app.subject', %s, true)` + `ALTER TABLE ... FORCE ROW LEVEL SECURITY` + `(subject,id)` 复合主键，旧库自动收敛主键）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。PG DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色，否则 RLS 被静默绕过（CI 的 RLS 断言据此用独立应用角色）。
 - 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
-- 验收：534 用例全绿，语句与分支覆盖率均为 100%（4571 语句 / 1112 分支，0 缺失）。
+- 验收：540 用例全绿，语句与分支覆盖率均为 100%（4612 语句 / 1128 分支，0 缺失）。
 
 ## 分层与目录
 
@@ -70,7 +70,7 @@ src/loop/
   harness/      engine.py  improvements.py  api.py  base/（种子配置）
 migrations/     001_storage.sql、002_indexes.sql（幂等表结构与索引，RLS 策略）
 web/src/        App.tsx、api/、a2ui/、components/、hooks/、lib/
-tests/          56 个测试文件 / 534 用例，语句与分支覆盖率 100%。核心：test_app_routes /
+tests/          56 个测试文件 / 540 用例，语句与分支覆盖率 100%。核心：test_app_routes /
                 test_runtime / test_verifier(+_extra) / test_oauth_client / test_mcp_server /
                 test_tailcat_* / test_address / test_specialist / test_a2ui_* / test_guard(*) /
                 test_pkce(*) / test_session / test_audit / test_config / test_errors /
@@ -105,6 +105,8 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
 - 凭据只以**环境变量名**出现（如 `LOOP_PSK_ENV`），配置对象不保存明文。
 - 日志 / 审计 / 错误消息**不得**出现 token、PSK、公钥明文；只记录
   `token:sha256:xxxxxxxx`、`peer:sha256:xxxxxxxx` 形式的哈希前缀。
+  `AuditLog.record()` 是唯一写入边界，递归脱敏 `detail` 敏感键；`/api/status.auth.subject`
+  与 `/api/revoke.jti` 也只回指纹，禁止明文主体 / jti 出现在 API 响应里。
 - Keycloak 的 realm 导入文件不含任何口令；测试用户口令由启动脚本用环境变量注入。
 - 生产后端凭据同样只存环境变量名：`LOOP_PG_DSN_ENV`、`LOOP_AGENTMEM_TOKEN_ENV`；
   运行时读取值，配置对象 / 日志 / `/api/status` 不出现 DSN 或 Bearer 明文。
@@ -159,7 +161,8 @@ Dockerfile、.dockerignore、docker-compose.yml、.github/workflows/{ci,release}
   `npm --prefix web run mwg:scan`。
 - 渲染质量与可访问性检查另由 [Impeccable](https://www.impeccable.style) 承担：
   `make impeccable` 跑源码扫描（期望 `[]`），`make impeccable URL=<dev>` 跑渲染扫描
-  （期望 0 findings，需 dev server + Chromium）。`web/DESIGN.md` 与 `web/.impeccable/config.json`
+  （期望 0 findings，需 dev server + Chromium）；findings 非空（含 advisory）时脚本 `exit 1`，
+  CI 的 `e2e` 作业复用 dev server / Chromium 跑默认矩阵渲染扫描。`web/DESIGN.md` 与 `web/.impeccable/config.json`
   是设计系统契约：loop 刻意的高密度深色仪表盘、品牌青/紫、辉光、画布网格、嵌套卡片与
   10–11px 功能标签均登记为意图，检查只报真实缺陷，不得为消除告警而破坏设计契约。
 - 实验特性必须**能力检测 + 渐进增强 + 同步回退**，不允许「不支持就白屏」；
@@ -188,7 +191,7 @@ make backends-up   # 可选生产后端：docker compose 起 postgres + agentmem
 make demo          # API 级冒烟：6 项断言（真实 AG-UI HTTP/SSE）
 make e2e           # 浏览器 E2E：34 项基线断言（双门负例 + 平台 API + 审计脱敏 + 闸口负例 + 插件卸载）；插件包启用时 35 项，Keycloak 模式 36/37 项（真实登录+同意）；大屏可达时追加 smoke；无浏览器 SKIP
 make screenshots   # 自动截图：Chromium 走完控制台状态，写 PNG 到 screenshots/en 与 screenshots/zh
-make test          # pytest，期望 534 passed，语句与分支覆盖率 100%
+make test          # pytest，期望 540 passed，语句与分支覆盖率 100%
 make build         # tsc --noEmit && vite build
 make down          # 停止并清理进程/容器
 make clean         # down + 删除 web/dist、.mwg、审计产物（保留 screenshots 快照）
@@ -224,7 +227,7 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | 534 passed，语句与分支覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
+| 单元 + 集成 | `make test` | 540 passed，语句与分支覆盖率 100%（AG-UI + A2UI 1.0 + 生产后端基线） |
 | 指南接入 | `make web-guidance` | 依赖与 Node 就绪；缺失时只降级 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | 0 findings |
 | 构建 | `make build` | 类型检查 + 打包通过 |
@@ -238,7 +241,7 @@ CI（`.github/workflows/ci.yml`）十个并行 job：`lint`（ruff）、`backend
 `catalog-integrity`（vendored `mcp_catalog.json` 与 npm 官方包 sha256 比对）、
 `web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`ops-screen`
 （独立大屏 typecheck + build）、`e2e`（浏览器流，缺浏览器按策略 SKIP/STRICT 失败）、
-`impeccable`（源码扫描）、`policy`（凭据/本地状态不入库、`web/src` 零代码执行、
+`impeccable`（源码扫描，findings 非空即失败）、`policy`（凭据/本地状态不入库、`web/src` 零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
 与控制台首页，通过后再推 DockerHub（`<user>/loop`）、Quay.io（`<quay-namespace>/loop`，

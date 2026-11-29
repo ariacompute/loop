@@ -1,5 +1,34 @@
 # Loop Release Notes
 
+## What's new — v2 assessment gaps closed
+
+- **Audit detail redaction (P1)**: `AuditLog.record()` is now the single write boundary:
+  it recursively fingerprints sensitive `detail` keys (subject, jti, token, peer, psk,
+  dsn, task id, …) before the in-memory ring and JSONL see them. Already-fingerprinted
+  values stay stable. MCP tool audits, OAuth callbacks, `/api/audit`, plus new unit and
+  E2E assertions no longer leave raw subjects in `artifacts/audit.jsonl`.
+- **Real-mode tailcat hardening**: the invalid default `LOOP_AGENT_PEER_KEY` is no longer
+  appended to a real `--allow` policy (it still works for the insecure loopback demo),
+  `.env.example` now lists `LOOP_AUTH_MODE`, `LOOP_TUNNEL_TOKEN`, `LOOP_WEB_ORIGIN` and
+  `LOOP_AGENT_PEER_KEY`, and the legacy `LOOP_PSK_ENV` value is optional because the
+  real PSK lives inside tailcat's `tc...` address.
+- **Recoverable allow-list updates**: `/api/peers/remove` runs the tunnel rebuild in a
+  worker thread instead of blocking the API event loop. `set_allowed_peers()` validates
+  nodekeys before stopping `serve` and rolls back to the previous policy if a rebuild
+  fails; `/api/status.network.rebuild_error` exposes the recoverable failure.
+- **Front-end gate**: three remaining `slate-500` canvas text nodes moved to
+  `slate-400` for WCAG AA contrast, `web/DESIGN.md` now matches reality, and
+  `scripts/impeccable.sh` exits 1 on any finding (advisories included). CI runs the
+  render scan in the default e2e matrix using the already-started dev server/Chromium.
+- **Privacy and docs**: `/api/status.auth.subject` and `/api/revoke.jti` return only
+  fingerprints; §6.2 registry now lists Quay.io, §11.4 records 98 harness tests, and
+  the previous release already pinned tailcat v0.8.0 with dual sha256 checks, enforced
+  `serve --allow` at the WireGuard handshake and added automated Keycloak E2E.
+- **Acceptance** — **540 tests at 100% statement and branch coverage** (4612 statements
+  / 1128 branches); `make demo` 6 assertions, browser E2E 34/34 baseline and 35/35 with
+  `LOOP_PLUGIN_PACK=integrations` (Keycloak 36/37), source and rendered Impeccable scans
+  clean, `mwg:scan` 0 findings, real PostgreSQL RLS assertions and catalog integrity pass.
+
 ## What's new — gate impersonation fix and contract hardening
 
 - **Cross-session gate abuse (P0) is closed**: dev `/login` now issues a unique `sub` per

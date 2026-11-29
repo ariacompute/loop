@@ -23,6 +23,7 @@ from .oauth import DevAuthProvider, RevocationRegistry, TokenVerifier
 from .plugins import PluginRegistry
 from .session import PendingStore, SessionStore
 from .tailcat import TailcatTunnel, TunnelSpec, load_allowed_peers, require
+from .tailcat.tunnel import NODEKEY_PATTERN
 
 log = logging.getLogger(__name__)
 
@@ -75,8 +76,12 @@ class Runtime:
         audit = AuditLog(settings.audit_path)
 
         peers = list(load_allowed_peers(settings.allowed_peers_file))
-        if settings.agent_peer_key not in peers:
-            peers.append(settings.agent_peer_key)
+        # The insecure loopback gate uses short demo peer names; real tailcat only
+        # accepts nodekeys in `serve --allow`. Never inject an invalid default into
+        # a real allowlist, or startup fails even when the file has valid nodekeys.
+        if settings.allow_insecure_tunnel or NODEKEY_PATTERN.fullmatch(settings.agent_peer_key):
+            if settings.agent_peer_key not in peers:
+                peers.append(settings.agent_peer_key)
 
         revoked = RevocationRegistry()
         dev_provider: DevAuthProvider | None = None

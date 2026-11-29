@@ -183,7 +183,7 @@ make up                              # 后端（API :8000 + MCP :9100 + 隧道�
 ## 🧪 测试
 
 ```bash
-make test         # pytest：534 个用例、语句与分支覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件、harness 自我优化与双门安全断言
+make test         # pytest：540 个用例、语句与分支覆盖率 100%，含 AG-UI 1.0、A2UI 1.0、存储后端、平台插件、harness 自我优化与双门安全断言
 make demo         # API 级端到端冒烟（真实 AG-UI HTTP/SSE，6 项断言）
 make e2e          # 浏览器流程：同意 → A2UI 1.0 多 surface 渲染 → 平台 API → 闸口/能力负例 → 插件卸载 → 双门负例 → 撤销（34 项基线；启用 LOOP_PLUGIN_PACK=integrations 时 35 项；LOOP_E2E_AUTH_MODE=keycloak 走真实登录/同意页为 36/37 项；大屏可达时追加 smoke）
 make screenshots  # 自动截图：8 个控制台状态写入 screenshots/en/ 与 screenshots/zh/（PNG）
@@ -219,6 +219,8 @@ loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查�
 - `make impeccable URL=http://localhost:5174` — 同时跑实时渲染扫描
   （需 dev server 与 Chromium；自动复用 Playwright 缓存）
 - `npm --prefix web run impeccable` / `impeccable:render` — 更底层的脚本
+- 任意 finding（含 advisory）都会让 `make impeccable` 以 1 退出；CI 在默认 e2e 矩阵复用
+  已启动的 dev server 与 Chromium 跑渲染扫描。
 
 <div align="right">
 

@@ -67,6 +67,27 @@ def test_build_with_peer_already_allowed(settings) -> None:
     assert runtime.allowed_peers == [settings.agent_peer_key]
 
 
+def test_real_mode_skips_invalid_default_agent_peer(settings, monkeypatch) -> None:
+    nodekey = "nodekey:" + "a" * 64
+    Path(settings.allowed_peers_file).write_text(nodekey + "\n", encoding="utf-8")
+    strict = settings.__class__(**{**settings.__dict__, "allow_insecure_tunnel": False})
+    monkeypatch.setattr("loop.runtime.require", lambda _settings: "/bin/tailcat")
+    runtime = Runtime.build(strict)
+    # The short demo name must never be injected into a real serve --allow policy.
+    assert runtime.allowed_peers == [nodekey]
+
+
+def test_real_mode_keeps_valid_agent_peer(settings, monkeypatch) -> None:
+    nodekey = "nodekey:" + "b" * 64
+    Path(settings.allowed_peers_file).write_text(nodekey + "\n", encoding="utf-8")
+    strict = settings.__class__(
+        **{**settings.__dict__, "allow_insecure_tunnel": False, "agent_peer_key": nodekey}
+    )
+    monkeypatch.setattr("loop.runtime.require", lambda _settings: "/bin/tailcat")
+    runtime = Runtime.build(strict)
+    assert runtime.allowed_peers == [nodekey]
+
+
 def test_start_stop_tunnel(runtime) -> None:
     endpoint = runtime.start_tunnel()
     assert endpoint.startswith("127.0.0.1:")

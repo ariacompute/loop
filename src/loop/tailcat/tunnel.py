@@ -24,7 +24,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -178,6 +178,7 @@ class TailcatTunnel:
         self._thread: threading.Thread | None = None
         self._mode = "pending"
         self._external_serve = False
+        self._last_rebuild_error: str | None = None
 
     @property
     def mode(self) -> str:
@@ -210,14 +211,11 @@ class TailcatTunnel:
         ):
             raise LoopError(CONFIG_INVALID, "PSK environment variable name is invalid", 503)
         psk = self._psk_value or os.environ.get(self.spec.psk_env, "")
-        if not psk:
-            raise LoopError(
-                CONFIG_INVALID,
-                f"Missing PSK value in environment variable {self.spec.psk_env}",
-                503,
-            )
         env = {key: os.environ[key] for key in CHILD_ENV_KEYS if key in os.environ}
-        env[self.spec.psk_env] = psk
+        if psk:
+            # Legacy injection only: real tailcat derives the PSK from its own
+            # address, so a missing value is no longer a startup precondition.
+            env[self.spec.psk_env] = psk
 
         if self.spec.address:
             # An externally managed serve owns its own --allow policy.
@@ -358,17 +356,36 @@ class TailcatTunnel:
             "e2e_encrypted": self._mode == "tailcat",
             "allow_enforced_by": allow_enforced_by,
             "address_fingerprint": self._address_fingerprint(),
+            "rebuild_error": self._last_rebuild_error,
         }
 
     def set_allowed_peers(self, peers: list[str]) -> None:
         """Converge the peer policy; a running tailcat process must rebuild its argv."""
-        self.spec.allowed_peers = tuple(peers)
+        previous_peers = self.spec.allowed_peers
+        previous_address = self.spec.address
+        candidate = replace(self.spec, allowed_peers=tuple(peers))
         if self._mode == "tailcat":
-            self.close()
+            # Validate the new argv *before* stopping the running serve: a bad
+            # nodekey must not take the network layer down.
+            build_serve_command(self._binary or "", candidate, self._command_template)
+        self.spec.allowed_peers = candidate.allowed_peers
+        if self._mode == "tailcat":
             if not self._external_serve:
                 # A self-managed serve must publish a fresh address for the new policy.
                 self.spec.address = ""
-            self.start()
+            try:
+                self.close()
+                self.start()
+            except Exception as exc:
+                self._last_rebuild_error = getattr(exc, "code", exc.__class__.__name__)
+                self.spec.allowed_peers = previous_peers
+                # A self-managed serve must be started afresh with the old policy;
+                # reusing the old address would skip `serve` and forward to a dead peer.
+                self.spec.address = previous_address if self._external_serve else ""
+                self.close()
+                self.start()
+                raise
+            self._last_rebuild_error = None
 
     def close(self) -> None:
         for process in (self._process, self._serve_process):
