@@ -1,5 +1,14 @@
 # 🚀 Loop 发布说明
 
+## 🧭 本次更新：v3 评估报告 §7 收尾（M27）
+
+- 🧹 **真实 tailcat 生命周期（P2）**：`make down` 按进程名回收孤儿 `serve`/`forward` 🧹，SIGTERM 宽限期 9s 后 SIGKILL 兜底；隧道不就绪时 `e2e_encrypted=false`，不再谎称加密链路可用 🚫
+- 🎨 **四要素卡片对比度（P2）**：`[step.source]` 改 `slate-400` 🌈；新增 `/fixture.html` 固定渲染目标，CI 双页面扫描 🔍；反向改回旧色实测 `low-contrast` 失败 ✅
+- 🚦 **门禁不再静默跳过（P2）**：CI 设 `LOOP_IMPECCABLE_STRICT=1`，找不到 Chromium 直接 `exit 1`；`impeccable.sh` 支持多个 URL 🧪
+- 🖼️ **截图与脱敏（P3）**：重生成 16 张 en/zh 快照 🖼️；裸 8-hex 只对 `task_id` 有效，E2E 断言同步收紧 🔐
+- 🧾 **错误契约（P3）**：`/api/peers/remove` 捕获 `LoopError` 返回结构化错误码，并补 `decision=deny` 审计 🧾
+- 🎯 **验收**：**540 用例、语句与分支覆盖率 100%**（4621 语句 / 1132 分支）；`make demo` 6 项、E2E 34/34 + 35/35（Keycloak 36/37）、源码与双页面渲染扫描全绿 🥳
+
 ## 🧭 本次更新：v2 评估报告遗留缺口闭合
 
 - 🔐 **审计明细脱敏（P1）**：`AuditLog.record()` 成为唯一写入边界，写环形缓冲 / JSONL 前递归指纹化 `detail` 的 subject / jti / token / peer / psk / dsn / task_id 🧼；已指纹值保持稳定，单测 + E2E 都不再放过明文主体 ✅

@@ -337,8 +337,10 @@ docker run --rm -p 8000:8000 loop:dev
 CI（`ci.yml`）不接触任何 secret，十一个 job 分别是 ruff 静态检查、pytest、
 覆盖率报告、真 PostgreSQL 迁移/RLS 断言、vendored catalog sha256 比对、
 前端构建 + `mwg:scan`（仅提示）、独立大屏构建、Playwright E2E（dev）、
-Playwright E2E（Keycloak 登录+同意）、Impeccable 源码扫描 + e2e 作业默认矩阵的渲染扫描与仓库策略检查
-（凭据不入库、前端零代码执行、A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
+Playwright E2E（Keycloak 登录+同意）、Impeccable 源码扫描 + e2e 作业默认矩阵对控制台与
+四要素卡片 fixture 的渲染扫描与仓库策略检查（凭据不入库、前端零代码执行、
+A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。CI 置 `LOOP_IMPECCABLE_STRICT=1`：找不到 Chromium
+即失败，不再静默跳过渲染门禁。
 
 ## 10. 排错
 

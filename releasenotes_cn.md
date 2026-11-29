@@ -1,5 +1,23 @@
 # Loop 发布说明
 
+## 本次更新：v3 评估报告 §7 收尾（M27）
+
+- **真实 tailcat 生命周期（P2）**：`make down` 按进程名回收孤儿 `serve`/`forward`，
+  SIGTERM 宽限期提至 9s 后再 SIGKILL 兜底；隧道不就绪时
+  `/api/status.network.e2e_encrypted` 降为 false，不再在端口冲突时谎称加密链路可用。
+- **四要素卡片对比度（P2）**：`[step.source]` 由 `slate-500` 改为 `slate-400`；
+  新增 `/fixture.html` 固定渲染目标（实色 `ink-700` 底色让扫描器可解析有效背景），
+  CI 同时扫描控制台与 fixture；反向改回旧色实测渲染扫描报 `low-contrast` 并失败。
+- **门禁不再静默跳过（P2）**：CI 设置 `LOOP_IMPECCABLE_STRICT=1`，找不到 Chromium 即 `exit 1`；
+  本地默认仍跳过。`impeccable.sh` 支持一次扫描多个页面。
+- **截图与脱敏（P3）**：对比度修复后重生成 en/zh 共 16 张快照；裸 8-hex 只有 `task_id`
+  可视为已指纹，E2E 审计断言与实现采用同一规则，不再共享同一盲区。
+- **错误契约（P3）**：`/api/peers/remove` 捕获 `LoopError` 返回结构化错误码，
+  并补写 `decision=deny` 的 `allowlist_update` 审计事件。
+- **验收**：**540 用例、语句与分支覆盖率 100%**（4621 语句 / 1132 分支）；
+  `make demo` 6 项；浏览器 E2E 34/34 基线、35/35 插件包（Keycloak 36/37）；
+  源码与双页面渲染扫描全绿，`make down` 后无残留 tailcat 进程。
+
 ## 本次更新：v2 评估报告遗留缺口闭合
 
 - **审计明细脱敏（P1）**：`AuditLog.record()` 成为唯一写入边界，在事件进入环形缓冲与

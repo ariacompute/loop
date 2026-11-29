@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from loop.app import _port_open, _redact_audit_task_id, create_api_app, create_mcp_app, main
 from loop.audit import fingerprint, redact
-from loop.errors import NONCE_MISMATCH, LoopError
+from loop.errors import NONCE_MISMATCH, TAILCAT_MISSING, LoopError
 from loop.oauth.client import TokenSet
 from loop.oauth.verifier import TokenClaims
 from loop.session import PendingAuth
@@ -302,6 +302,21 @@ def test_peers_remove(runtime, monkeypatch) -> None:
     # The blocking rebuild runs off the request's event-loop thread.
     assert to_thread_calls == [runtime.remove_peer]
     runtime.set_peers([runtime.settings.agent_peer_key])
+
+    def fail_rebuild(peer):
+        raise LoopError(TAILCAT_MISSING, "tunnel rebuild failed", 503)
+
+    monkeypatch.setattr(runtime, "remove_peer", fail_rebuild)
+    seq = runtime.audit.last_seq
+    failed = client.post("/api/peers/remove")
+    assert failed.status_code == 503
+    assert failed.json()["detail"]["code"] == TAILCAT_MISSING
+    assert failed.json()["detail"]["message"] == "tunnel rebuild failed"
+    events = runtime.audit.recent(1)
+    assert events[-1].seq > seq
+    assert events[-1].action == "allowlist_update"
+    assert events[-1].decision == "deny"
+    assert events[-1].reason_code == TAILCAT_MISSING
 
 
 def test_static_frontend_branches(runtime, monkeypatch, tmp_path) -> None:

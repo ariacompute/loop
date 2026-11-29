@@ -302,11 +302,13 @@ def test_lifecycle_success(monkeypatch) -> None:
         return FakeProc(returncode=None)
 
     monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", fake_popen)
-    checker_calls = {"n": 0}
+    checker_calls = {"n": 0, "down": False}
 
     def checker(host, port, timeout):
         checker_calls["n"] += 1
-        return checker_calls["n"] > 1  # fail once, then ready -> exercise sleep path
+        # Fail once, then ready -> exercise sleep path; later simulate a dead
+        # endpoint so status() must stop claiming an encrypted tunnel.
+        return not checker_calls["down"] and checker_calls["n"] > 1
 
     spec = TunnelSpec(
         address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
@@ -328,6 +330,10 @@ def test_lifecycle_success(monkeypatch) -> None:
     assert status["e2e_encrypted"] is True
     assert status["allow_enforced_by"] == "tailcat-serve"
     assert status["address_fingerprint"] is not None
+    checker_calls["down"] = True
+    degraded = tunnel.status()
+    assert degraded["ready"] is False
+    assert degraded["e2e_encrypted"] is False
     tunnel.close()
     assert tunnel.mode == "closed"
 

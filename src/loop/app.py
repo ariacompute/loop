@@ -413,7 +413,16 @@ def create_api_app(runtime: Runtime) -> FastAPI:
     async def remove_peer(request: Request) -> dict[str, Any]:
         _require_session(runtime, request)
         # tailcat rebuild may block for the serve timeout; keep the API event loop free.
-        remaining = await asyncio.to_thread(runtime.remove_peer, settings.agent_peer_key)
+        try:
+            remaining = await asyncio.to_thread(runtime.remove_peer, settings.agent_peer_key)
+        except LoopError as exc:
+            # A failed policy change is still a security-relevant attempt: leave a
+            # deny audit and return the repository's structured error contract.
+            runtime.audit.record(
+                layer="network", action="allowlist_update", decision="deny",
+                subject=redact(settings.agent_peer_key, "peer"), reason_code=exc.code,
+            )
+            raise HTTPException(status_code=exc.http_status, detail=exc.to_payload()) from exc
         runtime.audit.record(
             layer="network", action="allowlist_update", decision="deny",
             subject=redact(settings.agent_peer_key, "peer"), reason_code="PEER_NOT_ALLOWED",

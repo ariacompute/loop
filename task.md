@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 540 passed（4612 语句 / 1128 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 540 passed（4621 语句 / 1132 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
@@ -475,3 +475,22 @@
 - [x] C3(P3)：`/api/status.auth.subject` 与 `/api/revoke.jti` 指纹化；§6.2 registry
       补 Quay.io、§11.4 harness 用例数 98；全仓基线同步为 540 / 4612 / 1128
 - [x] N3(P3)：三语 `releasenotes*` 顶部同步本轮与上一轮发布内容
+
+## M27 — v3 评估报告 §7 收尾顺序闭合（本次）
+
+- [x] F1(P2)：`stop-demo.sh` 按进程名回收真实 tailcat `serve`/`forward`，SIGTERM 宽限期
+      提至 9s 并有 SIGKILL 兜底；`tunnel.status()` 在 `ready=false` 时把 `e2e_encrypted`
+      降为 false，避免“声称加密实则不通”
+- [x] F2(P2)：`FourElementCard` 的 `[step.source]` 改 `slate-400`；新增 `/fixture.html`
+      固定渲染该卡片（实色 `ink-700` 背景让渲染门禁可解析有效底色），CI 双页面扫描；
+      反向注入 `slate-500` 实测渲染扫描报 `low-contrast` 并 `exit 1`
+- [x] F3(P2)：`LOOP_IMPECCABLE_STRICT=1` 在 CI 打开，找不到 Chromium 即失败，
+      本地默认仍跳过；`impeccable.sh` 支持多个渲染 URL
+- [x] F4(P3)：重生成 `screenshots/en` 与 `screenshots/zh` 共 16 张快照，
+      与对比度修复后的控制台一致
+- [x] F5(P3)：裸 8-hex 跳过仅保留给 `task_id`，其余 15 个敏感键只接受带前缀指纹；
+      `e2e-flow.js` 断言同步收紧，测试与实现不再共享同一盲区
+- [x] F6(P3)：`/api/peers/remove` 捕获 `LoopError` → `HTTPException` 结构化错误码，
+      并在 `except` 分支补写 `decision=deny` 的 `allowlist_update` 审计
+- [x] 基线更新为 540 passed / 4621 语句 / 1132 分支，覆盖率仍 100%；
+      E2E 34/35/36/37 项断言口径不变

@@ -73,11 +73,22 @@ async page => {
   await expectText('Passed tunnel and two-gate checks');
   await expectGate('allow');
 
+  const statusBefore = await page.evaluate(async (url) => {
+    const response = await fetch(url, { credentials: 'include' });
+    return response.json();
+  }, base + '/api/status');
+  const realTunnel = statusBefore?.network?.e2e_encrypted === true;
   await page.getByRole('button', { name: 'Remove allow-listed peer' }).click();
   await page.waitForSelector('text=Removed peer', { timeout: 15000 });
   await submit('Collect one internal resource metrics snapshot');
-  await expectText('PEER_NOT_ALLOWED');
-  await expectGate('deny');
+  if (realTunnel) {
+    // A real tailcat serve --allow=none refuses the handshake before mcp.guard,
+    // so the UI reports an unreachable MCP instead of a gate deny.
+    await expectText('MCP_UNREACHABLE');
+  } else {
+    await expectText('PEER_NOT_ALLOWED');
+    await expectGate('deny');
+  }
   await snap('05-peer-not-allowed', '05-对端拒绝');
 
   await page.getByRole('button', { name: 'Auth & audit' }).click();

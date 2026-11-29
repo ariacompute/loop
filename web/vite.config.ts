@@ -6,6 +6,13 @@ const apiTarget = `http://127.0.0.1:${apiPort}`;
 
 export default defineConfig({
   plugins: [react()],
+  // Both entries are served by the dev server; keeping the fixture in the build
+  // also lets `vite preview` reproduce the Impeccable render scan.
+  build: {
+    rollupOptions: {
+      input: { main: "index.html", fixture: "fixture.html" },
+    },
+  },
   server: {
     host: "0.0.0.0",
     allowedHosts: true,

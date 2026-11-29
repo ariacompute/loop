@@ -218,9 +218,12 @@ loop 采用 [Impeccable](https://www.impeccable.style) 作为前端渲染检查�
 - `make impeccable` — 源码扫描（无需浏览器）
 - `make impeccable URL=http://localhost:5174` — 同时跑实时渲染扫描
   （需 dev server 与 Chromium；自动复用 Playwright 缓存）
+- `make impeccable URL="http://localhost:5174 http://localhost:5174/fixture.html"` —
+  扫描多个页面；fixture 固定渲染四要素卡片（控制台只在 AI 结论出现后才渲染它）
 - `npm --prefix web run impeccable` / `impeccable:render` — 更底层的脚本
-- 任意 finding（含 advisory）都会让 `make impeccable` 以 1 退出；CI 在默认 e2e 矩阵复用
-  已启动的 dev server 与 Chromium 跑渲染扫描。
+- 任意 finding（含 advisory）都会让 `make impeccable` 以 1 退出；CI 设置
+  `LOOP_IMPECCABLE_STRICT=1`，找不到 Chromium 直接失败而不是跳过；默认 e2e 矩阵
+  复用已启动的 dev server 与 Chromium 同时扫描控制台与 fixture。
 
 <div align="right">
 

@@ -249,9 +249,13 @@ so the detector surfaces real defects instead of the deliberate aesthetic.
 - `make impeccable` — source scan (no browser needed)
 - `make impeccable URL=http://localhost:5174` — also run the live render scan
   (needs the dev server and a Chromium; auto-detected from the Playwright cache)
+- `make impeccable URL="http://localhost:5174 http://localhost:5174/fixture.html"` —
+  scan several surfaces; the fixture renders the four-element card that the console
+  only shows after an AI answer
 - `npm --prefix web run impeccable` / `impeccable:render` — lower-level scripts
-- Any finding (advisories included) makes `make impeccable` exit 1; CI runs the render
-  scan in the default e2e matrix using the already-running dev server and Chromium.
+- Any finding (advisories included) makes `make impeccable` exit 1; CI sets
+  `LOOP_IMPECCABLE_STRICT=1` so a missing Chromium fails instead of skipping, and
+  scans both the console and the fixture in the default e2e matrix.
 
 <div align="right">
 

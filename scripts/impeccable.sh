@@ -3,6 +3,9 @@
 #
 #   scripts/impeccable.sh                       # source scan only (no browser needed)
 #   scripts/impeccable.sh http://localhost:5174 # + render scan (needs dev server + Chromium)
+#   scripts/impeccable.sh URL1 URL2             # render scan of several surfaces
+#
+# LOOP_IMPECCABLE_STRICT=1 turns "no Chromium found" into a hard failure (CI).
 #
 # The render pass uses Puppeteer, which needs a Chromium. We auto-detect a
 # browser from the Playwright cache or the system so no extra download is required.
@@ -10,7 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WEB=web
-URL="${1:-}"
+URLS=("$@")
+STRICT="${LOOP_IMPECCABLE_STRICT:-0}"
 
 find_chromium() {
   if [ -n "${PUPPETEER_EXECUTABLE_PATH:-}" ] && [ -x "${PUPPETEER_EXECUTABLE_PATH}" ]; then
@@ -56,15 +60,21 @@ echo "==> Impeccable: source scan (web/src)"
 ( cd "$WEB" && npm run --silent impeccable ) | tee "$OUTPUT"
 check_findings
 
-if [ -n "$URL" ]; then
+if [ "${#URLS[@]}" -gt 0 ]; then
   CHROME=$(find_chromium || true)
   if [ -z "$CHROME" ]; then
-    echo "!! No Chromium found; skipping render scan." >&2
+    echo "!! No Chromium found; cannot run the render scan." >&2
     echo "!! Install one (e.g. playwright install chromium) or set PUPPETEER_EXECUTABLE_PATH." >&2
+    if [ "$STRICT" = "1" ]; then
+      echo "!! LOOP_IMPECCABLE_STRICT=1: failing instead of silently skipping." >&2
+      exit 1
+    fi
     exit 0
   fi
   export PUPPETEER_EXECUTABLE_PATH="$CHROME"
-  echo "==> Impeccable: render scan ($URL) using $CHROME"
-  ( cd "$WEB" && IMPECCABLE_URL="$URL" npm run --silent impeccable:render ) | tee "$OUTPUT"
-  check_findings
+  for URL in "${URLS[@]}"; do
+    echo "==> Impeccable: render scan ($URL) using $CHROME"
+    ( cd "$WEB" && IMPECCABLE_URL="$URL" npm run --silent impeccable:render ) | tee "$OUTPUT"
+    check_findings
+  done
 fi

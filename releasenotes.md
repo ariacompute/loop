@@ -1,5 +1,27 @@
 # Loop Release Notes
 
+## What's new — v3 assessment follow-up (M27)
+
+- **Real-tailcat lifecycle (P2)**: `make down` reaps orphaned `serve`/`forward` children by
+  process name and waits up to 9s before escalating to SIGKILL.
+  `/api/status.network.e2e_encrypted` now drops to false whenever the tunnel is not ready,
+  instead of claiming a working WireGuard gate during a port conflict.
+- **Four-element card contrast (P2)**: `[step.source]` moved from `slate-500` to
+  `slate-400`. A fixed `/fixture.html` render target with a solid `ink-700` backing brings
+  this conditionally rendered card under Impeccable's render scan; CI scans the console and
+  the fixture, and temporarily restoring the old color was verified to fail with `low-contrast`.
+- **Gate that cannot silently skip (P2)**: `LOOP_IMPECCABLE_STRICT=1` in CI turns a missing
+  Chromium into `exit 1`; local runs still skip by default. `impeccable.sh` accepts multiple URLs.
+- **Screenshots and redaction (P3)**: all 16 en/zh snapshots regenerated after the contrast
+  fix; a bare 8-hex value is only treated as pre-redacted for `task_id`, and the E2E audit
+  assertion now enforces the same bound as the implementation.
+- **Error contract (P3)**: `/api/peers/remove` maps a rebuild `LoopError` to the structured
+  HTTP error payload and leaves a `decision=deny` `allowlist_update` audit event.
+- **Acceptance** — **540 tests at 100% statement and branch coverage** (4621 statements /
+  1132 branches); `make demo` 6 assertions, browser E2E 34/34 baseline and 35/35 with
+  `LOOP_PLUGIN_PACK=integrations` (Keycloak 36/37), source and two-surface render scans clean,
+  and `make down` leaves no real tailcat process behind.
+
 ## What's new — v2 assessment gaps closed
 
 - **Audit detail redaction (P1)**: `AuditLog.record()` is now the single write boundary:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loop.audit import AuditLog, AuditEvent, fingerprint, redact, redact_detail, utc_now
+from loop.audit import SENSITIVE_DETAIL_KEYS, AuditLog, AuditEvent, fingerprint, redact, redact_detail, utc_now
 
 
 def test_utc_now_and_fingerprint() -> None:
@@ -59,6 +59,12 @@ def test_redact_detail_recursive_boundary(tmp_path) -> None:
     assert redacted["token"] == "token:sha256:abcd1234"
     # The caller's dict is not mutated; only the audit copy is redacted.
     assert detail["subject"] == "dev-plaintext"
+
+    # A bare 8-hex value is only stable for task_id; for every other sensitive
+    # key it must be re-hashed instead of passing through as "already redacted".
+    bypass = {key: "a1b2c3d4" for key in SENSITIVE_DETAIL_KEYS if key != "task_id"}
+    for key, value in redact_detail(bypass).items():
+        assert value == f"{SENSITIVE_DETAIL_KEYS[key]}:sha256:{fingerprint('a1b2c3d4')}"
 
     text = path.read_text(encoding="utf-8")
     for secret in ("dev-plaintext", "opaque-token", "plain-psk", "raw-task"):

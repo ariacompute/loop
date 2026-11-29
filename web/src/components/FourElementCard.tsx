@@ -29,7 +29,7 @@ export function FourElementCard({ answer }: { answer: AnswerEnvelope }) {
             <li key={step.step} className="text-xs text-slate-200">
               <span className="text-brand-cyan mr-2">{step.step}.</span>
               {step.claim}
-              {step.source ? <span className="text-slate-500 ml-2">[{step.source}]</span> : null}
+              {step.source ? <span className="text-slate-400 ml-2">[{step.source}]</span> : null}
             </li>
           ))}
         </ol>

@@ -331,13 +331,17 @@ async page => {
     'peer_pubkey', 'public_key', 'psk', 'secret', 'dsn', 'bearer', 'address',
     'tc_address', 'task_id',
   ]);
-  const fingerprintPattern = /^(?:[a-z][a-z0-9_-]*:(?:sha256:[0-9a-f]{8}|none)|[0-9a-f]{8})$/;
+  // Only task_id may carry a bare 8-hex fingerprint; every other sensitive key
+  // must be prefixed, matching audit._redact_detail_value (no shared blind spot).
+  const fingerprintPattern = /^[a-z][a-z0-9_-]*:(?:sha256:[0-9a-f]{8}|none)$/;
+  const taskPattern = /^(?:[a-z][a-z0-9_-]*:sha256:)?[0-9a-f]{8}$/;
   const checkAuditDetail = (node) => {
     if (Array.isArray(node)) { node.forEach(checkAuditDetail); return; }
     if (!node || typeof node !== 'object') return;
     for (const [key, value] of Object.entries(node)) {
       if (sensitiveDetailKeys.has(key.toLowerCase())) {
-        if (typeof value !== 'string' || !fingerprintPattern.test(value)) {
+        const pattern = key.toLowerCase() === 'task_id' ? taskPattern : fingerprintPattern;
+        if (typeof value !== 'string' || !pattern.test(value)) {
           fail(`audit detail leaked a raw ${key}`);
         }
       } else {

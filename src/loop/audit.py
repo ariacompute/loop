@@ -53,13 +53,20 @@ SENSITIVE_DETAIL_KEYS = {
     "tc_address": "address",
     "task_id": "task",
 }
-_FINGERPRINT_PATTERN = re.compile(r"^(?:[a-z][a-z0-9_-]*:sha256:)?[0-9a-f]{8}$")
+# A bare 8-hex value is only unambiguous for task ids (fingerprint() output).
+# Every other sensitive key must already carry its own prefix to skip re-hashing;
+# otherwise an 8-hex subject / jti / PSK would pass through in plaintext.
+_TASK_FINGERPRINT_PATTERN = re.compile(r"^(?:[a-z][a-z0-9_-]*:sha256:)?[0-9a-f]{8}$")
+_PREFIXED_FINGERPRINT_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*:sha256:[0-9a-f]{8}$")
 
 
 def _redact_detail_value(value: Any, prefix: str) -> str:
     text = None if value is None else str(value)
-    if text is not None and _FINGERPRINT_PATTERN.fullmatch(text):
-        return text
+    if text is not None:
+        if prefix == "task" and _TASK_FINGERPRINT_PATTERN.fullmatch(text):
+            return text
+        if prefix != "task" and _PREFIXED_FINGERPRINT_PATTERN.fullmatch(text):
+            return text
     if prefix == "task":
         return fingerprint(text)
     return redact(text, prefix)

@@ -20,7 +20,7 @@ help:
 	@echo "  make screen-build  build the independent coloured 3D ops-screen"
 	@echo "  make down    stop and clean up processes/containers"
 	@echo "  make clean   stop and remove generated artifacts"
-	@echo "  make impeccable [URL]  Impeccable front-end rendering check (pass a dev URL for the render pass)"
+	@echo "  make impeccable [URL...]  Impeccable check (one or more dev URLs for render scans; LOOP_IMPECCABLE_STRICT=1 forbids skipping)"
 
 setup: sync web-install screen-install tailcat
 

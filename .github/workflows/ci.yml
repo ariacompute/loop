@@ -26,7 +26,8 @@ name: CI
 # - No image build: images are produced only by release.yml on publish; PRs do not do
 #   QEMU multi-arch builds.
 # - No standalone impeccable render job: the e2e job already has a dev server and Chromium,
-#   so it runs the render scan once (default plugin-pack matrix) instead of duplicating them.
+#   so it scans both the console and the four-element-card fixture (default plugin-pack
+#   matrix) instead of duplicating the browser stack.
 # - No secrets touched: all ten jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
@@ -491,6 +492,8 @@ jobs:
       # e2e.sh prints SKIP and exits 0 when a browser or service is missing. CI must
       # never mistake that for a passed browser run.
       LOOP_E2E_STRICT: "1"
+      # A render scan that cannot find Chromium must fail CI, not silently skip.
+      LOOP_IMPECCABLE_STRICT: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -539,9 +542,11 @@ jobs:
           make up
           make e2e
           # Reuse the running dev server and Playwright Chromium; scripts/impeccable.sh
-          # fails on any finding (including advisories). Only the default matrix runs it.
+          # fails on any finding (including advisories). Scan both the console and the
+          # fixed four-element-card fixture, which the console only renders after an
+          # AI answer. Only the default plugin matrix runs the render scan.
           if [[ -z "${LOOP_PLUGIN_PACK}" ]]; then
-            make impeccable URL="http://127.0.0.1:${LOOP_WEB_PORT}"
+            make impeccable URL="http://127.0.0.1:${LOOP_WEB_PORT} http://127.0.0.1:${LOOP_WEB_PORT}/fixture.html"
           fi
 
       - name: Upload e2e artifacts

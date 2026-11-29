@@ -45,7 +45,25 @@ done
 DIRS_JSON="${DIRS_JSON}}"
 mkdir -p .playwright-cli
 
-trap 'rm -f "$FLOW"; playwright-cli close >/dev/null 2>&1 || true' EXIT
+# The captured flow removes the allow-listed peer; restore it on every exit so
+# repeated screenshot runs (and the following `make up`) start from a usable stack.
+PEERS_FILE="${LOOP_ALLOWED_PEERS_FILE:-keys/allowed_peers.txt}"
+PEERS_BACKUP=""
+if [ -f "$PEERS_FILE" ]; then
+  PEERS_BACKUP="$(mktemp)"
+  cp "$PEERS_FILE" "$PEERS_BACKUP"
+fi
+cleanup() {
+  if [ -n "$FLOW" ]; then rm -f "$FLOW"; fi
+  playwright-cli close >/dev/null 2>&1 || true
+  if [ -n "$PEERS_BACKUP" ]; then
+    cp "$PEERS_BACKUP" "$PEERS_FILE"
+    rm -f "$PEERS_BACKUP"
+  else
+    rm -f "$PEERS_FILE" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
 command -v playwright-cli >/dev/null || skip "playwright-cli not installed (npm i -g @playwright/cli)"
 

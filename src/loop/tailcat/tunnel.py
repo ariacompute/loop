@@ -348,12 +348,16 @@ class TailcatTunnel:
             allow_enforced_by = "external-serve" if self._external_serve else "tailcat-serve"
         else:
             allow_enforced_by = "mcp.guard"
+        ready = self.health()
         return {
             "mode": self._mode,
-            "ready": self.health(),
+            "ready": ready,
             "local_endpoint": self.local_endpoint,
             "allowed_peers": len(self.spec.allowed_peers),
-            "e2e_encrypted": self._mode == "tailcat",
+            # An unready tunnel cannot enforce a WireGuard handshake; never claim
+            # encryption when the local endpoint is down (e.g. orphaned serve,
+            # port conflict during restart).
+            "e2e_encrypted": self._mode == "tailcat" and ready,
             "allow_enforced_by": allow_enforced_by,
             "address_fingerprint": self._address_fingerprint(),
             "rebuild_error": self._last_rebuild_error,
