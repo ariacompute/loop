@@ -530,20 +530,19 @@ jobs:
 
       # run-demo.sh backgrounds the API and Vite dev server. Keep start, test and stop
       # in one shell so the trap tears both down even when an assertion fails.
-      - name: Browser end-to-end flow (34 baseline / 35 with plugin pack)
+      - name: Browser end-to-end flow and Impeccable render scan (34 baseline / 35 with plugin pack)
+        env:
+          LOOP_WEB_PORT: "5173"
         run: |
           set -euo pipefail
           trap 'make down' EXIT
           make up
           make e2e
-
-      # Reuse the running dev server and Playwright Chromium; scripts/impeccable.sh
-      # fails on any finding (including advisories). Only the default matrix runs it.
-      - name: Impeccable render scan
-        if: matrix.plugin_pack == ''
-        env:
-          LOOP_WEB_PORT: "5173"
-        run: make impeccable URL="http://127.0.0.1:${LOOP_WEB_PORT}"
+          # Reuse the running dev server and Playwright Chromium; scripts/impeccable.sh
+          # fails on any finding (including advisories). Only the default matrix runs it.
+          if [[ -z "${LOOP_PLUGIN_PACK}" ]]; then
+            make impeccable URL="http://127.0.0.1:${LOOP_WEB_PORT}"
+          fi
 
       - name: Upload e2e artifacts
         if: always()
