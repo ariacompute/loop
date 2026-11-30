@@ -52,6 +52,23 @@ CHILD_ENV_KEYS = (
     "TAILCAT_DERPMAP_URL",
 )
 RESERVED_ENV_KEYS = frozenset(CHILD_ENV_KEYS)
+# Linux proc root; tests override this to exercise both token branches.
+_PROC_ROOT = "/proc"
+
+
+def _pid_start_token(pid: int) -> str:
+    """Return the kernel starttime of ``pid`` so a recycled PID cannot be reused.
+
+    Field 22 of /proc/<pid>/stat changes on every process start. The value is
+    written next to the PID in the pid file and re-checked by ``make down``
+    before any signal is sent. Absent /proc (non-Linux) or an unreadable stat
+    falls back to the legacy pid-only format.
+    """
+    try:
+        stat = Path(_PROC_ROOT, str(pid), "stat").read_text(encoding="ascii")
+        return stat.rsplit(") ", 1)[1].split()[19]
+    except (OSError, IndexError, UnicodeDecodeError):
+        return ""
 
 
 @dataclass
@@ -270,7 +287,8 @@ class TailcatTunnel:
         for proc in (self._serve_process, self._process):
             pid = getattr(proc, "pid", None)
             if isinstance(pid, int):
-                pids.append(str(pid))
+                token = _pid_start_token(pid)
+                pids.append(f"{pid}:{token}" if token else str(pid))
         if not pids:
             return
         target = Path(self._pid_file)

@@ -80,12 +80,14 @@ class SpecialistAgent:
         client = self._http or httpx.AsyncClient(timeout=10.0)
         try:
             response = await client.post(self.mcp_url, json=body, headers=self._headers(token))
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError:
             return SpecialistResult(
                 ok=False,
                 tool=tool,
                 reason_code=MCP_UNREACHABLE,
-                message=f"Tunnel or resource endpoint unreachable: {exc.__class__.__name__}",
+                # Exception class names vary with the transport failure mode
+                # (ReadError / ReadTimeout / ...) and must not leak into the UI.
+                message=f"Tunnel or resource endpoint unreachable ({MCP_UNREACHABLE})",
             )
         finally:
             if owns_client:

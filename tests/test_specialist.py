@@ -6,6 +6,7 @@ import httpx
 
 from loop.a2a.cards import AgentCard, AgentSkill
 from loop.a2a.specialist import SpecialistAgent
+from loop.errors import MCP_UNREACHABLE
 
 
 def _specialist(runtime, client) -> SpecialistAgent:
@@ -71,7 +72,8 @@ async def test_mcp_unreachable(runtime) -> None:
         )
     assert result.ok is False
     assert result.reason_code == "MCP_UNREACHABLE"
-    assert "ConnectError" in result.message
+    assert "ConnectError" not in result.message
+    assert MCP_UNREACHABLE in result.message
 
 
 async def test_specialist_without_tunnel_token_omits_header(runtime) -> None:

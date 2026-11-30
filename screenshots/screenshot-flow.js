@@ -24,6 +24,15 @@ async page => {
     FrozenDate.now = () => frozen;
     window.Date = FrozenDate;
 
+    // The console polls status and audit every 4s. Those periodic re-renders
+    // race the capture and shift content between runs; explicit refreshes after
+    // an interaction still fetch normally. Keep the 1s countdown interval alive.
+    const nativeSetInterval = window.setInterval;
+    window.setInterval = function (callback, delay, ...args) {
+      if (typeof delay === 'number' && delay >= 4000) return 0;
+      return nativeSetInterval.call(this, callback, delay, ...args);
+    };
+
     // Tab switches use startViewTransition; its pseudo-element dims the whole
     // frame while running. Track it so the capture can wait for completion.
     const nativeTransition = document.startViewTransition;
@@ -56,12 +65,17 @@ async page => {
         document.head.appendChild(style);
       }
       style.textContent =
-        '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}';
+        '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}' +
+        // content-visibility:auto remembers the size of off-screen log rows;
+        // that remembered size can differ by ~2px across runs and shift the
+        // rows below. Force real layout for the capture only.
+        '.log-row{content-visibility:visible!important;contain-intrinsic-size:auto!important}';
     });
     // Let React commits / view transitions settle first; normalising before
     // this wait would be undone by the next audit/status render.
     await page.waitForFunction(() => !window.__shotTransitions, null, { timeout: 5000 })
       .catch(() => {});
+    await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
     await page.evaluate(() => {
       // The countdown ratio depends on how many ms the token had left when the
@@ -82,23 +96,30 @@ async page => {
           .replace(/\b\d{2}:\d{2}:\d{2}\b/g, '00:00:00')
           .replace(/\b\d{2}:\d{2}\b/g, '00:00')
           .replace(/seq #\d+/g, 'seq #0')
-          .replace(/\b\d+ entries\b/g, '0 entries');
+          .replace(/\b\d+ entries\b/g, '0 entries')
+          .replace(/\b\d+ messages\b/g, '0 messages');
         if (normalised !== text) patches.push([node, normalised]);
       }
       for (const [node, value] of patches) node.nodeValue = value;
     });
   };
 
-  // Two identical consecutive frames mean late renders/overlays have settled.
+  // Three identical consecutive frames mean late renders/overlays have
+  // settled; recheck the written frame because the old two-frame version could
+  // capture a repaint that happened between the comparison and the write.
   const stableSnap = async (path) => {
-    let previous = null;
     for (let attempt = 0; attempt < 10; attempt += 1) {
-      const frame = await page.screenshot({ animations: 'disabled' });
-      if (previous && previous.equals(frame)) break;
-      previous = frame;
-      await page.waitForTimeout(120);
+      const frames = [];
+      for (let i = 0; i < 3; i += 1) {
+        frames.push(await page.screenshot({ animations: 'disabled' }));
+        await page.waitForTimeout(150);
+      }
+      if (!frames[0].equals(frames[1]) || !frames[1].equals(frames[2])) continue;
+      await page.screenshot({ path, animations: 'disabled' });
+      const written = await page.screenshot({ animations: 'disabled' });
+      if (written.equals(frames[2])) return;
     }
-    await page.screenshot({ path, animations: 'disabled' });
+    fail('unstable frame ' + path);
   };
 
   const snap = async (en, zh) => {

@@ -75,6 +75,7 @@
 | 二进制定位 | `LOOP_TAILCAT_BIN`（默认 `./bin/tailcat`），`LOOP_TAILCAT_REF=v0.8.0`，由 `scripts/fetch-tailcat.sh` 双重 sha256 校验 |
 | 版本门禁 | `LOOP_TAILCAT_VERSION_PREFIX=v0.8.0` 必须命中实际版本，否则 `TAILCAT_VERSION_MISMATCH` |
 | 白名单 | `LOOP_ALLOWED_PEERS_FILE` 一行一个 `nodekey:<64 hex>`；`tailcat serve --allow=<逗号分隔>` 在握手阶段拒绝非白名单 nodekey；运行期移除对端即重建 serve 并由 `mcp.guard` 拒绝 |
+| PID 文件 | `LOOP_TAILCAT_PID_FILE`（默认 `./artifacts/tailcat.pid`，0600）记录本栈 tailcat 子进程的 `pid:<starttime>`；`make down` 读取同一变量或 `.env` 中的同名键，按令牌 / 可执行文件或父子范围 / 命令行三重校验后才回收，PID 复用不误杀外部进程 |
 | PSK | 只保存环境变量名（`LOOP_PSK_ENV`），值不入配置对象、不入日志；真实 PSK 由 tailcat 编码进 `tc...` 地址，该变量仅在显式提供值时兼容注入，缺失不再阻止启动 |
 | 隧道令牌 | 单机 PoC 由 MCP 侧额外校验 `X-Loop-Tunnel-Token`，证明请求来自隧道网关（不参与双门判定） |
 | 降级 | 缺失二进制且 `LOOP_ALLOW_INSECURE_TUNNEL=1` 时使用进程内回环代理，`e2e_encrypted=false` |
@@ -335,7 +336,10 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
 把 `.png` 写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；
 `LOOP_SHOT_LANGS` 可收窄输出目录。缺浏览器同样 SKIP，
 `LOOP_E2E_STRICT=1` 转硬失败。截图脚本与 en/zh PNG 快照均位于 `screenshots/` 并入库，
-README 直接引用；`make clean` 不删除这些快照。
+README 直接引用；`make clean` 不删除这些快照。截图冻结时钟、跳过 4s 周期轮询、强制日志行
+参与布局、等待字体并校验连续三帧一致；栈重启后重跑，跨运行差异仅允许抗锯齿级噪声
+（≤ 10 px / 图、单通道 ≤ 3），同轮 en/zh 两张逐字节一致。`make up` 在后端健康之外
+也等待控制台首页就绪，避免 E2E / 截图抢跑。
 `lint` / `backend` / `coverage` / `postgres` / `catalog-integrity` / `web` / `ops-screen` / `e2e` / `impeccable` / `policy` 十个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
 ## 9. 已知限制
@@ -425,5 +429,5 @@ graph 查询、rag 检索骨架、notify 分发。
 - 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
   `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
 - 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
-- 验收：新增 9 个测试文件、98 个用例；`make test` 546 passed、4661 语句 / 1146 分支零缺失；
+- 验收：新增 9 个测试文件、98 个用例；`make test` 546 passed、4669 语句 / 1146 分支零缺失；
   默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

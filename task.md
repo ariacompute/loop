@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 546 passed（4661 语句 / 1146 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 546 passed（4669 语句 / 1146 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
@@ -511,4 +511,20 @@
 - [x] P3-E：新增 `LOOP_TAILCAT_PID_FILE`，`make down` 按本栈 PID + 父子范围回收，
       并在发信号前校验命令行；不再 `pkill -x tailcat`，无关同名进程实测存活
 - [x] 基线更新为 546 passed / 4661 语句 / 1146 分支，覆盖率仍 100%；
+      E2E 34/35/36/37 项断言口径不变
+
+## M29 — v5 评估新发现收敛（P2-1、P3-1~4）
+
+- [x] P2-1：`screenshot-flow.js` 跳过 4s 状态 / 审计轮询、强制 `.log-row` 参与布局、等待字体，
+      落盘前连续三帧一致且落盘后复核；归一化消息计数；按真实 tailcat 姿态重生成 en/zh
+      共 16 张快照，跨重启仅余抗锯齿噪声（≤ 10 px / 图、单通道 ≤ 3），同轮 en/zh 逐字节一致；
+      `specialist.py` 的资源不可达消息不再泄漏异常类名（`ReadError` / `ReadTimeout`）
+- [x] P3-1 / P3-2：PID 文件写 `pid:<starttime>`；`make down` 解析环境变量 / `.env` / 默认值，
+      按令牌、可执行文件或本栈父子范围、命令行三重校验后才回收，过期文件与 PID 复用不再
+      误杀外部进程
+- [x] P3-3：`requirements.md` §2.2 收录 `LOOP_TAILCAT_PID_FILE`，`.env.example` 与
+      `docs/runbook.md` 同步解析优先级和 fail-safe 语义
+- [x] P3-4：`run-demo.sh` 后端健康后轮询控制台首页（40 × 0.5s），超时 fail，
+      E2E / 截图不再与 Vite 抢跑
+- [x] 基线仍为 546 passed / 4669 语句 / 1146 分支，覆盖率 100%；
       E2E 34/35/36/37 项断言口径不变

@@ -580,6 +580,14 @@ def test_pid_file_records_and_clears_only_this_stack(monkeypatch, tmp_path) -> N
         return ProcWithPid(next(pids))
 
     monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", popen)
+    proc = tmp_path / "proc"
+    (proc / "111").mkdir(parents=True)
+    fields = [str(index) for index in range(1, 53)]
+    fields[20] = "4242"  # /proc/<pid>/stat field 22: starttime
+    (proc / "111" / "stat").write_text(
+        f"111 (tailcat) S {' '.join(fields[2:])}", encoding="ascii"
+    )
+    monkeypatch.setattr("loop.tailcat.tunnel._PROC_ROOT", str(proc))
     pid_file = tmp_path / "tailcat.pid"
     spec = TunnelSpec(
         address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
@@ -589,7 +597,8 @@ def test_pid_file_records_and_clears_only_this_stack(monkeypatch, tmp_path) -> N
         pid_file=str(pid_file),
     )
     tunnel.start()
-    assert pid_file.read_text().splitlines() == ["111", "222"]
+    # One PID with a kernel start token, one legacy pid-only line (no /proc entry).
+    assert pid_file.read_text().splitlines() == ["111:4242", "222"]
     assert oct(pid_file.stat().st_mode & 0o777) == "0o600"
     tunnel.close()
     assert not pid_file.exists()

@@ -93,6 +93,23 @@ for _ in $(seq 1 40); do
 done
 curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1 || fail "Backend did not become ready; see artifacts/api.log"
 
+# E2E and screenshots both probe the console before driving a browser. Wait for
+# Vite here so a slow frontend cannot turn into a SKIP (or a strict-mode failure).
+say "Waiting for console on $WEB_PORT…"
+console_ready() {
+  local body
+  body="$(curl -fsS "http://127.0.0.1:$WEB_PORT/" 2>/dev/null || true)"
+  case "$body" in
+    *"Loop Security Agent Console"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+for _ in $(seq 1 40); do
+  if console_ready; then break; fi
+  sleep 0.5
+done
+console_ready || fail "Frontend did not become ready; see artifacts/web.log"
+
 say "Console:  http://127.0.0.1:$WEB_PORT"
 say "API:     http://127.0.0.1:$API_PORT"
 say "Auth mode: ${AUTH_MODE}"

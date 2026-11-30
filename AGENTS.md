@@ -45,7 +45,7 @@ loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」�
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
 - 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`set_config('app.subject', %s, true)` + `ALTER TABLE ... FORCE ROW LEVEL SECURITY` + `(subject,id)` 复合主键，旧库自动收敛主键）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。PG DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色，否则 RLS 被静默绕过（CI 的 RLS 断言据此用独立应用角色）。
 - 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
-- 验收：546 用例全绿，语句与分支覆盖率均为 100%（4661 语句 / 1146 分支，0 缺失）。
+- 验收：546 用例全绿，语句与分支覆盖率均为 100%（4669 语句 / 1146 分支，0 缺失）。
 
 ## 分层与目录
 

@@ -1,5 +1,21 @@
 # Loop Release Notes
 
+## What's new — v5 assessment follow-up (M29)
+
+- **Deterministic screenshots (P2)**: the capture harness skips 4s status/audit polling, forces
+  log rows into layout, waits for fonts, and writes a frame only after three byte-identical
+  captures plus a post-write recheck. All 16 en/zh snapshots regenerated in real-tailcat mode;
+  Across restarted stacks only anti-alias noise remains (≤ 10 px/image, ≤ 3 per channel);
+  en/zh pairs from one run are byte-identical.
+- **Scoped PID cleanup (P3)**: the pid file records `pid:starttime`; `make down` resolves the same
+  `LOOP_TAILCAT_PID_FILE` from env / `.env` / default and verifies token, binary identity or
+  captured descendants, and command line before signalling. Stale files and recycled PIDs no
+  longer kill foreign processes.
+- **Contract and startup (P3)**: `requirements.md` §2.2 documents the pid-file variable; `make up`
+  now waits for the console homepage as well as `/healthz`, removing the E2E/screenshot race.
+- **Acceptance** — **546 tests at 100% statement and branch coverage** (4669 statements /
+  1146 branches); demo 6/6, browser E2E 34/34 baseline and 35/35 with the integrations pack.
+
 ## What's new — v4 assessment follow-up (M28)
 
 - **Failure-path contract (P2)**: tailcat OS errors (`FileNotFoundError`, `PermissionError`)
