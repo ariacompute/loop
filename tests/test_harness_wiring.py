@@ -81,6 +81,7 @@ def test_settings_frozen_with_defaults() -> None:
         allowed_peers_file="./keys/peers.txt",
         host="127.0.0.1",
         tc_port=9200,
+        tailcat_pid_file="./artifacts/tailcat.pid",
         api_port=8000,
         web_port=5173,
         mcp_port=9100,

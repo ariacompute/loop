@@ -56,7 +56,9 @@ export const revokeToken = () =>
   request<{ revoked: boolean; jti: string | null }>("/api/revoke", { method: "POST" });
 
 export const removePeer = () =>
-  request<{ removed: string; remaining: number }>("/api/peers/remove", { method: "POST" });
+  request<{ removed: string; remaining: number; rebuilt: boolean }>("/api/peers/remove", {
+    method: "POST",
+  });
 
 export const logout = () => request<{ ok: boolean }>("/api/logout", { method: "POST" });
 

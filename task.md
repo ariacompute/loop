@@ -1,13 +1,13 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 540 passed（4621 语句 / 1132 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 546 passed（4661 语句 / 1146 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
 > 跨主体隔离断言不得用管理员身份自证。闸口决定存储为进程内单例，多 worker 必须引入共享后端。
 > 用例数历史口径：装 pglast 前为「裸跑 510 passed + 1 skipped」，装 pglast 后为 511 passed；
-> pglast 现已成为 dev 依赖，当前基线 540 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
+> pglast 现已成为 dev 依赖，当前基线 546 passed。下方 M0–M23 段落中的数字为当时里程碑记录，不回改。
 > 协议 / 安全 / 运行细节不在此复述，分别见 `docs/protocol.md`、
 > `docs/security.md`、`docs/runbook.md`。
 
@@ -493,4 +493,22 @@
 - [x] F6(P3)：`/api/peers/remove` 捕获 `LoopError` → `HTTPException` 结构化错误码，
       并在 `except` 分支补写 `decision=deny` 的 `allowlist_update` 审计
 - [x] 基线更新为 540 passed / 4621 语句 / 1132 分支，覆盖率仍 100%；
+      E2E 34/35/36/37 项断言口径不变
+
+## M28 — v4 评估新发现收敛（P2-A/B、P3-A~E）
+
+- [x] P2-A：`tunnel.start()` 把 OS 错误归一化为 `TAILCAT_MISSING`；`app.py` 的
+      `/api/peers/remove` 同时捕获 `LoopError` 与 `OSError`，返回结构化 503 并写
+      `allowlist_update/deny` 审计；真实缺二进制探针通过
+- [x] P2-B：`_rebuild_pending` 让失败后的下一次策略变更重试重建并自愈；成功响应
+      带 `rebuilt`；重建仍失败时保持 503，不再静默回 200
+- [x] P3-A：`rebuild_error` 只记录仓库错误码，不再泄漏 Python 异常类名
+- [x] P3-B：CI 头部注释改为 eleven jobs 并补列 `e2e-keycloak`
+- [x] P3-C：`fixture.html` 仅 dev server 提供，生产构建与镜像不再包含；CI 断言
+      `dist/fixture.html` 不存在
+- [x] P3-D：截图冻结时钟、reduced-motion、浮层清理、动态文本归一化与稳定帧等待；
+      重生成 16 张 en/zh 快照；两次独立运行只剩抗锯齿级像素噪声，06 不再被模态覆盖
+- [x] P3-E：新增 `LOOP_TAILCAT_PID_FILE`，`make down` 按本栈 PID + 父子范围回收，
+      并在发信号前校验命令行；不再 `pkill -x tailcat`，无关同名进程实测存活
+- [x] 基线更新为 546 passed / 4661 语句 / 1146 分支，覆盖率仍 100%；
       E2E 34/35/36/37 项断言口径不变

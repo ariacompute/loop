@@ -1,7 +1,7 @@
 name: CI
 
 # The same gate set runs on every push to main, on every pull request and on manual
-# dispatch. The ten jobs are independent and run in parallel:
+# dispatch. The eleven jobs are independent and run in parallel:
 #
 #   lint         ruff check (default rule sets E4/E7/E9/F) — static defects surface before runtime.
 #   backend      uv sync --frozen --extra dev + make test (statement + branch coverage gate)
@@ -15,6 +15,8 @@ name: CI
 #   e2e          Playwright browser flow (== `make e2e`) against a dev-auth, insecure-tunnel
 #                stack; LOOP_E2E_STRICT=1 turns a missing browser into a hard failure instead of
 #                a silent SKIP.
+#   e2e-keycloak Playwright login + consent against a real Keycloak realm, then the same
+#                dual-gate browser assertions as `e2e` (36/37 baseline).
 #   impeccable   Impeccable source scan (== `make impeccable`); fails on any finding,
 #                including advisories. The render pass runs in the e2e job, reusing its
 #                dev server and Chromium.
@@ -28,7 +30,7 @@ name: CI
 # - No standalone impeccable render job: the e2e job already has a dev server and Chromium,
 #   so it scans both the console and the four-element-card fixture (default plugin-pack
 #   matrix) instead of duplicating the browser stack.
-# - No secrets touched: all ten jobs are read-only on the repo; tests bring their own dev
+# - No secrets touched: all eleven jobs are read-only on the repo; tests bring their own dev
 #   auth and insecure-tunnel fixtures.
 
 on:
@@ -363,6 +365,12 @@ jobs:
       - name: Build
         working-directory: web
         run: npm run build
+
+      # The render fixture is served by the dev server only; it must never be
+      # published with the console bundle or exposed by the backend static mount.
+      - name: Fixture is not part of the production bundle
+        working-directory: web
+        run: test ! -f dist/fixture.html
 
       - name: Upload the console bundle
         if: always()

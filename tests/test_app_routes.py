@@ -299,6 +299,8 @@ def test_peers_remove(runtime, monkeypatch) -> None:
     monkeypatch.setattr("loop.app.asyncio.to_thread", tracked_to_thread)
     rem = client.post("/api/peers/remove").json()
     assert rem["removed"].startswith("peer:sha256:")
+    # The TestClient app never starts a tunnel, so the network layer is not ready.
+    assert rem["rebuilt"] is False
     # The blocking rebuild runs off the request's event-loop thread.
     assert to_thread_calls == [runtime.remove_peer]
     runtime.set_peers([runtime.settings.agent_peer_key])
@@ -312,6 +314,23 @@ def test_peers_remove(runtime, monkeypatch) -> None:
     assert failed.status_code == 503
     assert failed.json()["detail"]["code"] == TAILCAT_MISSING
     assert failed.json()["detail"]["message"] == "tunnel rebuild failed"
+    events = runtime.audit.recent(1)
+    assert events[-1].seq > seq
+    assert events[-1].action == "allowlist_update"
+    assert events[-1].decision == "deny"
+    assert events[-1].reason_code == TAILCAT_MISSING
+
+    # The real failure mode is an OS error from Popen, not a LoopError. It must
+    # use the same structured contract and leave the same deny audit trail.
+    def fail_os_rebuild(peer):
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(runtime, "remove_peer", fail_os_rebuild)
+    seq = runtime.audit.last_seq
+    failed_os = client.post("/api/peers/remove")
+    assert failed_os.status_code == 503
+    assert failed_os.json()["detail"]["code"] == TAILCAT_MISSING
+    assert "OS error" in failed_os.json()["detail"]["message"]
     events = runtime.audit.recent(1)
     assert events[-1].seq > seq
     assert events[-1].action == "allowlist_update"

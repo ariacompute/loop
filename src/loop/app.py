@@ -33,6 +33,7 @@ from .errors import (
     NONCE_MISMATCH,
     SESSION_MISSING,
     STATE_MISMATCH,
+    TAILCAT_MISSING,
     LoopError,
 )
 from .harness.api import create_router as create_harness_router
@@ -415,20 +416,34 @@ def create_api_app(runtime: Runtime) -> FastAPI:
         # tailcat rebuild may block for the serve timeout; keep the API event loop free.
         try:
             remaining = await asyncio.to_thread(runtime.remove_peer, settings.agent_peer_key)
-        except LoopError as exc:
+        except (LoopError, OSError) as exc:
             # A failed policy change is still a security-relevant attempt: leave a
             # deny audit and return the repository's structured error contract.
+            # Raw OS errors come from tailcat rebuilds when the binary disappears
+            # or becomes unexecutable; they are not allowed to leak as bare 500s.
+            failure = (
+                exc
+                if isinstance(exc, LoopError)
+                else LoopError(TAILCAT_MISSING, "tailcat policy rebuild failed (OS error)", 503)
+            )
             runtime.audit.record(
                 layer="network", action="allowlist_update", decision="deny",
-                subject=redact(settings.agent_peer_key, "peer"), reason_code=exc.code,
+                subject=redact(settings.agent_peer_key, "peer"), reason_code=failure.code,
             )
-            raise HTTPException(status_code=exc.http_status, detail=exc.to_payload()) from exc
+            raise HTTPException(
+                status_code=failure.http_status, detail=failure.to_payload()
+            ) from exc
+        rebuilt = runtime.tunnel.health()
         runtime.audit.record(
             layer="network", action="allowlist_update", decision="deny",
             subject=redact(settings.agent_peer_key, "peer"), reason_code="PEER_NOT_ALLOWED",
-            detail={"remaining": len(remaining)},
+            detail={"remaining": len(remaining), "rebuilt": rebuilt},
         )
-        return {"removed": redact(settings.agent_peer_key, "peer"), "remaining": len(remaining)}
+        return {
+            "removed": redact(settings.agent_peer_key, "peer"),
+            "remaining": len(remaining),
+            "rebuilt": rebuilt,
+        }
 
     @app.post("/api/logout")
     async def logout(request: Request) -> dict[str, Any]:

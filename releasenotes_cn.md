@@ -1,5 +1,22 @@
 # Loop 发布说明
 
+## 本次更新：v4 评估新发现收尾（M28）
+
+- **失败路径契约（P2）**：tailcat 的 OS 错误（`FileNotFoundError` / `PermissionError`）统一归一化
+  为 `TAILCAT_MISSING`；`POST /api/peers/remove` 同时捕获 `LoopError` 与 `OSError`，返回结构化
+  503 并写 `allowlist_update/deny` 审计，二进制丢失不再是裸 500 且无审计。
+- **隧道自愈（P2）**：重建失败后标记待恢复，下一次策略变更会重试，而不是隧道已 closed 仍回 200；
+  成功响应新增 `rebuilt`，仍未恢复则继续 503。
+- **错误码（P3）**：`/api/status.network.rebuild_error` 只记录仓库错误码，不再泄漏 Python 异常类名。
+- **夹具仅 dev（P3）**：`/fixture.html` 只由 dev server 提供，不再进入 `web/dist` 与镜像；
+  CI 断言生产产物中没有该夹具。
+- **截图可复现（P3）**：冻结时钟、走 reduced-motion 同步回退、清理瞬态浮层、归一化指纹 / 时间 /
+  task id，并只落盘稳定帧；重生成 en/zh 共 16 张快照，06 不再被模态遮罩随机覆盖。
+- **进程回收收窄（P3）**：新增 `LOOP_TAILCAT_PID_FILE`，`make down` 只回收本栈记录的 PID（发信号前
+  校验命令行）或自身子孙进程，不再 `pkill -x tailcat` 误伤主机上的同名进程。
+- **验收**：**546 用例、语句与分支覆盖率 100%**（4661 语句 / 1146 分支）；demo 6/6，
+  浏览器 E2E 34/34 基线、35/35 插件包；源码与双页面渲染扫描、ruff 与构建全绿。
+
 ## 本次更新：v3 评估报告 §7 收尾（M27）
 
 - **真实 tailcat 生命周期（P2）**：`make down` 按进程名回收孤儿 `serve`/`forward`，

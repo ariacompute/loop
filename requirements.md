@@ -316,7 +316,7 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 门禁 | 命令 | 期望 |
 | --- | --- | --- |
 | 静态检查 | `uvx --from ruff==0.13.0 ruff check src tests scripts` | 无告警 |
-| 单元 + 集成 | `make test` | **540 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
+| 单元 + 集成 | `make test` | **546 passed，语句与分支覆盖率 100%**；含 AG-UI 事件/路由、A2UI 1.0 官方表达式、MCP Apps catalog、宿主边界、双门断言与生产后端（工厂 / PG fake / agentmem MockTransport）断言；其余四层（授权/网络/编排/资源）断言不变 |
 | 指南接入 | `make web-guidance` | 依赖就绪、skill 落到 `.mwg/skills/`；Node < 22 时降级不失败 |
 | 指南回扫 | `npm --prefix web run mwg:scan` | **0 findings** |
 | 渲染检查 | `make impeccable`（源码）/ `make impeccable URL=<dev>`（渲染） | 源码 `[]`、渲染 0 findings |
@@ -385,7 +385,7 @@ graph 查询、rag 检索骨架、notify 分发。
   `/api/cards.merged`；全部不回传 token/peer/PSK 明文。
 - 样例插件包 `plugins/` + `src/loop/verticals/`，`install(runtime)` 装配后可按领域语义定制闭环；
   独立彩色 3D 大屏 `ops-screen/` 构建通过。
-- 全量测试 540 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
+- 全量测试 546 用例语句与分支覆盖率 100%；`web/` e2e 选择器契约保持不变。
 
 ## 11. 自我优化子系统（harness）
 
@@ -425,5 +425,5 @@ graph 查询、rag 检索骨架、notify 分发。
 - 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
   `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
 - 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
-- 验收：新增 9 个测试文件、98 个用例；`make test` 540 passed、4621 语句 / 1132 分支零缺失；
+- 验收：新增 9 个测试文件、98 个用例；`make test` 546 passed、4661 语句 / 1146 分支零缺失；
   默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

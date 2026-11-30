@@ -5,16 +5,116 @@ async page => {
   const base = '__E2E_BASE__';
   const dirs = __SHOT_DIRS__;
   const shots = [];
+  // Screenshots exercise the synchronous fallback path: no view-transition
+  // pseudo-element can dim a captured frame mid-switch.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  // Pin the clock once at page load: the auth countdown and event timestamps
+  // would otherwise differ on every run even with identical UI state. Explicit
+  // `new Date(ts)` parsing is preserved, only now()/zero-arg Date are frozen.
+  await page.addInitScript(() => {
+    const RealDate = Date;
+    const frozen = RealDate.now();
+    class FrozenDate extends RealDate {
+      constructor(...args) {
+        if (args.length === 0) super(frozen);
+        else super(...args);
+      }
+    }
+    FrozenDate.now = () => frozen;
+    window.Date = FrozenDate;
+
+    // Tab switches use startViewTransition; its pseudo-element dims the whole
+    // frame while running. Track it so the capture can wait for completion.
+    const nativeTransition = document.startViewTransition;
+    if (typeof nativeTransition === 'function') {
+      document.startViewTransition = function (update) {
+        const transition = nativeTransition.call(this, update);
+        window.__shotTransitions = (window.__shotTransitions || 0) + 1;
+        const done = () => { window.__shotTransitions -= 1; };
+        transition.finished.then(done, done);
+        return transition;
+      };
+    }
+  });
+
+  const settle = async () => {
+    await page.evaluate(() => {
+      // State assertions already ran; toasts and modal dialogs must not win the
+      // race against the screenshot (they used to hide up to 75% of a frame).
+      for (const dialog of Array.from(document.querySelectorAll('dialog[open]'))) {
+        dialog.close();
+      }
+      for (const el of Array.from(document.querySelectorAll('[role="status"].toast-surface'))) {
+        if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) el.hidePopover();
+        el.style.setProperty('display', 'none', 'important');
+      }
+      let style = document.getElementById('__shot_style');
+      if (!style) {
+        style = document.createElement('style');
+        style.id = '__shot_style';
+        document.head.appendChild(style);
+      }
+      style.textContent =
+        '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}';
+    });
+    // Let React commits / view transitions settle first; normalising before
+    // this wait would be undone by the next audit/status render.
+    await page.waitForFunction(() => !window.__shotTransitions, null, { timeout: 5000 })
+      .catch(() => {});
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      // The countdown ratio depends on how many ms the token had left when the
+      // page loaded; pin the compositor bar so its width cannot vary.
+      for (const bar of Array.from(document.querySelectorAll('[role="progressbar"] > div'))) {
+        bar.style.setProperty('transform', 'scaleX(1)', 'important');
+      }
+      // Fingerprints, task ids, jti and wall-clock times are random per run;
+      // normalise them immediately before the capture.
+      const patches = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = node.nodeValue || '';
+        const normalised = text
+          .replace(/sha256:[0-9a-f]{8}/gi, 'sha256:00000000')
+          .replace(/\b[0-9a-f]{8}\b/g, '00000000')
+          .replace(/\b\d{2}:\d{2}:\d{2}\b/g, '00:00:00')
+          .replace(/\b\d{2}:\d{2}\b/g, '00:00')
+          .replace(/seq #\d+/g, 'seq #0')
+          .replace(/\b\d+ entries\b/g, '0 entries');
+        if (normalised !== text) patches.push([node, normalised]);
+      }
+      for (const [node, value] of patches) node.nodeValue = value;
+    });
+  };
+
+  // Two identical consecutive frames mean late renders/overlays have settled.
+  const stableSnap = async (path) => {
+    let previous = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const frame = await page.screenshot({ animations: 'disabled' });
+      if (previous && previous.equals(frame)) break;
+      previous = frame;
+      await page.waitForTimeout(120);
+    }
+    await page.screenshot({ path, animations: 'disabled' });
+  };
 
   const snap = async (en, zh) => {
-    // Let React commits / view transitions settle so captured frames are stable.
+    await settle();
     // Both locales are captured from the same page state in one pass; the
     // console UI is English-only, so zh files use localized filenames.
-    await page.waitForTimeout(150);
     for (const lang of Object.keys(dirs)) {
       const name = lang === 'zh' ? zh : en;
-      await page.screenshot({ path: dirs[lang] + '/' + name + '.png' });
+      await stableSnap(dirs[lang] + '/' + name + '.png');
     }
+    // Toasts are hidden only for the frame; later steps still assert on them.
+    await page.evaluate(() => {
+      for (const el of Array.from(document.querySelectorAll('[role="status"].toast-surface'))) {
+        el.style.removeProperty('display');
+      }
+    });
     shots.push(en);
   };
 

@@ -74,7 +74,7 @@ fail-closed；多 worker 部署必须先引入共享 gate store，不得靠多�
 ```bash
 # 单元 + 集成（含五类安全断言 + 生产后端 fake/MockTransport）
 make test
-# 期望：540 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
+# 期望：546 passed，语句与分支覆盖率 100%（--cov-branch --cov-fail-under=100）
 
 # API 级端到端（真实 AG-UI HTTP/SSE）
 make demo
@@ -189,6 +189,12 @@ LOOP_SHOT_LANGS=en make screenshots    # 可选：只输出英文目录（兼容
 流程末尾会移除白名单对端并撤销令牌，这些是后端进程内状态；**再次截图前需
 `make down && make up` 重置**（与 `make e2e` 相同）。脚本在检测到允许 peer 数为 0 时会
 直接报错并提示重置，避免产出半套截图。
+
+截图流程在页面加载时冻结时钟并以 reduced-motion 走同步视图切换回退；每次抓帧前
+关闭残留 dialog、隐藏 toast、归一化指纹 / task id / 时间 / seq 文本、钉住倒计时进度条，
+并等待连续两帧一致再落盘。因此 `06-audit-quadrants.png` 不再被模态遮罩随机覆盖。
+复核可复现性时，两次运行之间必须重启栈；像素差异仅允许抗锯齿级噪声（实测
+≤ 10 px / 图、单通道 ≤ 2），不应再出现浮层导致的大面积差异。
 
 ## 7. 生产存储后端（可选）
 

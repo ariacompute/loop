@@ -1,5 +1,28 @@
 # Loop Release Notes
 
+## What's new — v4 assessment follow-up (M28)
+
+- **Failure-path contract (P2)**: tailcat OS errors (`FileNotFoundError`, `PermissionError`)
+  are normalised to `TAILCAT_MISSING`. `POST /api/peers/remove` maps both `LoopError` and
+  `OSError` to the structured 503 payload with an `allowlist_update/deny` audit — a missing
+  binary no longer produces a bare 500 with no audit trail.
+- **Self-healing tunnel (P2)**: a failed rebuild marks the tunnel as pending recovery, so the
+  next policy change retries instead of returning 200 while the tunnel stays closed. A
+  successful response now carries `rebuilt`; a still-broken rebuild stays a 503.
+- **Error codes (P3)**: `/api/status.network.rebuild_error` only carries repository error codes;
+  Python exception class names are no longer exposed.
+- **Dev-only render fixture (P3)**: `/fixture.html` is served by the dev server only and is no
+  longer emitted into `web/dist` / the image; CI asserts the production bundle has no fixture.
+- **Reproducible screenshots (P3)**: clock frozen, reduced-motion fallback, transient overlays
+  closed, dynamic fingerprints/time/task ids normalised, and only stable frames captured.
+  All 16 en/zh snapshots regenerated; `06` is no longer randomly covered by a modal.
+- **Scoped process cleanup (P3)**: `LOOP_TAILCAT_PID_FILE` records this stack's tailcat children;
+  `make down` reaps only those PIDs (verified by command line) or its own descendants, never
+  every `tailcat` process on the host.
+- **Acceptance** — **546 tests at 100% statement and branch coverage** (4661 statements /
+  1146 branches); demo 6/6, browser E2E 34/34 baseline and 35/35 with the integrations pack,
+  source and two-surface render scans clean, ruff/build green.
+
 ## What's new — v3 assessment follow-up (M27)
 
 - **Real-tailcat lifecycle (P2)**: `make down` reaps orphaned `serve`/`forward` children by

@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from loop.errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
+from loop.errors import CONFIG_INVALID, INTERNAL_ERROR, TAILCAT_MISSING, LoopError
 from loop.tailcat import (
     TailcatTunnel,
     TunnelSpec,
@@ -508,3 +508,128 @@ def test_health_tailcat_serve_exited() -> None:
     tunnel._serve_process = FakeProc(returncode=1)
     tunnel._checker = lambda *a: True
     assert tunnel.health() is False
+
+
+def test_start_maps_os_error_to_structured_loop_error(monkeypatch) -> None:
+    def missing_binary(command, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", missing_binary)
+    spec = TunnelSpec(address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK")
+    tunnel = TailcatTunnel(
+        spec, binary_path="/missing/tailcat", psk_value="psk", checker=lambda *a: True
+    )
+    with pytest.raises(LoopError) as captured:
+        tunnel.start()
+    assert captured.value.code == TAILCAT_MISSING
+    assert captured.value.http_status == 503
+    assert "/missing/tailcat" in captured.value.message
+
+
+def test_set_allowed_peers_os_error_records_repo_code_and_self_heals(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    broken = [False]
+
+    def popen(command, **kwargs):
+        if broken[0]:
+            raise FileNotFoundError(2, "No such file or directory")
+        return _fake_popen_factory(commands)(command, **kwargs)
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", popen)
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
+    )
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True)
+    tunnel.start()
+    broken[0] = True
+    with pytest.raises(LoopError) as captured:
+        tunnel.set_allowed_peers([NODEKEY.replace("a", "b")])
+    assert captured.value.code == TAILCAT_MISSING
+    assert tunnel.mode == "closed"
+    assert tunnel.status()["rebuild_error"] == "TAILCAT_MISSING"
+    assert tunnel.spec.allowed_peers == (NODEKEY,)
+
+    # Restoring the binary is enough: the next policy change retries the rebuild.
+    broken[0] = False
+    replacement = NODEKEY.replace("a", "c")
+    tunnel.set_allowed_peers([replacement])
+    assert tunnel.mode == "tailcat"
+    assert tunnel.status()["ready"] is True
+    assert tunnel.status()["rebuild_error"] is None
+    assert tunnel.spec.allowed_peers == (replacement,)
+    assert f"--allow={replacement}" in commands[-2]
+    tunnel.close()
+
+
+def test_rebuild_error_code_normalises_os_error() -> None:
+    assert TailcatTunnel._rebuild_error_code(FileNotFoundError(2, "missing")) == TAILCAT_MISSING
+
+
+def test_pid_file_records_and_clears_only_this_stack(monkeypatch, tmp_path) -> None:
+    class ProcWithPid(FakeProc):
+        def __init__(self, pid: int) -> None:
+            super().__init__(returncode=None)
+            self.pid = pid
+
+    pids = iter([111, 222])
+
+    def popen(command, **kwargs):
+        if command[1] == "serve":
+            kwargs["stdout"].write(SERVE_LINE)
+            kwargs["stdout"].flush()
+        return ProcWithPid(next(pids))
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", popen)
+    pid_file = tmp_path / "tailcat.pid"
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
+    )
+    tunnel = TailcatTunnel(
+        spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True,
+        pid_file=str(pid_file),
+    )
+    tunnel.start()
+    assert pid_file.read_text().splitlines() == ["111", "222"]
+    assert oct(pid_file.stat().st_mode & 0o777) == "0o600"
+    tunnel.close()
+    assert not pid_file.exists()
+
+
+def test_pid_file_skips_popen_fakes_without_pid(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(
+        "loop.tailcat.tunnel.subprocess.Popen", _fake_popen_factory([])
+    )
+    pid_file = tmp_path / "tailcat.pid"
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
+    )
+    tunnel = TailcatTunnel(
+        spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True,
+        pid_file=str(pid_file),
+    )
+    tunnel.start()
+    assert not pid_file.exists()
+    tunnel.close()
+
+
+def test_set_allowed_peers_unexpected_error_uses_repository_code(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    calls = [0]
+
+    def popen(command, **kwargs):
+        calls[0] += 1
+        if calls[0] == 3:
+            raise ValueError("unexpected rebuild failure")
+        return _fake_popen_factory(commands)(command, **kwargs)
+
+    monkeypatch.setattr("loop.tailcat.tunnel.subprocess.Popen", popen)
+    spec = TunnelSpec(
+        address="", local_port=1234, allowed_peers=(NODEKEY,), psk_env="LOOP_TEST_PSK"
+    )
+    tunnel = TailcatTunnel(spec, binary_path="/bin/tailcat", psk_value="psk", checker=lambda *a: True)
+    tunnel.start()
+    with pytest.raises(ValueError):
+        tunnel.set_allowed_peers([NODEKEY.replace("a", "b")])
+    assert tunnel.status()["rebuild_error"] == INTERNAL_ERROR
+    assert tunnel.spec.allowed_peers == (NODEKEY,)
+    tunnel.close()

@@ -1,5 +1,15 @@
 # 🚀 Loop 发布说明
 
+## 🧭 本次更新：v4 评估新发现收尾（M28）
+
+- 🧾 **失败路径契约（P2）**：tailcat 的 OS 错误统一归一化为 `TAILCAT_MISSING`；`/api/peers/remove` 同时捕获 `LoopError` 与 `OSError`，返回结构化 503 + `allowlist_update/deny` 审计，不再裸 500 🧾
+- 🔄 **隧道自愈（P2）**：失败后下一次策略变更会重试重建；成功响应带 `rebuilt`，仍失败继续 503，不再静默回 200 🔄
+- 🏷️ **错误码（P3）**：`rebuild_error` 只记仓库错误码，不再泄漏 Python 异常类名 🏷️
+- 🧪 **夹具仅 dev（P3）**：`/fixture.html` 不进生产构建与镜像，CI 断言 `dist/fixture.html` 不存在 🧪
+- 🖼️ **截图可复现（P3）**：冻结时钟、reduced-motion、清浮层、归一化动态文本与稳定帧；16 张 en/zh 快照重生成，06 不再被模态盖住 🖼️
+- 🧹 **进程回收收窄（P3）**：`LOOP_TAILCAT_PID_FILE` + 命令行校验，只回收本栈 tailcat，不再 `pkill -x` 误伤同名进程 🧹
+- 🎯 **验收**：**546 用例、语句与分支覆盖率 100%**（4661 语句 / 1146 分支）；demo 6/6、E2E 34/34 + 35/35、源码与双页面渲染扫描、ruff 与构建全绿 🥳
+
 ## 🧭 本次更新：v3 评估报告 §7 收尾（M27）
 
 - 🧹 **真实 tailcat 生命周期（P2）**：`make down` 按进程名回收孤儿 `serve`/`forward` 🧹，SIGTERM 宽限期 9s 后 SIGKILL 兜底；隧道不就绪时 `e2e_encrypted=false`，不再谎称加密链路可用 🚫

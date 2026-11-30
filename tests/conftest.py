@@ -17,6 +17,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setenv("LOOP_ALLOW_INSECURE_TUNNEL", "1")
     monkeypatch.setenv("LOOP_AUDIT_PATH", str(tmp_path / "audit.jsonl"))
     monkeypatch.setenv("LOOP_ALLOWED_PEERS_FILE", str(tmp_path / "peers.txt"))
+    monkeypatch.setenv("LOOP_TAILCAT_PID_FILE", str(tmp_path / "tailcat.pid"))
     # Never accidentally bind tests to a locally downloaded real tailcat binary.
     monkeypatch.setenv("LOOP_TAILCAT_BIN", str(tmp_path / "no-tailcat-here"))
     monkeypatch.setenv("LOOP_TC_PORT", "19200")

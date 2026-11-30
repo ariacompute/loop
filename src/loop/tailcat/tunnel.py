@@ -28,7 +28,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
-from ..errors import CONFIG_INVALID, TAILCAT_MISSING, LoopError
+from ..errors import CONFIG_INVALID, INTERNAL_ERROR, TAILCAT_MISSING, LoopError
 from .address import parse
 
 log = logging.getLogger(__name__)
@@ -162,9 +162,11 @@ class TailcatTunnel:
         psk_value: str = "",
         serve_timeout: float = 30.0,
         checker: Callable[[str, int, float], bool] = port_open,
+        pid_file: str | None = None,
     ) -> None:
         self.spec = spec
         self._binary = binary_path
+        self._pid_file = pid_file
         self._allow_insecure = allow_insecure
         self._command_template = command_template
         self._psk_value = psk_value
@@ -179,6 +181,7 @@ class TailcatTunnel:
         self._mode = "pending"
         self._external_serve = False
         self._last_rebuild_error: str | None = None
+        self._rebuild_pending = False
 
     @property
     def mode(self) -> str:
@@ -190,7 +193,16 @@ class TailcatTunnel:
 
     def start(self) -> str:
         if self._binary:
-            self._start_tailcat()
+            try:
+                self._start_tailcat()
+            except OSError as exc:
+                # A configured path is not a usable binary: missing file, noexec
+                # mount and permission errors all surface here as raw OSError.
+                raise LoopError(
+                    TAILCAT_MISSING,
+                    f"tailcat binary is unusable at {self._binary} (errno={exc.errno})",
+                    503,
+                ) from exc
         elif self._allow_insecure:
             self._start_loopback()
         else:
@@ -201,6 +213,7 @@ class TailcatTunnel:
                 503,
             )
         self._wait_ready()
+        self._rebuild_pending = False
         return self.local_endpoint
 
     def _start_tailcat(self) -> None:
@@ -241,12 +254,33 @@ class TailcatTunnel:
             env=env,
         )
         self._mode = "tailcat"
+        self._write_pid_file()
         log.info(
             "Started tailcat tunnel: local %s -> peer (bin=%s, allow_enforced_by=%s)",
             self.local_endpoint,
             self._binary,
             "external-serve" if self._external_serve else "tailcat-serve",
         )
+
+    def _write_pid_file(self) -> None:
+        """Record only this stack's tailcat children; `make down` reads this file."""
+        if not self._pid_file:
+            return
+        pids: list[str] = []
+        for proc in (self._serve_process, self._process):
+            pid = getattr(proc, "pid", None)
+            if isinstance(pid, int):
+                pids.append(str(pid))
+        if not pids:
+            return
+        target = Path(self._pid_file)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(pids) + "\n", encoding="utf-8")
+        target.chmod(0o600)
+
+    def _clear_pid_file(self) -> None:
+        if self._pid_file:
+            Path(self._pid_file).unlink(missing_ok=True)
 
     def _read_serve_output(self) -> str:
         assert self._serve_file is not None
@@ -363,17 +397,29 @@ class TailcatTunnel:
             "rebuild_error": self._last_rebuild_error,
         }
 
+    @staticmethod
+    def _rebuild_error_code(exc: Exception) -> str:
+        """Expose only repository error codes, never Python exception class names."""
+        if isinstance(exc, LoopError):
+            return exc.code
+        if isinstance(exc, OSError):
+            return TAILCAT_MISSING
+        return INTERNAL_ERROR
+
     def set_allowed_peers(self, peers: list[str]) -> None:
         """Converge the peer policy; a running tailcat process must rebuild its argv."""
         previous_peers = self.spec.allowed_peers
         previous_address = self.spec.address
         candidate = replace(self.spec, allowed_peers=tuple(peers))
-        if self._mode == "tailcat":
+        # A failed rebuild leaves the tunnel closed. Remember that intent so the
+        # next policy change retries instead of silently accepting a dead tunnel.
+        needs_rebuild = self._mode == "tailcat" or self._rebuild_pending
+        if needs_rebuild:
             # Validate the new argv *before* stopping the running serve: a bad
             # nodekey must not take the network layer down.
             build_serve_command(self._binary or "", candidate, self._command_template)
         self.spec.allowed_peers = candidate.allowed_peers
-        if self._mode == "tailcat":
+        if needs_rebuild:
             if not self._external_serve:
                 # A self-managed serve must publish a fresh address for the new policy.
                 self.spec.address = ""
@@ -381,13 +427,18 @@ class TailcatTunnel:
                 self.close()
                 self.start()
             except Exception as exc:
-                self._last_rebuild_error = getattr(exc, "code", exc.__class__.__name__)
+                self._last_rebuild_error = self._rebuild_error_code(exc)
+                self._rebuild_pending = True
                 self.spec.allowed_peers = previous_peers
                 # A self-managed serve must be started afresh with the old policy;
                 # reusing the old address would skip `serve` and forward to a dead peer.
                 self.spec.address = previous_address if self._external_serve else ""
-                self.close()
-                self.start()
+                try:
+                    self.close()
+                    self.start()
+                except Exception:
+                    # The original failure is the actionable one; do not mask it.
+                    log.warning("tailcat rollback restart failed; keeping original rebuild error")
                 raise
             self._last_rebuild_error = None
 
@@ -415,6 +466,7 @@ class TailcatTunnel:
         if self._serve_file is not None:
             self._serve_file.close()
             self._serve_file = None
+        self._clear_pid_file()
         self._mode = "closed"
 
     def __enter__(self) -> "TailcatTunnel":

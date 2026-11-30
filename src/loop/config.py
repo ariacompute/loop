@@ -87,6 +87,7 @@ class Settings:
     psk_env: str
     allowed_peers_file: str
     tc_port: int
+    tailcat_pid_file: str
 
     # Listen address and ports
     # Loopback only by default: local demo is not exposed; inside a container LOOP_HOST=0.0.0.0 opens it explicitly.
@@ -197,6 +198,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         tailcat_version_prefix=env.get("LOOP_TAILCAT_VERSION_PREFIX", "v0.8.0"),
         psk_env=env.get("LOOP_PSK_ENV", "LOOP_TAILCAT_PSK"),
         allowed_peers_file=env.get("LOOP_ALLOWED_PEERS_FILE", "./keys/allowed_peers.txt"),
+        tailcat_pid_file=env.get("LOOP_TAILCAT_PID_FILE", "./artifacts/tailcat.pid"),
         host=env.get("LOOP_HOST", "127.0.0.1").strip(),
         tc_port=_get_int(env, "LOOP_TC_PORT", 9200),
         api_port=_get_int(env, "LOOP_API_PORT", 8000),

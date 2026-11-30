@@ -122,6 +122,7 @@ class Runtime:
             binary_path=_tailcat_binary(settings),
             allow_insecure=settings.allow_insecure_tunnel,
             psk_value=os.environ.get(settings.psk_env, ""),
+            pid_file=settings.tailcat_pid_file,
         )
 
         expert_card = specialist_card()

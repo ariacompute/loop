@@ -174,6 +174,7 @@ def test_settings_frozen() -> None:
         psk_env="e",
         allowed_peers_file="f",
         tc_port=9200,
+        tailcat_pid_file="artifacts/tailcat.pid",
         host="127.0.0.1",
         api_port=8000,
         web_port=5173,

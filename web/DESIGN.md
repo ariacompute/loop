@@ -55,6 +55,7 @@ stream and an A2UI render canvas into one viewport. That intent dictates:
 - **Four-element card contrast (M27):** `FourElementCard` 的 `[step.source]` 标签由
   `slate-500` 改为 `slate-400`（实测 6.69:1）。控制台只在 AI 结论出现后才渲染该卡片，
   因此新增 `/fixture.html` 固定渲染目标，CI 的渲染扫描同时覆盖控制台与 fixture；
+  该夹具仅由 dev server 提供，不进入生产构建（CI 断言 `dist/fixture.html` 不存在）；
   `LOOP_IMPECCABLE_STRICT=1` 让找不到 Chromium 的扫描失败而不是静默跳过。
 - **Contrast fix (2026-11-29):** the completeness assessment found three canvas
   text nodes still using `text-slate-500` (#64748b) on `ink-700` (#16223B), i.e.

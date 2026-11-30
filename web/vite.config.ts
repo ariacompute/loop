@@ -6,13 +6,9 @@ const apiTarget = `http://127.0.0.1:${apiPort}`;
 
 export default defineConfig({
   plugins: [react()],
-  // Both entries are served by the dev server; keeping the fixture in the build
-  // also lets `vite preview` reproduce the Impeccable render scan.
-  build: {
-    rollupOptions: {
-      input: { main: "index.html", fixture: "fixture.html" },
-    },
-  },
+  // `fixture.html` is a dev-only render target: Vite serves it from the repo
+  // root in dev mode, but the production build emits only the console entry so
+  // no test fixture lands in web/dist (and therefore in the image).
   server: {
     host: "0.0.0.0",
     allowedHosts: true,
