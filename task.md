@@ -543,5 +543,8 @@
 - [x] F6：三语发布说明不再声称未实测的 16 张快照重生成；本轮声明以实际重生成与实测为准
 - [x] F7：`LOOP_WEB_READY_ATTEMPTS` 可调控制台就绪预算，默认 40 × 0.5s
 - [x] F8：`tests/test_tailcat_tunnel.py` 合成 stat 改为真实字段布局并断言 field 22 语义
+- [x] `run-demo.sh` 的 Keycloak realm 等待改为 `LOOP_KC_READY_ATTEMPTS`（默认 120 × 2s，
+      与 `LOOP_WEB_READY_ATTEMPTS` 同样做正整数校验），超时回落 `dev` 时打印当前预算与
+      WSL2 冷启动提示；`.env.example` / `docs/runbook.md` / `requirements.md` 同步
 - [x] 基线保持 546 passed / 4672 语句 / 1146 分支，覆盖率 100%；ruff / build /
       `mwg:scan` / 源码 Impeccable 全绿

@@ -44,7 +44,8 @@ backend / 前端进程树注入一次性 `LOOP_STACK_ID` 并写入 `artifacts/st
 共享机器上的同名外部进程不会被误杀；过期文件或 PID 复用同样被跳过（可能留下过期文件，
 属于有意的 fail-safe）。`make up` 同时等待后端 `/healthz` 与控制台首页返回 200 才退出，
 E2E 与截图不必再抢跑；`LOOP_WEB_READY_ATTEMPTS`（默认 40，每次 0.5s）可调前端等待预算，
-不影响后端 `/healthz` 超时。
+不影响后端 `/healthz` 超时；Keycloak 模式的 realm 就绪预算同理由
+`LOOP_KC_READY_ATTEMPTS`（默认 120，每次 2s）调整，超时仍回落 `dev` 并打印调参提示。
 
 低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
 在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
@@ -157,6 +158,10 @@ LOOP_E2E_AUTH_MODE=keycloak make e2e
 浏览器流在 `dev` 模式仍是 34/35 项；`keycloak` 模式追加真实登录/同意页与后端
 auth mode 校验为 **36 项**（插件包 **37 项**）。`scripts/e2e.sh` 会先用
 `/api/status.auth.mode` 校验浏览器流与后端模式一致，不一致按 `LOOP_E2E_STRICT` SKIP/硬失败。
+Keycloak 模式下 `make up` 最多轮询 realm 240s（120 × 2s，`LOOP_KC_READY_ATTEMPTS` 可调）。
+WSL2 冷启动（Quarkus 增强 + H2 schema 初始化 + realm 导入）实测 85–180s，默认预算已覆盖；
+更慢的机器可继续抬高，或先 `docker compose up -d keycloak` 等到
+`http://127.0.0.1:8081/realms/loop` 返回 200 再 `make up`。
 CI 的 `e2e-keycloak` job 独立跑这条路径（默认 `e2e` 矩阵仍只跑 dev）。
 `deploy/keycloak/realm-loop.json` 为 Keycloak 26 显式配置了 `oidc-sub-mapper`（访问令牌
 `sub`）与 `oidc-audience-mapper`（`aud=loop-agent`）；二者缺失会分别触发

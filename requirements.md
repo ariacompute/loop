@@ -341,7 +341,8 @@ README 直接引用；`make clean` 不删除这些快照。截图冻结时钟、
 各连续三帧一致；固定 Chromium 渲染参数并对 PNG 做偏移量化 + 3×3 中值滤波，栈重启后重跑，跨运行差异
 仅允许抗锯齿级噪声（≤ 10 px / 图、单通道 ≤ 3），
 同轮 en/zh 两张逐字节一致。`make up` 在后端健康之外也等待控制台首页就绪，避免 E2E /
-截图抢跑；等待次数由 `LOOP_WEB_READY_ATTEMPTS` 调整（默认 40 × 0.5s）。
+截图抢跑；等待次数由 `LOOP_WEB_READY_ATTEMPTS` 调整（默认 40 × 0.5s），Keycloak 模式的
+realm 等待由 `LOOP_KC_READY_ATTEMPTS` 调整（默认 120 × 2s，慢主机可继续抬高以免回落 `dev`）。
 `lint` / `backend` / `coverage` / `postgres` / `catalog-integrity` / `web` / `ops-screen` / `e2e` / `e2e-keycloak` / `impeccable` / `policy` 十一个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
 ## 9. 已知限制

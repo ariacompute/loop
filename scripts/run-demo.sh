@@ -12,6 +12,7 @@ MCP_PORT="${LOOP_MCP_PORT:-9100}"
 TC_PORT="${LOOP_TC_PORT:-9200}"
 AUTH_MODE="${LOOP_AUTH_MODE:-keycloak}"
 WEB_READY_ATTEMPTS="${LOOP_WEB_READY_ATTEMPTS:-40}"
+KC_READY_ATTEMPTS="${LOOP_KC_READY_ATTEMPTS:-120}"
 
 say() { printf '\033[36m[loop]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[loop]\033[0m %s\n' "$*" >&2; }
@@ -24,6 +25,10 @@ case "$WEB_READY_ATTEMPTS" in
   ''|*[!0-9]*) fail "LOOP_WEB_READY_ATTEMPTS must be a positive integer" ;;
 esac
 [ "$WEB_READY_ATTEMPTS" -gt 0 ] || fail "LOOP_WEB_READY_ATTEMPTS must be a positive integer"
+case "$KC_READY_ATTEMPTS" in
+  ''|*[!0-9]*) fail "LOOP_KC_READY_ATTEMPTS must be a positive integer" ;;
+esac
+[ "$KC_READY_ATTEMPTS" -gt 0 ] || fail "LOOP_KC_READY_ATTEMPTS must be a positive integer"
 
 if curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then
   fail "A Loop backend is already running on port $API_PORT: run make down first"
@@ -50,7 +55,8 @@ if command -v docker >/dev/null 2>&1; then
   if [ "$AUTH_MODE" = "keycloak" ]; then
     say "Starting Keycloak (pinned tag 26.0, waiting for health check)"
     docker compose up -d keycloak
-    for _ in $(seq 1 30); do
+    say "Waiting for Keycloak realm (up to $((KC_READY_ATTEMPTS * 2))s, LOOP_KC_READY_ATTEMPTS=$KC_READY_ATTEMPTS)"
+    for _ in $(seq 1 "$KC_READY_ATTEMPTS"); do
       if curl -fsS "http://127.0.0.1:8081/realms/loop" >/dev/null 2>&1; then break; fi
       sleep 2
     done
@@ -70,7 +76,8 @@ if command -v docker >/dev/null 2>&1; then
         || warn "Could not reset the Keycloak test user password; automation may not be able to log in"
       say "Keycloak ready: http://127.0.0.1:8081 (test user $TEST_USER; password in artifacts/keycloak-e2e.env)"
     else
-      warn "Keycloak failed to start: falling back to dev auth mode"
+      warn "Keycloak failed to start within $((KC_READY_ATTEMPTS * 2))s: falling back to dev auth mode"
+      warn "Raise LOOP_KC_READY_ATTEMPTS (currently $KC_READY_ATTEMPTS) on slow hosts (WSL2 cold start can need 2-3 min)"
       export LOOP_AUTH_MODE=dev
       rm -f artifacts/keycloak-e2e.env
     fi
