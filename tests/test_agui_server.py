@@ -64,6 +64,12 @@ def test_agui_run_rejects_invalid_input(runtime) -> None:
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "AGUI_INPUT_INVALID"
+    assert response.json()["detail"]["message"] == "Invalid AG-UI run input"
+
+    invalid_model = client.post("/api/agui/run", json=["not", "an", "object"])
+    assert invalid_model.status_code == 400
+    assert invalid_model.json()["detail"]["message"] == "Invalid AG-UI run input"
+    assert "ValidationError" not in invalid_model.text
 
 
 def test_mcp_proxy_lists_tools_and_reads_resource(runtime) -> None:

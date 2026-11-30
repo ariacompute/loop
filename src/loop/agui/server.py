@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ..audit import redact
-from ..errors import SESSION_MISSING
+from ..errors import SESSION_MISSING, safe_exception_detail
 from ..session import SessionState
 from .runtime import AguiRuntime
 
@@ -35,7 +35,10 @@ def create_router(agui: AguiRuntime) -> APIRouter:
         except Exception as exc:
             raise HTTPException(
                 status_code=400,
-                detail={"code": "AGUI_INPUT_INVALID", "message": exc.__class__.__name__},
+                detail={
+                    "code": "AGUI_INPUT_INVALID",
+                    "message": safe_exception_detail(exc, "Invalid AG-UI run input"),
+                },
             ) from exc
 
         agui.runtime.audit.record(

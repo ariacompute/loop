@@ -24,13 +24,59 @@ async page => {
     FrozenDate.now = () => frozen;
     window.Date = FrozenDate;
 
-    // The console polls status and audit every 4s. Those periodic re-renders
-    // race the capture and shift content between runs; explicit refreshes after
-    // an interaction still fetch normally. Keep the 1s countdown interval alive.
+    // The console polls status and audit every 4s. Defer those callbacks so a
+    // capture can refresh on demand instead of freezing the console at mount
+    // time; the 1s countdown interval stays native.
     const nativeSetInterval = window.setInterval;
+    window.__shotIntervals = [];
     window.setInterval = function (callback, delay, ...args) {
-      if (typeof delay === 'number' && delay >= 4000) return 0;
+      if (typeof delay === "number" && delay >= 4000) {
+        window.__shotIntervals.push(() => callback(...args));
+        return 0;
+      }
       return nativeSetInterval.call(this, callback, delay, ...args);
+    };
+    window.__shotFlushIntervals = async () => {
+      for (const callback of [...window.__shotIntervals]) {
+        try {
+          await callback();
+        } catch (reason) {
+          console.error("deferred screenshot interval failed", reason);
+        }
+      }
+    };
+
+    // Track only short-lived JSON requests; the AG-UI SSE stream must stay open.
+    const nativeFetch = window.fetch.bind(window);
+    window.__shotPendingJson = 0;
+    window.__shotWaitJsonIdle = async () => {
+      for (let i = 0; i < 100; i += 1) {
+        if (window.__shotPendingJson === 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    window.fetch = async (input, init) => {
+      const target = typeof input === "string" ? input : input.url;
+      const path = new URL(target, window.location.href).pathname;
+      const tracked = path === "/api/status" || path === "/api/audit";
+      if (tracked) window.__shotPendingJson += 1;
+      try {
+        const response = await nativeFetch(input, init);
+        if (path !== "/api/status" || !response.ok) return response;
+        const payload = await response.json();
+        if (payload?.auth?.authenticated) {
+          // A stable expiry makes the countdown label and scaleX ratio constant;
+          // React's 1s re-render can no longer reintroduce a drifting transform.
+          payload.auth.expires_at = frozen / 1000 + 900;
+        }
+        return new Response(JSON.stringify(payload), {
+          status: response.status,
+          statusText: response.statusText,
+          headers: new Headers(response.headers),
+        });
+      } finally {
+        if (tracked) window.__shotPendingJson -= 1;
+      }
     };
 
     // Tab switches use startViewTransition; its pseudo-element dims the whole
@@ -71,6 +117,12 @@ async page => {
         // rows below. Force real layout for the capture only.
         '.log-row{content-visibility:visible!important;contain-intrinsic-size:auto!important}';
     });
+    // Refresh deferred 4s polls on demand and wait for their JSON commits. This
+    // keeps captured state fresh without letting a timer fire mid-capture.
+    await page.evaluate(async () => {
+      if (typeof window.__shotFlushIntervals === 'function') await window.__shotFlushIntervals();
+      if (typeof window.__shotWaitJsonIdle === 'function') await window.__shotWaitJsonIdle();
+    });
     // Let React commits / view transitions settle first; normalising before
     // this wait would be undone by the next audit/status render.
     await page.waitForFunction(() => !window.__shotTransitions, null, { timeout: 5000 })
@@ -78,13 +130,9 @@ async page => {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
     await page.evaluate(() => {
-      // The countdown ratio depends on how many ms the token had left when the
-      // page loaded; pin the compositor bar so its width cannot vary.
-      for (const bar of Array.from(document.querySelectorAll('[role="progressbar"] > div'))) {
-        bar.style.setProperty('transform', 'scaleX(1)', 'important');
-      }
       // Fingerprints, task ids, jti and wall-clock times are random per run;
-      // normalise them immediately before the capture.
+      // normalise them immediately before the capture. The countdown is already
+      // normalised at the /api/status boundary, so no CSSOM pin is needed.
       const patches = [];
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       let node;
@@ -104,9 +152,9 @@ async page => {
     });
   };
 
-  // Three identical consecutive frames mean late renders/overlays have
-  // settled; recheck the written frame because the old two-frame version could
-  // capture a repaint that happened between the comparison and the write.
+  // Three identical consecutive frames mean late renders/overlays have settled.
+  // Re-check three more frames after writing: a repaint between comparison and
+  // write (or after it) must fail the capture instead of producing a lucky frame.
   const stableSnap = async (path) => {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const frames = [];
@@ -116,8 +164,16 @@ async page => {
       }
       if (!frames[0].equals(frames[1]) || !frames[1].equals(frames[2])) continue;
       await page.screenshot({ path, animations: 'disabled' });
-      const written = await page.screenshot({ animations: 'disabled' });
-      if (written.equals(frames[2])) return;
+      let stable = true;
+      for (let i = 0; i < 3; i += 1) {
+        await page.waitForTimeout(150);
+        const after = await page.screenshot({ animations: 'disabled' });
+        if (!after.equals(frames[2])) {
+          stable = false;
+          break;
+        }
+      }
+      if (stable) return;
     }
     fail('unstable frame ' + path);
   };

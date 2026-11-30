@@ -68,7 +68,7 @@ def test_health_and_tools_list(runtime) -> None:
     assert resp.json()["error"]["data"]["reason_code"] == "PEER_NOT_ALLOWED"
 
 
-def test_tools_list_with_valid_tunnel(runtime) -> None:
+def test_tools_list_with_valid_tunnel(runtime, monkeypatch) -> None:
     token = new_tunnel_token()
     router, _ = _router(runtime, tunnel_token=token)
     from fastapi import FastAPI
@@ -102,6 +102,19 @@ def test_tools_list_with_valid_tunnel(runtime) -> None:
         event.to_dict()["detail"]["subject"] == redact(issued["payload"]["sub"], "subject")
         for event in executed
     )
+
+    from loop.mcp import server as mcp_server
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mcp_server, "_execute", boom)
+    failed = client.post("/mcp", json=call, headers=headers).json()
+    assert failed["error"]["code"] == mcp_server.JSONRPC_INTERNAL
+    internal_events = [
+        event for event in runtime.audit.recent() if event.reason_code == mcp_server.INTERNAL_ERROR
+    ]
+    assert internal_events[-1].to_dict()["detail"]["error"] == "unexpected error"
 
 
 def test_router_without_audit_keeps_gate_and_tool_paths(runtime) -> None:

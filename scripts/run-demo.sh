@@ -11,6 +11,7 @@ WEB_PORT="${LOOP_WEB_PORT:-5173}"
 MCP_PORT="${LOOP_MCP_PORT:-9100}"
 TC_PORT="${LOOP_TC_PORT:-9200}"
 AUTH_MODE="${LOOP_AUTH_MODE:-keycloak}"
+WEB_READY_ATTEMPTS="${LOOP_WEB_READY_ATTEMPTS:-40}"
 
 say() { printf '\033[36m[loop]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[loop]\033[0m %s\n' "$*" >&2; }
@@ -18,6 +19,11 @@ fail() {
   warn "$*"
   exit 1
 }
+
+case "$WEB_READY_ATTEMPTS" in
+  ''|*[!0-9]*) fail "LOOP_WEB_READY_ATTEMPTS must be a positive integer" ;;
+esac
+[ "$WEB_READY_ATTEMPTS" -gt 0 ] || fail "LOOP_WEB_READY_ATTEMPTS must be a positive integer"
 
 if curl -fsS "http://127.0.0.1:$API_PORT/healthz" >/dev/null 2>&1; then
   fail "A Loop backend is already running on port $API_PORT: run make down first"
@@ -33,6 +39,12 @@ if [ ! -x "${LOOP_TAILCAT_BIN:-./bin/tailcat}" ] && ! command -v tailcat >/dev/n
     fail "tailcat not found: install a pinned binary, or export LOOP_ALLOW_INSECURE_TUNNEL=1 for a local demo (e2e_encrypted=false)"
   fi
 fi
+
+# Mark every process started by this stack so `make down` can reap the whole
+# tree (uv/python, npm/vite) without matching same-named processes on the host.
+STACK_ID="loop-$$-$(date +%s)-$RANDOM"
+printf '%s\n' "$STACK_ID" > "$ROOT/artifacts/stack.id"
+export LOOP_STACK_ID="$STACK_ID"
 
 if command -v docker >/dev/null 2>&1; then
   if [ "$AUTH_MODE" = "keycloak" ]; then
@@ -104,11 +116,11 @@ console_ready() {
     *) return 1 ;;
   esac
 }
-for _ in $(seq 1 40); do
+for _ in $(seq 1 "$WEB_READY_ATTEMPTS"); do
   if console_ready; then break; fi
   sleep 0.5
 done
-console_ready || fail "Frontend did not become ready; see artifacts/web.log"
+console_ready || fail "Frontend did not become ready after $WEB_READY_ATTEMPTS attempts; see artifacts/web.log"
 
 say "Console:  http://127.0.0.1:$WEB_PORT"
 say "API:     http://127.0.0.1:$API_PORT"

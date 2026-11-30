@@ -324,7 +324,7 @@ CI 刻意不跑 `make demo` / `docker build`：前者断言已在 pytest 同路�
 | 构建 | `make build`（`tsc --noEmit && vite build`） | 通过，产物入 `web/dist` |
 | API 冒烟 | `make demo` | **6 项断言**：授权、编排+双门+A2UI 1.0 多 surface 渲染（main/insights/mcp-tool）、越权拦截、撤销、网络门、健康 |
 | 浏览器 E2E | `make e2e` | **34 项基线断言**：在原 29 项（控制台/授权/AG-UI 渲染/A2UI 多 surface 与 Tabs/双门 allow 与两类 deny/恢复/四象限/撤销失权、状态壳、审计对话框、composer 预设、平台 API、harness 闭环与脱敏）之外，补 `CAPABILITY_DENIED` 负例、`/api/cards.merged` 一致性、闸口审批未知任务与坏请求 fail-closed、匿名端点 401、插件卸载后技能即时失效；`LOOP_PLUGIN_PACK=integrations` 时追加人工审批正例（低置信度四要素定稿）为 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时经真实登录/同意页与后端 auth mode 校验为 36 项（插件包 37 项）；`LOOP_E2E_SCREEN_URL` 可达时追加 ops-screen smoke |
-| 策略门禁 | `git ls-files -- keys bin artifacts`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 无越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
+| 策略门禁 | `git ls-files -- keys bin artifacts \| grep -vE '(^\|/)\.gitkeep$'`、`grep -rnE 'dangerouslySetInnerHTML\|innerHTML\|eval\(\|new Function' web/src`、`grep -rq 'ag_ui' src/loop/agui`、`grep -rq 'a2ui.core' src/loop/a2ui` | 仅允许 `.gitkeep`，无其他越界文件、无注入面、命中官方 core 与 AG-UI 依赖锚点 |
 | 镜像 | `docker build -t loop:dev .` → 起容器打 `/healthz` 与 `/` | `/healthz` 200 且含 `layers`；首页为控制台 |
 | 发布 | `release.yml`（release published） | 冒烟通过后才出现多架构 tag；冒烟失败 registry 无新增 |
 
@@ -336,11 +336,13 @@ E2E 在缺少浏览器/系统库时打印 SKIP 并以 0 退出；`LOOP_E2E_STRIC
 把 `.png` 写入 `screenshots/en/` 与 `screenshots/zh/`（zh 用本地化文件名）；
 `LOOP_SHOT_LANGS` 可收窄输出目录。缺浏览器同样 SKIP，
 `LOOP_E2E_STRICT=1` 转硬失败。截图脚本与 en/zh PNG 快照均位于 `screenshots/` 并入库，
-README 直接引用；`make clean` 不删除这些快照。截图冻结时钟、跳过 4s 周期轮询、强制日志行
-参与布局、等待字体并校验连续三帧一致；栈重启后重跑，跨运行差异仅允许抗锯齿级噪声
-（≤ 10 px / 图、单通道 ≤ 3），同轮 en/zh 两张逐字节一致。`make up` 在后端健康之外
-也等待控制台首页就绪，避免 E2E / 截图抢跑。
-`lint` / `backend` / `coverage` / `postgres` / `catalog-integrity` / `web` / `ops-screen` / `e2e` / `impeccable` / `policy` 十个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
+README 直接引用；`make clean` 不删除这些快照。截图冻结时钟、按需刷新 4s 状态 / 审计轮询、
+在 `/api/status` 边界归一化 token expiry、强制日志行参与布局、等待字体，并校验写盘前后
+各连续三帧一致；固定 Chromium 渲染参数并对 PNG 做偏移量化 + 3×3 中值滤波，栈重启后重跑，跨运行差异
+仅允许抗锯齿级噪声（≤ 10 px / 图、单通道 ≤ 3），
+同轮 en/zh 两张逐字节一致。`make up` 在后端健康之外也等待控制台首页就绪，避免 E2E /
+截图抢跑；等待次数由 `LOOP_WEB_READY_ATTEMPTS` 调整（默认 40 × 0.5s）。
+`lint` / `backend` / `coverage` / `postgres` / `catalog-integrity` / `web` / `ops-screen` / `e2e` / `e2e-keycloak` / `impeccable` / `policy` 十一个 job 由 CI 在每次 push 与 PR 上执行，与上表同口径。
 
 ## 9. 已知限制
 
@@ -429,5 +431,5 @@ graph 查询、rag 检索骨架、notify 分发。
 - 错误码：`HARNESS_INVALID` / `HARNESS_NOT_FOUND` / `HARNESS_PATCH_REJECTED` / `HARNESS_EVAL_INVALID` /
   `HARNESS_LLM_UNAVAILABLE` / `HARNESS_RUN_NOT_FOUND`；detail 只含字段位置、版本摘要与指标，不含 prompt 正文或凭据。
 - 审计：`layer=harness`，action 覆盖 `base` / `probe` / `compose` / `adopt` / `reflect`，主体只出哈希指纹。
-- 验收：新增 9 个测试文件、98 个用例；`make test` 546 passed、4669 语句 / 1146 分支零缺失；
+- 验收：新增 9 个测试文件、98 个用例；`make test` 546 passed、4672 语句 / 1146 分支零缺失；
   默认运行时零网络；`k=1` 与 `k=5`、并行与串行、闸口拒绝、候选校验失败、模型出口拒绝均有负例。

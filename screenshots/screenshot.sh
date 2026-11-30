@@ -79,8 +79,14 @@ if ! curl -fsS "$BASE/" | grep -q "Loop Security Agent Console"; then
   skip "$BASE is not the Loop console (possibly occupied by another app): specify the correct port with LOOP_WEB_PORT"
 fi
 
+# Font hinting/subpixel positioning varies between Chromium launches and shows
+# up as ±1 edge pixels. Pin the renderer so snapshots stay within the repo's
+# ≤10 px / ≤3-per-channel criterion instead of merely looking identical.
+SHOT_CONFIG="$ROOT/.playwright-cli/cli.config.json"
+printf '%s\n' '{"browser":{"launchOptions":{"args":["--font-render-hinting=none","--disable-font-subpixel-positioning","--disable-gpu","--force-color-profile=srgb"]}}}' > "$SHOT_CONFIG"
+
 say "opening browser and loading $BASE"
-if ! playwright-cli open --browser=chromium "$BASE" > .playwright-cli/shots-open.log 2>&1; then
+if ! playwright-cli open --browser=chromium --config="$SHOT_CONFIG" "$BASE" > .playwright-cli/shots-open.log 2>&1; then
   REASON="$(grep -m1 -oE "error while loading shared libraries: [^ ]+|Chromium distribution '[^']+' is not found|Executable doesn't exist.*" .playwright-cli/shots-open.log || true)"
   skip "browser launch failed: ${REASON:-see .playwright-cli/shots-open.log}"
 fi
@@ -102,6 +108,10 @@ if [ "$CODE" != "0" ] || ! printf '%s' "$RESULT" | grep -q "SHOT_PASS"; then
   printf '\033[31m[shots] FAILED\033[0m: see the assertion output above\n' >&2
   exit 1
 fi
+
+for lang in $LANGS; do
+  ( cd "$ROOT" && uv run python screenshots/quantize-png.py "screenshots/$lang" )
+done
 
 say "passed: $(printf '%s' "$RESULT" | grep -m1 -o 'SHOT_PASS [0-9].*')"
 for lang in $LANGS; do

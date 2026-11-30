@@ -32,6 +32,14 @@ class LoopError(Exception):
         return f"[{self.code}] {self.message}"
 
 
+def safe_exception_detail(exc: BaseException, fallback: str) -> str:
+    """Return a stable outward-facing detail; never expose an exception class name."""
+    # Exception identity varies with transport/library versions and must not leak
+    # into HTTP bodies, AG-UI events, audit details or UI text.
+    del exc
+    return fallback
+
+
 # ---- Error code constants (aligned with audit reason_code) ----
 NO_PEER = "NO_PEER"
 PEER_NOT_ALLOWED = "PEER_NOT_ALLOWED"

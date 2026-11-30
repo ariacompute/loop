@@ -29,6 +29,7 @@ from ..errors import (
     WRONG_AUDIENCE,
     WRONG_ISSUER,
     LoopError,
+    safe_exception_detail,
 )
 
 ALLOWED_ALGORITHMS = frozenset({"RS256", "RS384", "RS512", "ES256", "ES384", "HS256"})
@@ -123,7 +124,11 @@ class TokenVerifier:
         except LoopError:
             raise
         except Exception as exc:  # pragma: no cover - network error
-            raise LoopError(BAD_SIGNATURE, f"Failed to fetch JWKS: {exc.__class__.__name__}", 503) from exc
+            raise LoopError(
+                BAD_SIGNATURE,
+                f"Failed to fetch JWKS: {safe_exception_detail(exc, 'network error')}",
+                503,
+            ) from exc
         finally:
             if owns_client:
                 await client.aclose()
@@ -180,7 +185,11 @@ class TokenVerifier:
         except jwt.InvalidSignatureError as exc:
             raise LoopError(BAD_SIGNATURE, "Access token signature is invalid", 401) from exc
         except jwt.InvalidTokenError as exc:
-            raise LoopError(BAD_SIGNATURE, f"Access token verification failed: {exc.__class__.__name__}", 401) from exc
+            raise LoopError(
+                BAD_SIGNATURE,
+                f"Access token verification failed: {safe_exception_detail(exc, 'invalid token')}",
+                401,
+            ) from exc
 
         self._check_audience(payload)
         scopes = _extract_scopes(payload)
@@ -234,7 +243,11 @@ class TokenVerifier:
         except jwt.InvalidSignatureError as exc:
             raise LoopError(BAD_SIGNATURE, "ID token signature is invalid", 401) from exc
         except jwt.InvalidTokenError as exc:
-            raise LoopError(BAD_SIGNATURE, f"ID token verification failed: {exc.__class__.__name__}", 401) from exc
+            raise LoopError(
+                BAD_SIGNATURE,
+                f"ID token verification failed: {safe_exception_detail(exc, 'invalid token')}",
+                401,
+            ) from exc
 
         self._check_audience(payload)
         if payload.get("nonce") != expected_nonce:

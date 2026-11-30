@@ -28,6 +28,68 @@ resolve_pid_file() {
   printf '%s' "artifacts/tailcat.pid"
 }
 PID_FILE="$(resolve_pid_file)"
+STACK_ID_FILE="$ROOT/artifacts/stack.id"
+
+# `make up` exports this marker to every backend/frontend process it starts.
+# Reap only processes carrying the exact marker; never match by process name.
+stack_marker() {
+  [ -f "$STACK_ID_FILE" ] || return 0
+  local marker
+  marker="$(cat "$STACK_ID_FILE" 2>/dev/null || true)"
+  case "$marker" in
+    ''|*[!A-Za-z0-9._-]*) return 0 ;;
+  esac
+  printf '%s' "$marker"
+}
+
+stack_processes() {
+  local marker="$1" proc pid state
+  [ -n "$marker" ] || return 0
+  for proc in /proc/[0-9]*; do
+    [ -r "$proc/environ" ] || continue
+    pid="${proc##*/}"
+    [ "$pid" = "$$" ] && continue
+    if ! { tr '\0' '\n' < "$proc/environ"; } 2>/dev/null | grep -Fxq "LOOP_STACK_ID=$marker"; then
+      continue
+    fi
+    state="$(ps -p "$pid" -o stat= 2>/dev/null || true)"
+    case "$state" in
+      ''|*Z*) continue ;;
+    esac
+    printf '%s\n' "$pid"
+  done
+}
+
+terminate_stack() {
+  local marker="$1" pids alive verified doomed pid state
+  [ -n "$marker" ] || return 0
+  pids="$(stack_processes "$marker")"
+  [ -n "$pids" ] || return 0
+  say "Stopping this stack's backend and frontend"
+  # shellcheck disable=SC2086
+  kill $pids 2>/dev/null || true
+  for _ in {1..30}; do
+    alive=""
+    for pid in $pids; do
+      state="$(ps -p "$pid" -o stat= 2>/dev/null || true)"
+      case "$state" in ''|*Z*) continue ;; esac
+      if kill -0 "$pid" 2>/dev/null; then alive="$alive $pid"; fi
+    done
+    [ -z "$alive" ] && break
+    sleep 0.3
+  done
+  if [ -n "$alive" ]; then
+    verified="$(stack_processes "$marker")"
+    doomed=""
+    for pid in $alive; do
+      case " $verified " in *" $pid "*) doomed="$doomed $pid" ;; esac
+    done
+    if [ -n "$doomed" ]; then
+      # shellcheck disable=SC2086
+      kill -9 $doomed 2>/dev/null || true
+    fi
+  fi
+}
 
 # Kernel starttime (field 22) is stable for a process lifetime and changes on
 # PID reuse. The tunnel writes it next to the PID; an absent stat means a
@@ -55,24 +117,6 @@ tailcat_binary_realpath() {
   realpath "$bin" 2>/dev/null || printf '%s' "$bin"
 }
 
-kill_pid() {
-  local file="$1"
-  [ -f "$file" ] || return 0
-  local pid
-  pid="$(cat "$file" 2>/dev/null || true)"
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null || true
-    # The backend's finally: tunnel.close() waits up to 3s per tailcat child
-    # (serve + forward); allow it to finish before escalating to SIGKILL.
-    for _ in {1..30}; do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.3
-    done
-    kill -9 "$pid" 2>/dev/null || true
-  fi
-  rm -f "$file"
-}
-
 # Real tailcat serve/forward are separate children; SIGTERM on the Python parent
 # does not run its finally: tunnel.close(), so they must be reaped explicitly.
 # Only PIDs belonging to this stack are eligible: a global `pkill -x tailcat`
@@ -90,18 +134,18 @@ tailcat_descendants() {
   done < <(pgrep -P "$parent" 2>/dev/null || true)
 }
 
-# Capture descendants before kill_pid removes the API pid file. This fallback
-# covers stacks started without the PID file; the file itself is authoritative.
+# Capture descendants before the marked stack is stopped. This fallback covers
+# stacks started without the marker; the marker itself is authoritative.
 FALLBACK_PIDS=""
 if [ -f artifacts/api.pid ]; then
-  API_PID="$(cat artifacts/api.pid 2>/dev/null || true)"
+  API_ENTRY="$(cat artifacts/api.pid 2>/dev/null || true)"
+  API_PID="${API_ENTRY%%:*}"
   FALLBACK_PIDS="$(tailcat_descendants "$API_PID")"
 fi
 
-kill_pid artifacts/api.pid
-kill_pid artifacts/web.pid
-pkill -f "python -m loop.app" 2>/dev/null || true
-pkill -f "vite" 2>/dev/null || true
+STACK_MARKER="$(stack_marker)"
+terminate_stack "$STACK_MARKER"
+rm -f artifacts/api.pid artifacts/web.pid
 
 TAILCAT_PIDS=""
 if [ -f "$PID_FILE" ]; then
@@ -181,7 +225,7 @@ if [ -n "$PIDS" ]; then
     fi
   fi
 fi
-rm -f "$PID_FILE"
+rm -f "$PID_FILE" "$STACK_ID_FILE"
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker compose down >/dev/null 2>&1 || true

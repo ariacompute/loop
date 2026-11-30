@@ -583,10 +583,15 @@ def test_pid_file_records_and_clears_only_this_stack(monkeypatch, tmp_path) -> N
     proc = tmp_path / "proc"
     (proc / "111").mkdir(parents=True)
     fields = [str(index) for index in range(1, 53)]
-    fields[20] = "4242"  # /proc/<pid>/stat field 22: starttime
-    (proc / "111" / "stat").write_text(
-        f"111 (tailcat) S {' '.join(fields[2:])}", encoding="ascii"
-    )
+    fields[21] = "4242"  # /proc/<pid>/stat field 22: starttime
+    stat = f"111 (tailcat) S {' '.join(fields[3:])}"
+    after_comm = stat.rsplit(") ", 1)[1].split()
+    # comm is field 2, so state is token 0 and starttime (field 22) is token 19.
+    assert after_comm[:2] == ["S", "4"]
+    assert after_comm[18] == "21"  # field 21: itrealvalue
+    assert after_comm[19] == "4242"  # field 22: starttime
+    assert after_comm[20] == "23"  # field 23: cstime
+    (proc / "111" / "stat").write_text(stat, encoding="ascii")
     monkeypatch.setattr("loop.tailcat.tunnel._PROC_ROOT", str(proc))
     pid_file = tmp_path / "tailcat.pid"
     spec = TunnelSpec(

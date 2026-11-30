@@ -194,6 +194,15 @@ async def test_runtime_streams_agui_sse(runtime, monkeypatch) -> None:
     assert AUDIT_EVENT in [event.get("name") for event in error_events[:-1]]
     assert error_events[-1]["type"] == "RUN_ERROR"
 
+    async def crashing_handle(*, intent, token, peer_key, events, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(runtime.orchestrator, "handle", crashing_handle)
+    chunks = [chunk async for chunk in agui.stream(input, session)]
+    blob = "".join(chunks)
+    assert "RuntimeError" not in blob
+    assert "Internal error" in blob
+
 
 async def test_adapter_noop_state_and_reasoning_end() -> None:
     events: list[object] = []

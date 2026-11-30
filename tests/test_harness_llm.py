@@ -145,6 +145,9 @@ async def test_openai_provider_failure_paths(response: FakeResponse, error: Exce
     with pytest.raises(LoopError) as exc:
         await provider.complete(LLMRequest("other", "s", "p"))
     assert exc.value.code == HARNESS_LLM_UNAVAILABLE
+    assert "ConnectError" not in exc.value.message
+    if error is not None:
+        assert "network error" in exc.value.message
 
 
 def test_build_provider() -> None:

@@ -856,6 +856,7 @@ dev = [
 [package.dev-dependencies]
 dev = [
     { name = "pglast" },
+    { name = "pillow" },
     { name = "pytest-cov" },
 ]
 
@@ -884,6 +885,7 @@ provides-extras = ["dev", "a2a"]
 [package.metadata.requires-dev]
 dev = [
     { name = "pglast", specifier = "==8.9" },
+    { name = "pillow", specifier = ">=11" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
 ]
 

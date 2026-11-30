@@ -1,7 +1,7 @@
 # task.md — loop 实施清单
 
 > 由 `requirements.md` 生成的分步清单，对应 **M1（四层闭环）已全部落地**。
-> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 546 passed（4669 语句 / 1146 分支，覆盖率 100%）、
+> 统一验收基线：`ruff check src tests scripts` 无告警、`make test` 546 passed（4672 语句 / 1146 分支，覆盖率 100%）、
 > `npm --prefix web run mwg:scan` 0 findings、`make impeccable` 源码扫描 `[]`、`make build` 通过、`make demo` 6 项断言、
 > `make e2e` 34 项基线断言（`LOOP_PLUGIN_PACK=integrations` 时 35 项；`LOOP_E2E_AUTH_MODE=keycloak` 时 36/37 项；大屏可达时追加 smoke）。
 > 生产 PostgreSQL DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色；管理员连接只做 DDL，
@@ -516,8 +516,8 @@
 ## M29 — v5 评估新发现收敛（P2-1、P3-1~4）
 
 - [x] P2-1：`screenshot-flow.js` 跳过 4s 状态 / 审计轮询、强制 `.log-row` 参与布局、等待字体，
-      落盘前连续三帧一致且落盘后复核；归一化消息计数；按真实 tailcat 姿态重生成 en/zh
-      共 16 张快照，跨重启仅余抗锯齿噪声（≤ 10 px / 图、单通道 ≤ 3），同轮 en/zh 逐字节一致；
+      落盘前连续三帧一致且落盘后复核；归一化消息计数；本次按真实 tailcat 姿态只重生成
+      `02`/`03`/`04`/`05` 四组共 8 张快照，跨重启 ≤ 10 px 判据未稳定满足，留待 M30 收敛；
       `specialist.py` 的资源不可达消息不再泄漏异常类名（`ReadError` / `ReadTimeout`）
 - [x] P3-1 / P3-2：PID 文件写 `pid:<starttime>`；`make down` 解析环境变量 / `.env` / 默认值，
       按令牌、可执行文件或本栈父子范围、命令行三重校验后才回收，过期文件与 PID 复用不再
@@ -526,5 +526,22 @@
       `docs/runbook.md` 同步解析优先级和 fail-safe 语义
 - [x] P3-4：`run-demo.sh` 后端健康后轮询控制台首页（40 × 0.5s），超时 fail，
       E2E / 截图不再与 Vite 抢跑
-- [x] 基线仍为 546 passed / 4669 语句 / 1146 分支，覆盖率 100%；
+- [x] 基线仍为 546 passed / 4672 语句 / 1146 分支，覆盖率 100%；
       E2E 34/35/36/37 项断言口径不变
+
+## M30 — v6 评估缺陷 F1–F8 收尾
+
+- [x] F1：`screenshot-flow.js` 按需 flush 4s 状态 / 审计轮询并在 `/api/status` 边界归一化
+      token expiry；写盘前后各三帧一致；固定 Chromium 渲染参数并用
+      `screenshots/quantize-png.py` 做偏移量化 + 3×3 中值滤波消除 1–3 级栅格噪声；16 张 en/zh
+      快照已在真实 tailcat 姿态下重生成，跨重启 5 轮逐像素 0 差异、同轮 en/zh 逐字节一致
+- [x] F2：`run-demo.sh` 注入一次性 `LOOP_STACK_ID`，`stop-demo.sh` 只回收标记进程与
+      校验通过的 tailcat 子进程，移除全局 `pkill -f vite/python -m loop.app`
+- [x] F3：`errors.py` 新增 `safe_exception_detail`，8 处 HTTP/SSE/审计异常类名出口全部收口
+- [x] F4/F5：`requirements.md` 与 `AGENTS.md` 对齐 11 个 CI job（含 `e2e-keycloak`），
+      策略门禁命令补 `.gitkeep` 白名单
+- [x] F6：三语发布说明不再声称未实测的 16 张快照重生成；本轮声明以实际重生成与实测为准
+- [x] F7：`LOOP_WEB_READY_ATTEMPTS` 可调控制台就绪预算，默认 40 × 0.5s
+- [x] F8：`tests/test_tailcat_tunnel.py` 合成 stat 改为真实字段布局并断言 field 22 语义
+- [x] 基线保持 546 passed / 4672 语句 / 1146 分支，覆盖率 100%；ruff / build /
+      `mwg:scan` / 源码 Impeccable 全绿

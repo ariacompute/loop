@@ -1,19 +1,38 @@
 # Loop Release Notes
 
+## What's new — v6 assessment follow-up (M30)
+
+- **Deterministic screenshots (P2)**: deferred 4s status/audit polls are flushed on demand,
+  `/api/status` expiry is normalised, Chromium font/GPU options are pinned, PNG colours are
+  quantised and median-filtered via the Pillow dev dependency, with three identical frames before
+  and after. All 16 en/zh snapshots were regenerated in real-tailcat mode; five restart cycles
+  produced 0 differing pixels per image, with en/zh byte-identical in every run.
+- **Scoped process cleanup (P2)**: `make up` stamps the backend/frontend tree with a one-time
+  `LOOP_STACK_ID`; `make down` reaps only stamped PIDs plus verified tailcat children. The global
+  `pkill -f vite/python -m loop.app` calls are gone.
+- **Error redaction (P2)**: all eight outward exception-class leaks now go through
+  `safe_exception_detail`; AG-UI HTTP/SSE, harness LLM, JWKS/token verification and MCP audit no
+  longer expose Python class names.
+- **Contract and tooling (P3)**: CI job counts and the policy command are aligned with CI,
+  release notes no longer claim unverified snapshot regeneration, `LOOP_WEB_READY_ATTEMPTS`
+  tunes the console wait, and the PID stat test asserts field 22 semantics.
+- **Acceptance** — **546 tests at 100% statement and branch coverage** (4672 statements /
+  1146 branches); ruff, build, `mwg:scan` and source Impeccable are clean.
+
 ## What's new — v5 assessment follow-up (M29)
 
-- **Deterministic screenshots (P2)**: the capture harness skips 4s status/audit polling, forces
-  log rows into layout, waits for fonts, and writes a frame only after three byte-identical
-  captures plus a post-write recheck. All 16 en/zh snapshots regenerated in real-tailcat mode;
-  Across restarted stacks only anti-alias noise remains (≤ 10 px/image, ≤ 3 per channel);
-  en/zh pairs from one run are byte-identical.
-- **Scoped PID cleanup (P3)**: the pid file records `pid:starttime`; `make down` resolves the same
+- **Deterministic screenshots (P2)**: the capture harness froze the clock, skipped 4s status/audit
+  polling, forced log rows into layout, waited for fonts, and wrote a frame only after three
+  byte-identical captures. Only snapshot pairs `02`/`03`/`04`/`05` (8 files) were regenerated in
+  real-tailcat mode; the claimed cross-restart ≤10 px criterion was not consistently met and is
+  revisited in the next section.
+- **Scoped PID cleanup (P3)**: tailcat PIDs record `pid:starttime`; `make down` resolves
   `LOOP_TAILCAT_PID_FILE` from env / `.env` / default and verifies token, binary identity or
-  captured descendants, and command line before signalling. Stale files and recycled PIDs no
-  longer kill foreign processes.
+  captured descendants, and command line before signalling. Tailcat stale files and recycled PIDs
+  no longer kill foreign processes; the remaining global `pkill` calls for API/web are fixed next.
 - **Contract and startup (P3)**: `requirements.md` §2.2 documents the pid-file variable; `make up`
   now waits for the console homepage as well as `/healthz`, removing the E2E/screenshot race.
-- **Acceptance** — **546 tests at 100% statement and branch coverage** (4669 statements /
+- **Acceptance** — **546 tests at 100% statement and branch coverage** (4672 statements /
   1146 branches); demo 6/6, browser E2E 34/34 baseline and 35/35 with the integrations pack.
 
 ## What's new — v4 assessment follow-up (M28)

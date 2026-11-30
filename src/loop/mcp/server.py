@@ -20,7 +20,7 @@ from fastapi import APIRouter, Header, Request
 
 from ..a2ui import mcp_tool_surface
 from ..audit import AuditLog, redact
-from ..errors import INTERNAL_ERROR
+from ..errors import INTERNAL_ERROR, safe_exception_detail
 from .guard import Guard
 
 JSONRPC_INVALID_REQUEST = -32600
@@ -198,7 +198,10 @@ def create_router(
                     decision="deny",
                     subject=result.peer,
                     reason_code=INTERNAL_ERROR,
-                    detail={"tool": name, "error": exc.__class__.__name__},
+                    detail={
+                        "tool": name,
+                        "error": safe_exception_detail(exc, "unexpected error"),
+                    },
                 )
             return _error(req_id, JSONRPC_INTERNAL, "Tool execution failed")
 

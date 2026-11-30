@@ -10,7 +10,7 @@ from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 
 from ..contracts.storage import current_subject
-from ..errors import INTERNAL, LoopError
+from ..errors import INTERNAL, LoopError, safe_exception_detail
 from ..runtime import Runtime
 from ..session import SessionState
 from .events import AguiEventAdapter
@@ -128,7 +128,7 @@ class AguiRuntime:
             except Exception as exc:  # pragma: no cover - defensive fallback
                 reason_code = INTERNAL
                 await emit_audit()
-                await adapter.error("INTERNAL", exc.__class__.__name__)
+                await adapter.error("INTERNAL", safe_exception_detail(exc, "Internal error"))
             finally:
                 current_subject.reset(subject_token)
                 await queue.put(None)

@@ -87,10 +87,12 @@ async def test_id_token_failures(runtime) -> None:
         algorithm="HS256",
         headers={"kid": dev.kid},
     )
-    await _expect_code(
+    err = await _expect_code(
         runtime.verifier.verify_id_token(missing_nonce, "n1"),
         "BAD_SIGNATURE",
     )
+    assert "MissingRequiredClaimError" not in err.message
+    assert "invalid token" in err.message
 
 
 async def test_missing_token(runtime) -> None:

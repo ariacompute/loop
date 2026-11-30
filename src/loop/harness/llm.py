@@ -15,7 +15,13 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..errors import EGRESS_DENIED, HARNESS_LLM_UNAVAILABLE, CONFIG_INVALID, LoopError
+from ..errors import (
+    CONFIG_INVALID,
+    EGRESS_DENIED,
+    HARNESS_LLM_UNAVAILABLE,
+    LoopError,
+    safe_exception_detail,
+)
 
 PROVIDER_MOCK = "mock"
 PROVIDER_OPENAI = "openai"
@@ -121,7 +127,10 @@ class OpenAICompatibleProvider:
         try:
             response = await client.post(f"{self.base_url}/chat/completions", content=payload, headers=headers)
         except httpx.HTTPError as exc:
-            raise LoopError(HARNESS_LLM_UNAVAILABLE, f"LLM request failed: {exc.__class__.__name__}") from exc
+            raise LoopError(
+                HARNESS_LLM_UNAVAILABLE,
+                f"LLM request failed: {safe_exception_detail(exc, 'network error')}",
+            ) from exc
         finally:
             if owns_client:
                 await client.aclose()

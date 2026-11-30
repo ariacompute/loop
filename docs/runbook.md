@@ -37,11 +37,14 @@ serve 打印的 `tc...` 地址写到 `LOOP_TC_ADDRESS_FILE`（默认 `./keys/tai
 PSK 由真实 tailcat 生成并编码进 0600 的地址文件；`LOOP_PSK_ENV` 只在显式提供值时兼容注入子进程，缺失不再是启动前置条件。
 
 本栈启动的 tailcat 子进程 PID 写入 `LOOP_TAILCAT_PID_FILE`（默认 `./artifacts/tailcat.pid`，0600），
-每行是 `pid:<starttime>`；非 Linux 或读不到 `/proc` 时退化为纯 `pid`。`make down` 解析
-环境变量、`.env` 同名键或默认值后，按令牌 / 可执行文件路径或本栈父子范围 / 命令行三重
-校验，任一不符即跳过：过期 PID 文件或 PID 复用都不会伤及外部进程（可能留下过期文件，
+每行是 `pid:<starttime>`；非 Linux 或读不到 `/proc` 时退化为纯 `pid`。`make up` 另给
+backend / 前端进程树注入一次性 `LOOP_STACK_ID` 并写入 `artifacts/stack.id`，`make down`
+先按精确 marker 回收本栈进程，再解析 tailcat PID 文件：按令牌 / 可执行文件路径或本栈
+父子范围 / 命令行三重校验，任一不符即跳过。全局 `pkill -f vite/python -m loop.app` 已移除，
+共享机器上的同名外部进程不会被误杀；过期文件或 PID 复用同样被跳过（可能留下过期文件，
 属于有意的 fail-safe）。`make up` 同时等待后端 `/healthz` 与控制台首页返回 200 才退出，
-E2E 与截图不必再抢跑。
+E2E 与截图不必再抢跑；`LOOP_WEB_READY_ATTEMPTS`（默认 40，每次 0.5s）可调前端等待预算，
+不影响后端 `/healthz` 超时。
 
 低置信度或降级输出会触发三闸口：AG-UI 收到 `CUSTOM(loop:gate)` 后，
 在审批弹窗中点「确认通过」会向 `POST /api/gates/{task_id}/decision` 回写决定；
@@ -197,14 +200,16 @@ LOOP_SHOT_LANGS=en make screenshots    # 可选：只输出英文目录（兼容
 `make down && make up` 重置**（与 `make e2e` 相同）。脚本在检测到允许 peer 数为 0 时会
 直接报错并提示重置，避免产出半套截图。
 
-截图流程在页面加载时冻结时钟并以 reduced-motion 走同步视图切换回退；跳过 4s 周期
-状态 / 审计轮询（交互后的显式刷新不受影响），强制长列表行参与布局以消除约 2px 的
-remembered-size 抖动，并等待字体就绪。每次抓帧前关闭残留 dialog、隐藏 toast、归一化
-指纹 / task id / 时间 / seq / 消息计数文本、钉住倒计时进度条；落盘前要求连续三帧
-字节一致，落盘后再抓一帧复核，否则重试，超过 10 次仍不稳即 `SHOT_FAIL`。
-因此 `06-audit-quadrants.png` 不再被模态遮罩随机覆盖，`07-token-revoked.png` 不再
-出现同一姿态下的两种变体。复核可复现性时，两次运行之间必须重启栈；判据是跨重启
-差异仅允许抗锯齿级噪声（实测 ≤ 10 px / 图、单通道 ≤ 3），不得出现文字或布局位移。
+截图流程在页面加载时冻结时钟并以 reduced-motion 走同步视图切换回退；4s 周期状态 /
+审计轮询被暂存为回调，抓帧前按需刷新并等待 JSON 请求 idle（交互后的显式刷新不受影响），
+`/api/status` 的 token expiry 在响应边界归一化，因此倒计时不再随重启漂移，也无需再钉住
+进度条。强制长列表行参与布局以消除约 2px 的 remembered-size 抖动，并等待字体就绪。
+每次抓帧前关闭残留 dialog、隐藏 toast、归一化指纹 / task id / 时间 / seq / 消息计数文本；
+Chromium 以固定字体 / GPU 参数启动，落盘前后各要求连续三帧字节一致，落盘后由
+`screenshots/quantize-png.py` 以 dev 依赖 Pillow 做偏移量化 + 3×3 中值滤波消除 1–3 级栅格噪声，
+超过 10 次仍不稳即 `SHOT_FAIL`。因此 `06-audit-quadrants.png` 不再被模态遮罩随机覆盖，`07-token-revoked.png`
+不再出现同一姿态下的两种变体。复核可复现性时，两次运行之间必须重启栈；判据是跨重启
+差异 ≤ 10 px / 图、单通道 ≤ 3，且不得出现文字或布局位移。
 同一轮内 en/zh 两张必须逐字节一致（同一帧写出）；`sha256sum` 可用于快速筛查，
 字节不同时再做像素级复核，不能仅凭哈希判定失败。
 

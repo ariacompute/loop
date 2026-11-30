@@ -40,12 +40,12 @@ loop 已从安全 PoC 升级为「内核稳定 + 通用组件 + 领域插件」�
 - `src/loop/plugins/`：manifest 严格校验（scope 白名单、危险键、三闸口不可关、adapter kind/env 白名单）、注册/发现/加载/卸载生命周期、AgentCard 技能合并。
 - `src/loop/verticals/`：可插拔样例插件包领域语义；清单在 `plugins/`，通过 `install(runtime)` 装配，仅在 `LOOP_PLUGIN_PACK=integrations` 时启用。
 - `ops-screen/`：独立彩色 3D 大屏工程（Three.js + ECharts，白名单色板）；与工作台单色守卫隔离，用 `color-scheme: only dark` + 显式背景强制深色。
-- 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）、`psycopg[binary]`（可选 PG 后端）；官方 AG-UI/A2UI 仍为硬依赖。
+- 新增依赖：`openpyxl`、`python-docx`、`reportlab`（报告/Excel）、`psycopg[binary]`（可选 PG 后端）；`pillow` 为截图中值滤波用 dev 依赖并已入 `uv.lock`；官方 AG-UI/A2UI 仍为硬依赖。
 - 新增端点：`/api/plugins`、`/api/assets(/import)`、`/api/inspection/templates`、`/api/knowledge/stale`、`/api/graph/query`、`/api/ai-answers/{id}`、`/api/cards.merged`。
 - 双门不变量不变：插件只经 `mcp.guard` 访问资源，插件 dispatch 不直接读凭据；AI 输出走四要素 + 三闸口，降级禁止定稿。
 - 生产后端：`postgres` 以 OAuth `sub` 做 RLS 行主体（`set_config('app.subject', %s, true)` + `ALTER TABLE ... FORCE ROW LEVEL SECURITY` + `(subject,id)` 复合主键，旧库自动收敛主键）；`agentmem` 经 HTTP `/v1` 用独立 Bearer 访问，错误红化、fail-closed；RLS 不替代双门，凭据只以环境变量名引用。PG DSN 必须用非 superuser、无 `BYPASSRLS` 的普通角色，否则 RLS 被静默绕过（CI 的 RLS 断言据此用独立应用角色）。
 - 外部系统集成：`components/adapters.py` 统一四类（compute/monitor/ticket/notify）出口调用；配置 URL 后按 `LOOP_EGRESS_ALLOWED_HOSTS` 主机名白名单放行、独立 Bearer、超时错误红化；未配置 URL 时确定性 mock、零 socket；出口调用不获得资源权限，双门判定仍在 `mcp.guard`。
-- 验收：546 用例全绿，语句与分支覆盖率均为 100%（4669 语句 / 1146 分支，0 缺失）。
+- 验收：546 用例全绿，语句与分支覆盖率均为 100%（4672 语句 / 1146 分支，0 缺失）。
 
 ## 分层与目录
 
@@ -236,11 +236,12 @@ Keycloak `8081`。全部可用 `LOOP_*` 覆盖，完整清单见 `.env.example`�
 | 自动截图 | `make screenshots` | 在 `screenshots/en/` 与 `screenshots/zh/` 各生成 8 张 PNG（未授权 → 失权全链路）；无浏览器 SKIP，`LOOP_SHOT_LANGS` 可收窄输出目录 |
 | 镜像 | `docker build -t loop:dev .` 后起容器打 `/healthz` 与 `/` | 200 且首页为控制台 |
 
-CI（`.github/workflows/ci.yml`）十个并行 job：`lint`（ruff）、`backend`（pytest）、
+CI（`.github/workflows/ci.yml`）十一个并行 job：`lint`（ruff）、`backend`（pytest）、
 `coverage`（XML/HTML 覆盖率报告）、`postgres`（真 PG 迁移 + RLS 跨主体隔离 + pglast 语法）、
 `catalog-integrity`（vendored `mcp_catalog.json` 与 npm 官方包 sha256 比对）、
 `web`（`npm ci` + build + 上传 `web/dist` + `mwg:scan` advisory）、`ops-screen`
 （独立大屏 typecheck + build）、`e2e`（浏览器流，缺浏览器按策略 SKIP/STRICT 失败）、
+`e2e-keycloak`（真 Keycloak 登录/同意 + 36/37 项断言）、
 `impeccable`（源码扫描，findings 非空即失败）、`policy`（凭据/本地状态不入库、`web/src` 零代码执行、
 A2UI 1.0 / AG-UI 1.0 官方依赖锚点）。
 发布（`release.yml`）由 `release: published` 触发：先 amd64 `load` 冒烟 `/healthz`
